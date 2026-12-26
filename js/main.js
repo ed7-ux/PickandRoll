@@ -251,29 +251,55 @@ async function loadResults() {
   } catch (e) { return false; }
 }
 
-// Marcador de toda la jornada directo de ESPN (una sola consulta): estado de cada partido al momento
+// Qué tan avanzado va un partido, para quedarse siempre con la fuente más adelantada (ESPN directo, la VPS o la página del partido)
+const avance = (x) => { if (!x) return -1; if (x.done || x.state === "post") return 1e6; const k = x.clk || {}; return x.state === "in" && k.p > 0 ? k.p * 1000 + (k.p > 4 ? 300 : 720) - Math.round(clkMin(k.c) * 60) : 0; };
+// Guarda el marcador si no es más viejo que el que ya se tenía. Regresa true si algo cambió
+function ponMarcador(id, n) {
+  const prev = liveBox[id] || { ps: {} };
+  if (avance(n) < avance(prev)) return false;
+  const v = (x) => JSON.stringify([x.state, !!x.done, x.clk || null, x.tname || ""]), ch = v(n) !== v(prev);
+  liveBox[id] = { ...prev, ...n, done: !!n.done || !!prev.done, lq: n.lq && (n.lq.h || []).length ? n.lq : prev.lq, t: Date.now() };
+  return ch;
+}
+// Marcador que manda la VPS dentro de titulares.json
+function marcadorVPS() {
+  let ch = false; const T = lastLV && Date.now() - lastLV < 5 * 60000;
+  if (T) Object.entries(D.marcador || {}).forEach(([id, m]) => { if (ponMarcador(id, { state: m.s, done: m.s === "post", clk: { p: m.p, c: m.c, h: m.h, a: m.a }, tname: m.n, lq: { h: m.qh || [], a: m.qa || [] } })) ch = true; });
+  return ch;
+}
+// ESPN con tiempo límite y sin copias viejas guardadas en el camino
+async function espn(ruta) {
+  const ac = typeof AbortController !== "undefined" ? new AbortController() : null, to = ac ? setTimeout(() => ac.abort(), 8000) : null;
+  try { return await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/${ruta}&_=${Date.now()}`, { cache: "no-store", signal: ac ? ac.signal : undefined }); } finally { if (to) clearTimeout(to); }
+}
+// Marcador de toda la jornada: ESPN directo, con la VPS y la página del partido de respaldo
 async function liveScoreboard() {
+  const a = await espnScoreboard(), b = marcadorVPS();
+  let c = false;
+  const g = st.game && (D.today || []).find((x) => x.home === st.game.home && x.away === st.game.away), lb = g && liveBox[g.id];
+  // Ya debió empezar y ninguna fuente lo da en juego: se pregunta a la página del partido
+  if (g && started(g) && Date.now() - Date.parse(g.utc) < 4 * 36e5 && avance(lb) <= 0) { const x = await fetchBox(g.id); if (x && x.state && x.state !== "pre" && x.clk) { c = ponMarcador(g.id, { state: x.state, done: x.done, clk: x.clk, tname: x.tname, lq: x.lq }); liveBox[g.id] = { ...liveBox[g.id], ps: x.ps, oc: x.oc || liveBox[g.id].oc }; } }
+  return a || b || c;
+}
+async function espnScoreboard() {
   const today = D.today || [];
   if (!today.length) return false;
   try {
     const day = ymdET(today[0].utc);
-    const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${day}`, { cache: "no-store" });
+    const r = await espn(`scoreboard?dates=${day}`);
     if (!r.ok) return false;
     const j = await r.json();
     let ch = false;
     const sel = st.game && today.find((g) => g.home === st.game.home && g.away === st.game.away);
     for (const e of j.events || []) {
       const stt = ((e.status || {}).type) || {};
-      const prev = liveBox[e.id] || { ps: {} };
-      const done = !!stt.completed, state = stt.state;
-      if (prev.done !== done || prev.state !== state) ch = true;
+      const done = !!stt.completed, state = stt.state, prev = liveBox[e.id] || { ps: {} };
       // Reloj y marcador (para las props en vivo)
       const comp = ((e.competitions || [])[0] || {}), cs = comp.competitors || [], est = e.status || {};
       const sc = (ha) => { const c = cs.find((x) => x.homeAway === ha); return c ? +c.score || 0 : null; };
       const lqs = (ha) => ((cs.find((x) => x.homeAway === ha) || {}).linescores || []).map((q) => +(q.value != null ? q.value : q.displayValue) || 0);
       const clk = { p: +est.period || 0, c: String(est.displayClock || ""), h: sc("home"), a: sc("away") };
-      if (sel && sel.id === e.id && JSON.stringify(clk) !== JSON.stringify(prev.clk || null)) ch = true;
-      liveBox[e.id] = { ...prev, done: done || prev.done, state, clk, tname: stt.name || "", lq: { h: lqs("home"), a: lqs("away") }, t: Date.now() };
+      if (ponMarcador(e.id, { state, done, clk, tname: stt.name || "", lq: { h: lqs("home"), a: lqs("away") } })) ch = true;
       if (st.tab === "live" && state === "in") ch = true;
       // Al terminar (o en juego) el partido que estás viendo, sus estadísticas también se bajan al momento
       if (sel && sel.id === e.id && (state === "in" || (done && !prev.boxDone))) {
@@ -290,9 +316,13 @@ function hdrClk(d) {
   const sc = (ha) => { const x = cs.find((y) => y.homeAway === ha); return x ? +x.score || 0 : null; };
   return s.period ? { p: +s.period || 0, c: String(s.displayClock || ""), h: sc("home"), a: sc("away") } : null;
 }
+function hdrLq(d) {
+  const cs = ((((d.header || {}).competitions || [])[0]) || {}).competitors || [], q = (ha) => ((cs.find((y) => y.homeAway === ha) || {}).linescores || []).map((x) => +(x.value != null ? x.value : x.displayValue) || 0);
+  return { h: q("home"), a: q("away") };
+}
 async function fetchBox(id) {
   try {
-    const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=${id}`, { cache: "no-store" });
+    const r = await espn(`summary?event=${id}`);
     if (!r.ok) return null;
     const d = await r.json();
     const stt = ((((d.header || {}).competitions || [])[0] || {}).status || {}).type || {};
@@ -325,7 +355,7 @@ async function fetchBox(id) {
       if (outId) oc[outId] = [0, per, clk];
       subs++;
     });
-    return { done: !!stt.completed, state: stt.state, ps, oc: subs || Object.keys(oc).length ? oc : null, clk: hdrClk(d) };
+    return { done: !!stt.completed, state: stt.state, ps, oc: subs || Object.keys(oc).length ? oc : null, clk: hdrClk(d), tname: stt.name || "", lq: hdrLq(d) };
   } catch (e) { return null; }
 }
 

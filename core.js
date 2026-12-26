@@ -449,6 +449,7 @@
     if (LV.linesOpen) D.linesOpen = LV.linesOpen;
     if (LV.kalshi) { D.kalshi = LV.kalshi; D.kalshiUpdated = LV.kalshiUpdated; }
     if (LV.kalshiOpen) D.kalshiOpen = LV.kalshiOpen;
+    if (LV.marcador) D.marcador = LV.marcador;   // marcador y reloj desde la VPS (por si ESPN no le responde al celular)
     if (LV.kalshiLive) { D.kalshiLive = LV.kalshiLive; D.kalshiLiveUpdated = LV.kalshiLiveUpdated; }   // props en vivo de Kalshi
   }
   function prepare(D) {

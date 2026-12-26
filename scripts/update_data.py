@@ -1489,6 +1489,31 @@ def archive_day(games, live):
         os.replace(tmp, path)
 
 
+def marcador(src, games, now, live):
+    """Marcador y reloj de los partidos ya empezados, para la app cuando ESPN no le responde al celular:
+    {gid: {"s": estado, "n": nombre del estado, "p": cuarto, "c": reloj, "h", "a": puntos, "qh", "qa": por cuarto}}"""
+    ids = {g.get("id") for g in games}
+    prev = {k: v for k, v in (live.get("marcador") or {}).items() if k in ids}
+    ya = [g for g in games if g.get("utc") and g["utc"][:16] <= now.strftime("%Y-%m-%dT%H:%M")]
+    if not ya or all((prev.get(g["id"]) or {}).get("s") == "post" for g in ya):
+        return prev
+    try:
+        day = (datetime.strptime(games[0]["utc"][:16], "%Y-%m-%dT%H:%M") - timedelta(hours=5)).strftime("%Y%m%d")
+        for e in (src._get(f"{ESPN}/scoreboard?dates={day}") or {}).get("events", []):
+            st = e.get("status") or {}
+            ty = st.get("type") or {}
+            if e.get("id") not in ids or ty.get("state") not in ("in", "post"):
+                continue
+            cs = {c.get("homeAway"): c for c in ((e.get("competitions") or [{}])[0]).get("competitors", [])}
+            pts = {k: int(float((cs.get(k) or {}).get("score") or 0)) for k in ("home", "away")}
+            q = {k: [int(float(x.get("value") or 0)) for x in (cs.get(k) or {}).get("linescores") or []] for k in ("home", "away")}
+            prev[e["id"]] = {"s": ty["state"], "n": ty.get("name") or "", "p": st.get("period") or 0, "c": str(st.get("displayClock") or ""),
+                             "h": pts["home"], "a": pts["away"], "qh": q["home"], "qa": q["away"]}
+    except Exception as e:  # noqa: BLE001  (el marcador nunca debe tumbar las líneas)
+        log(f"   marcador: error {e.__class__.__name__}")
+    return prev
+
+
 def lineups_only():
     """Revisión rápida (cada 15 min en horario de partidos): titulares, lesiones y líneas.
     Escribe data/titulares.json; la app lo mezcla con nba.json."""
@@ -1522,7 +1547,7 @@ def lineups_only():
             continue
         if s:
             starters[g["id"]] = {**starters.get(g["id"], {}), **s}
-    out = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "starters": starters,
+    out = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "starters": starters, "marcador": marcador(src, games, now, live),
            "injuries": live.get("injuries"), "injUpdated": live.get("injUpdated"), "lines": live.get("lines") or {}}
     try:
         inj = src.injuries()
