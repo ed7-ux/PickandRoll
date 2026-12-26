@@ -208,11 +208,44 @@ def half_analysis(g, pre, kl, dl, rec=0):
         out["val"] = best
     return out
 
+def leer_dk_vivo(d, t):
+    """Línea de DraftKings EN VIVO de la respuesta de ESPN (casa 200, "DraftKings - Live Odds"). La casa 100 es la de antes del partido: no sirve aquí.
+    None si no la hay (la quitan un momento en tiempos fuera, revisiones y descansos)."""
+    x = next((i for i in (d or {}).get("items") or [] if str((i.get("provider") or {}).get("id")) == "200"), None)
+    if not x:
+        return None
+    h, a, n = x.get("homeTeamOdds") or {}, x.get("awayTeamOdds") or {}, U.num
+    ps = lambda o: n(((((o.get("current") or {}).get("pointSpread")) or {}).get("american")))      # noqa: E731
+    sp = ps(h)
+    if sp is None:
+        v = ps(a)
+        sp = -v if v is not None else n(x.get("spread"))        # "spread" viene del lado del local
+    r = {"book": "DraftKings", "total": n(x.get("overUnder")), "over": U.am2dec(x.get("overOdds")), "under": U.am2dec(x.get("underOdds")),
+         "spreadHome": sp, "spreadHomeOdds": U.am2dec(h.get("spreadOdds")), "spreadAwayOdds": U.am2dec(a.get("spreadOdds")),
+         "mlHome": U.am2dec(h.get("moneyLine")), "mlAway": U.am2dec(a.get("moneyLine")), "t": t}
+    return r if r["total"] is not None or r["spreadHome"] is not None else None
+
+
+def dk_vivo(live):
+    """{id: línea} de los partidos en juego, a la vez y sin reintentos: si ESPN tarda, se queda la anterior con su hora."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def una(g):
+        try:
+            d = U.get(f"{U.CORE}/events/{g['id']}/competitions/{g['id']}/odds?limit=20", tries=1, timeout=6)
+            return g["id"], leer_dk_vivo(d, U.now_iso())
+        except Exception as ex:  # noqa: BLE001
+            print("DraftKings en vivo:", ex, flush=True)
+            return g["id"], None
+    with ThreadPoolExecutor(4) as ex:
+        return {k: v for k, v in ex.map(una, live) if v}
+
+
 def fila_registro(g, gg, t):
     """Foto del partido en vivo para comparar después nuestro modelo contra el mercado:
     [hora, cuarto, reloj, pts local, pts visita, balón (1 local, -1 visita, 0 no se sabe), yarda, oportunidad,
      Kalshi total, prob. de Más, Kalshi diferencia (local - visita), prob. de que el local la pase, prob. de que gane el local,
-     DraftKings total, DraftKings hándicap local]. Kalshi va vacío si su dato tiene más de 3 minutos."""
+     DraftKings total, DraftKings hándicap local]. Kalshi y DraftKings van vacíos si su dato tiene más de 3 minutos."""
     K = gg.get("kalshiLive") or {}
     if K and mins_to(K.get("t") or "") < -3:
         K = {}
@@ -220,6 +253,8 @@ def fila_registro(g, gg, t):
     sp = [(r[1], r[2]) if r[0] == g["home"] else (-r[1], round(1 - r[2], 3)) for r in K.get("spread") or [] if r[0] in (g["home"], g["away"])]
     ms = min(sp, key=lambda r: abs(r[1] - 0.5)) if sp else (None, None)
     L = gg.get("linesLive") or {}
+    if L and mins_to(L.get("t") or "") < -3:
+        L = {}
     po = gg.get("poss")
     b = 0 if not po else 1 if str(po) == str(gg.get("homeId")) else -1 if str(po) == str(gg.get("awayId")) else 0
     return [t, gg.get("period"), gg.get("clock"), gg.get("sh"), gg.get("sa"), b, gg.get("possText") or "", gg.get("dd") or "",
@@ -248,7 +283,7 @@ def main():
     for g in games:
         pg = prevG.get(g["id"]) or {}
         pre_lines = g.get("lines") if g["state"] == "pre" else pg.get("lines")       # se queda la línea de cierre
-        live_lines = dict(g["lines"], t=U.now_iso()) if g["state"] == "in" and g.get("lines") else None
+        live_lines = pg.get("linesLive") if g["state"] == "in" else None       # la última conocida, con su hora
         out["games"][g["id"]] = {"state": g["state"], "done": g["done"], "sh": g["sh"], "sa": g["sa"], "period": g.get("period") or 0, "clock": g.get("clock") or "", "tname": g.get("tname") or "", "detail": g.get("detail") or "", "lines": pre_lines, "linesLive": live_lines,
                                  "kalshi": (prevG.get(g["id"]) or {}).get("kalshi"), "kalshiLive": (prevG.get(g["id"]) or {}).get("kalshiLive"), "sbT": sb_t}
         for k in ("poss", "possText", "dd", "red", "last", "homeId", "awayId", "lq"):   # lo que pone el marcador rápido
@@ -256,6 +291,8 @@ def main():
                 out["games"][g["id"]][k] = pg[k]
     if live:
         lanzar_marcador()
+        for gid, L in dk_vivo(live).items():
+            out["games"][gid]["linesLive"] = L
     # Kalshi
     if due("k", 30 if live else 240):
         S["k"] = now
@@ -297,7 +334,7 @@ def main():
         if at_half and not (HF.get(g["id"]) or {}).get("frozen"):
             gg = out["games"][g["id"]]
             rec = (HF.get(g["id"]) or {}).get("rec") or recibe_2t(g)      # se pregunta una vez y se guarda
-            a = half_analysis(g, pre_model[g["id"]], gg.get("kalshiLive"), gg.get("linesLive"), rec)
+            a = half_analysis(g, pre_model[g["id"]], gg.get("kalshiLive"), None, rec)      # DraftKings en vivo se registra (y se muestra si falta Kalshi); no entra en la fórmula
             if a:
                 HF[g["id"]] = a
         elif (g.get("period") or 0) >= 3 and HF.get(g["id"]) and not HF[g["id"]].get("frozen"):

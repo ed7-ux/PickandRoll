@@ -75,9 +75,7 @@
         if (v.kalshi && v.state === "pre") g.kalshi = v.kalshi;
         if (v.kalshiLive) g.kalshiLive = v.kalshiLive;
         if (v.state && v.state !== "pre") { for (const k of ["state", "done", "sh", "sa", "period", "clock", "tname", "detail", "poss", "possText", "dd", "red", "last", "homeId", "awayId", "lq"]) if (v[k] != null) g[k] = v[k]; g.vT = Date.parse(v.sbT || V.updated) || Date.now(); }
-        // DraftKings en vivo: solo si de verdad cambió respecto a la línea de cierre
-        const LL = v.linesLive, LC = g.lines || {};
-        g.dkLive = LL && (LL.total !== LC.total || LL.spreadHome !== LC.spreadHome || LL.mlHome !== LC.mlHome) ? LL : null;
+        g.dkLive = v.linesLive || null;      // DraftKings en vivo (casa "Live Odds" de ESPN)
       }
       const T = (x) => Date.parse(x) || 0;
       if (V.inj && T(V.injUpdated) > T(D.updated)) { D.inj = V.inj.filter((i) => !/^active$/i.test(i.s || "")); D.injById = new Map(D.inj.filter((i) => i.id).map((i) => [String(i.id), i])); D.injUpdated = V.injUpdated; }
@@ -703,26 +701,23 @@
       const kW = KL && KL.winH != null ? ` · Kalshi ${pc(favH ? KL.winH : 1 - KL.winH)}%` : "";
       let rows = row(crest(favH ? g.home : g.away), "Ganador", `${e(tShort(favH ? g.home : g.away))} gana`, kW.replace(" · ", ""), favH ? c.pH : 1 - c.pH);
       const pOverL = (x) => 1 - Phi((x - c.T) / c.sdT), pHomeBy = (x) => Phi((c.M - x) / sdM);
+      // Una sola línea por mercado: Kalshi en vivo; si no hay, DraftKings en vivo; si tampoco, la de antes del partido
       const DL = g.dkLive && Date.now() - Date.parse(g.dkLive.t) < 3 * 6e4 ? g.dkLive : null;
-      if (DL && DL.spreadHome != null) { const ph = pHomeBy(-DL.spreadHome), hm = ph >= 0.5; rows += row(crest(hm ? g.home : g.away), "Hándicap · DraftKings en vivo", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? DL.spreadHome : -DL.spreadHome)}`, DL.spreadHomeOdds ? `cuota ${(hm ? DL.spreadHomeOdds : DL.spreadAwayOdds || 0).toFixed(2)}` : "", hm ? ph : 1 - ph); }
-      if (DL && DL.total != null) { const po = pOverL(DL.total); rows += row(sumIcon, "Total · DraftKings en vivo", `${po >= 0.5 ? "Más" : "Menos"} de ${r1(DL.total)}`, `Esperamos ${Math.round(c.T)}${DL.over ? ` · cuota ${(po >= 0.5 ? DL.over : DL.under || 0).toFixed(2)}` : ""}`, po >= 0.5 ? po : 1 - po); }
       if (KL && KL.sp) { const ph = pHomeBy(KL.sp.x), hm = ph >= 0.5; rows += row(crest(hm ? g.home : g.away), "Hándicap · Kalshi en vivo", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? -KL.sp.x : KL.sp.x)}`, `Kalshi ${pc(hm ? KL.sp.p : 1 - KL.sp.p)}%`, hm ? ph : 1 - ph); }
+      else if (DL && DL.spreadHome != null) { const ph = pHomeBy(-DL.spreadHome), hm = ph >= 0.5, o = hm ? DL.spreadHomeOdds : DL.spreadAwayOdds; rows += row(crest(hm ? g.home : g.away), "Hándicap · DraftKings en vivo", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? DL.spreadHome : -DL.spreadHome)}`, o ? `cuota ${o.toFixed(2)}` : "", hm ? ph : 1 - ph); }
       else if (L.spreadHome != null) { const pc0 = pHomeBy(-L.spreadHome); const hm = pc0 >= 0.5; rows += row(crest(hm ? g.home : g.away), "Hándicap · línea de antes", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? L.spreadHome : -L.spreadHome)}`, "", hm ? pc0 : 1 - pc0); }
       if (KL && KL.tot) { const po = pOverL(KL.tot.L); rows += row(sumIcon, "Total · Kalshi en vivo", `${po >= 0.5 ? "Más" : "Menos"} de ${r1(KL.tot.L)}`, `Esperamos ${Math.round(c.T)} · Kalshi ${pc(po >= 0.5 ? KL.tot.p : 1 - KL.tot.p)}%`, po >= 0.5 ? po : 1 - po); }
+      else if (DL && DL.total != null) { const po = pOverL(DL.total), o = po >= 0.5 ? DL.over : DL.under; rows += row(sumIcon, "Total · DraftKings en vivo", `${po >= 0.5 ? "Más" : "Menos"} de ${r1(DL.total)}`, `Esperamos ${Math.round(c.T)}${o ? ` · cuota ${o.toFixed(2)}` : ""}`, po >= 0.5 ? po : 1 - po); }
       else if (L.total != null) { const po = pOverL(L.total); rows += row(sumIcon, "Total · línea de antes", `${po >= 0.5 ? "Más" : "Menos"} de ${r1(L.total)}`, `Esperamos ${Math.round(c.T)} puntos`, po >= 0.5 ? po : 1 - po); }
       // ★ Valor en vivo contra Kalshi (cuota 1.7+)
-      if (KL || DL) {
+      if (KL) {
         let best = null; const tv = (o) => { if (o.v != null && o.v < 1000) return; const odds = 1 / o.kp; if (odds >= 1.7 && odds <= 3.2 && o.p - o.kp >= 0.04 && o.p - o.kp <= 0.12 && (!best || o.p - o.kp > best.ev)) best = Object.assign(o, { odds, ev: o.p - o.kp }); };
-        (KL ? KL.spAll : []).forEach((r) => { const ph = pHomeBy(r.x); tv({ tm: g.home, txt: `${tShort(g.home)} ${sg(-r.x)}`, p: ph, kp: r.p, v: r.v }); tv({ tm: g.away, txt: `${tShort(g.away)} ${sg(r.x)}`, p: 1 - ph, kp: 1 - r.p, v: r.v }); });
-        (KL ? KL.totAll : []).forEach((r) => { const po = pOverL(r.L); tv({ tm: null, txt: `Más de ${r1(r.L)}`, p: po, kp: r.p, v: r.v }); tv({ tm: null, txt: `Menos de ${r1(r.L)}`, p: 1 - po, kp: 1 - r.p, v: r.v }); });
-        if (DL) {
-          if (DL.spreadHome != null) { const ph = pHomeBy(-DL.spreadHome); if (DL.spreadHomeOdds) tv({ tm: g.home, txt: `${tShort(g.home)} ${sg(DL.spreadHome)}`, p: ph, kp: 1 / DL.spreadHomeOdds, bk: "DK" }); if (DL.spreadAwayOdds) tv({ tm: g.away, txt: `${tShort(g.away)} ${sg(-DL.spreadHome)}`, p: 1 - ph, kp: 1 / DL.spreadAwayOdds, bk: "DK" }); }
-          if (DL.total != null) { const po = pOverL(DL.total); if (DL.over) tv({ tm: null, txt: `Más de ${r1(DL.total)}`, p: po, kp: 1 / DL.over, bk: "DK" }); if (DL.under) tv({ tm: null, txt: `Menos de ${r1(DL.total)}`, p: 1 - po, kp: 1 / DL.under, bk: "DK" }); }
-        }
-        if (best) liveVal = `<section class="nf-val">${best.tm ? crest(best.tm) : sumIcon}<div style="flex-grow:1"><div class="t">★ VALOR EN VIVO · CUOTA 1.7+</div><b class="v">${e(best.txt)}</b></div><div class="o"><b>${best.odds.toFixed(2)}</b><div>IA ${pc(best.p)}% · ${best.bk === "DK" ? "DK" : "Kalshi"} ${pc(best.kp)}%</div></div></section>`;
+        KL.spAll.forEach((r) => { const ph = pHomeBy(r.x); tv({ tm: g.home, txt: `${tShort(g.home)} ${sg(-r.x)}`, p: ph, kp: r.p, v: r.v }); tv({ tm: g.away, txt: `${tShort(g.away)} ${sg(r.x)}`, p: 1 - ph, kp: 1 - r.p, v: r.v }); });
+        KL.totAll.forEach((r) => { const po = pOverL(r.L); tv({ tm: null, txt: `Más de ${r1(r.L)}`, p: po, kp: r.p, v: r.v }); tv({ tm: null, txt: `Menos de ${r1(r.L)}`, p: 1 - po, kp: 1 - r.p, v: r.v }); });
+        if (best) liveVal = `<section class="nf-val">${best.tm ? crest(best.tm) : sumIcon}<div style="flex-grow:1"><div class="t">★ VALOR EN VIVO · CUOTA 1.7+</div><b class="v">${e(best.txt)}</b></div><div class="o"><b>${best.odds.toFixed(2)}</b><div>IA ${pc(best.p)}% · Kalshi ${pc(best.kp)}%</div></div></section>`;
       }
       // Marcador final más probable: uno que sí puede darse y que coincide con el ganador, el total y el hándicap de abajo
-      const xT = KL && KL.tot ? KL.tot.L : L.total, xS = KL && KL.sp ? KL.sp.x : L.spreadHome != null ? -L.spreadHome : null;
+      const xT = KL && KL.tot ? KL.tot.L : DL && DL.total != null ? DL.total : L.total, xS = KL && KL.sp ? KL.sp.x : DL && DL.spreadHome != null ? -DL.spreadHome : L.spreadHome != null ? -L.spreadHome : null;
       const oT = xT != null ? pOverL(xT) >= 0.5 : null, oS = xS != null ? pHomeBy(xS) >= 0.5 : null;
       const mp = PNCore.nflMarcador({ sa: s.sa, sh: s.sh, eA: exA, eH: exH, ok: (a, h) => (favH ? h > a : a > h) && (oT == null || (a + h > xT) === oT) && (oS == null || (h - a > xS) === oS) });
       const qBox = c.half ? `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>3er cuarto<b>${r1(c.q3)} pts</b></div><div>4º cuarto<b>${r1(c.q4)} pts</b></div></div>`
