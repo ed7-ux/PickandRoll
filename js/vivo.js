@@ -88,7 +88,7 @@ function vvQCard(g, Q, ck) {
     return `<div class="${t === c ? "nffin" : ""}">Q${t.k}<b>${p}</b>${t.est === "fin" ? (t.real ? `<i class="${t.res === "ko" ? "ko" : t.res === "ok" ? "ok" : ""}">${t.res === "ok" ? "✓" : t.res === "ko" ? "✕" : "="} ${t.real[0]}–${t.real[1]}</i>` : "") : t.est === "vivo" ? '<i class="vvon">en juego</i>' : `<small>${t.x.pa}–${t.x.ph}</small>`}</div>`; };
   return `<section class="nf-card"><div class="nf-drvh" style="display:block;text-align:center"><b style="font-size:15.5px">¿Quién gana el ${VV_ORD[c.k]} cuarto?</b><small>${ya}</small></div>
     <div class="nf-drv" style="margin-top:0">${bar(g.away, x.a, col[0])}${bar(g.home, x.h, col[1])}
-    <div class="nf-note">Empate ${Math.round(x.e * 100)}% · marcador probable <b style="color:var(--txt)">${x.pa}–${x.ph}</b></div></div>
+    <div class="nf-note">Empate ${Math.round(x.e * 100)}% · marcador probable <b style="color:var(--txt);white-space:nowrap">${x.pa}–${x.ph} = ${x.pa + x.ph}</b></div></div>
     <div class="nf-qs four">${Q.map(tile).join("")}</div></section>`;
 }
 // Al terminar: lo que dijo la IA antes del partido, calificado
