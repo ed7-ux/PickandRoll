@@ -50,6 +50,7 @@ jobs:
           }
           guardar() {
             for f in $PROPIOS; do [ ! -f "$f" ] || git add "$f"; done; [ ! -d data/dias ] || git add data/dias
+            ls data/registro/nba_*.json >/dev/null 2>&1 && git add data/registro/nba_*.json
             git diff --staged --quiet && return 0
             git commit -q -m "Titulares y resultados $(date -u +%H:%M)"
             subir
@@ -59,9 +60,11 @@ jobs:
             mkdir -p /tmp/propios && rm -rf /tmp/propios/*
             for f in $PROPIOS; do [ ! -f "$f" ] || cp "$f" /tmp/propios/; done
             [ ! -d data/dias ] || cp -r data/dias /tmp/propios/dias
+            mkdir -p /tmp/propios/reg; cp data/registro/nba_*.json /tmp/propios/reg/ 2>/dev/null || true
             git fetch -q origin main && git reset -q --hard origin/main
             for f in $PROPIOS; do b=$(basename "$f"); [ ! -f "/tmp/propios/$b" ] || cp "/tmp/propios/$b" "$f"; done
             [ ! -d /tmp/propios/dias ] || { mkdir -p data/dias; cp -r /tmp/propios/dias/. data/dias/; }
+            mkdir -p data/registro; cp /tmp/propios/reg/nba_*.json data/registro/ 2>/dev/null || true
           }
           avisar() {                      # un correo de GitHub si algo falla seguido (una vez por relevo)
             [ -n "$AVISADO" ] && return 0

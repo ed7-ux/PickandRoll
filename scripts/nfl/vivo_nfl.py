@@ -288,6 +288,17 @@ def main():
                 HF[g["id"]] = a
         elif (g.get("period") or 0) >= 3 and HF.get(g["id"]) and not HF[g["id"]].get("frozen"):
             HF[g["id"]]["frozen"] = True
+    # Lo que llevaba cada jugador al descanso (una vez por partido): GitHub mide con esto las props en vivo (aciertos_nfl.py)
+    out["cajas"] = {k: v for k, v in (V.get("cajas") or {}).items() if k in out["games"]}
+    for g in live:
+        if "HALFTIME" in g.get("tname", "").upper() and g["id"] not in out["cajas"]:
+            try:
+                import aciertos_nfl
+                ps = aciertos_nfl.caja(U.get, U.SITE, g["id"])
+                if len(ps) >= 8:
+                    out["cajas"][g["id"]] = {"sh": g["sh"], "sa": g["sa"], "ps": ps}
+            except Exception as ex:  # noqa: BLE001
+                print("caja al descanso:", ex, flush=True)
     HF = {k: v for k, v in HF.items() if k in out["games"]}
     save(HALF, HF)
     out["half"] = HF

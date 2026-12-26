@@ -1268,7 +1268,40 @@ def halftime(src, g, data, comp, stt):
     return out
 
 
-def live_results(src, games, now):
+def registro_nba(juego, live, now):
+    """data/registro/nba_AAAA_MM.json: una foto cada ~2 min de cada partido en juego, para medir la fórmula en vivo contra Kalshi.
+    [hora, cuarto, reloj, pts local, pts visita, Kalshi: P(gana local), diferencia local, P(la pasa), total, P(Más)]"""
+    if not juego:
+        return
+    path = os.path.join(ROOT, "data", "registro", f"nba_{now:%Y_%m}.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            R = json.load(f)
+    except (OSError, ValueError):
+        R = {}
+    ch = False
+    for g, comp in juego:
+        st = comp.get("status") or {}
+        sc = {c.get("homeAway"): int(float(c.get("score") or 0)) for c in comp.get("competitors", [])}
+        r = R.setdefault(g["id"], {"home": g["home"], "away": g["away"], "utc": g["utc"], "filas": []})
+        L = (live.get("lines") or {}).get(g["id"]) or {}
+        r.setdefault("antes", {"total": L.get("total"), "spreadHome": L.get("spreadHome")})
+        if r["filas"] and (now - datetime.strptime(r["filas"][-1][0], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)).total_seconds() < 110:
+            continue
+        K = (live.get("kalshiLive") or {}).get(g["id"]) or {}
+        mt = min(K.get("total") or [[None, None]], key=lambda x: abs((x[1] if x[1] is not None else 9) - 0.5))
+        sp = [(x[1], x[2]) if x[0] == g["home"] else (-x[1], round(1 - x[2], 3)) for x in K.get("spread") or []]
+        ms = min(sp, key=lambda x: abs(x[1] - 0.5)) if sp else (None, None)
+        r["filas"].append([now.strftime("%Y-%m-%dT%H:%M:%SZ"), st.get("period"), st.get("displayClock"), sc.get("home"), sc.get("away"),
+                           (K.get("win") or {}).get(g["home"]), ms[0], ms[1], mt[0], mt[1]])
+        ch = True
+    if ch:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(R, f, separators=(",", ":"))
+
+
+def live_results(src, games, now, live=None):
     """data/resultados.json: estadísticas de cada jugador en los partidos de hoy ya empezados."""
     try:
         with open(RES_FILE, encoding="utf-8") as f:
@@ -1278,7 +1311,7 @@ def live_results(src, games, now):
     ids = {g["id"] for g in games if g.get("id")}
     res = {k: v for k, v in old.items() if k in ids}
     n = 0
-    need_kal = []
+    need_kal, cajas, juego = [], {}, []
     for g in games:
         try:
             t0 = datetime.strptime(g["utc"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
@@ -1305,7 +1338,7 @@ def live_results(src, games, now):
                         return 0.0
                 pid = (ath.get("athlete") or {}).get("id")
                 if pid:
-                    ps[str(pid)] = [gv("MIN"), gv("PTS"), gv("REB"), gv("AST"), gv("3PT"), gv("STL"), gv("BLK")]
+                    ps[str(pid)] = [gv("MIN"), gv("PTS"), gv("REB"), gv("AST"), gv("3PT"), gv("STL"), gv("BLK"), gv("PF")]
         res[g["id"]] = {"done": bool(stt.get("completed")), "state": stt.get("state"), "ps": ps}
         prev_half = (old.get(g["id"]) or {}).get("half")
         try:
@@ -1327,9 +1360,25 @@ def live_results(src, games, now):
                     half["kal"] = pk
                 need_kal.append(g)
             res[g["id"]]["half"] = half
+            if ps and all((half.get("teams") or {}).get(t) for t in (g["home"], g["away"])):
+                cajas[g["id"]] = {"ps": ps, "h": half["teams"][g["home"]]["pts"], "a": half["teams"][g["away"]]["pts"]}
         elif prev_half and prev_half.get("teams"):
             res[g["id"]]["half"] = prev_half          # ya empezó el 3er cuarto: queda congelado
         n += 1
+        if stt.get("state") == "in":
+            juego.append((g, comp))
+    # Props en vivo al medio tiempo y foto de las líneas en juego: para medir cuánto acertamos (nunca deben tumbar lo demás)
+    if live:
+        try:
+            if cajas:
+                import aciertos
+                aciertos.en_vivo(live, cajas, now, log=log)
+        except Exception as e:  # noqa: BLE001
+            log(f"   aciertos en vivo: error {e.__class__.__name__}: {e}")
+        try:
+            registro_nba(juego, live, now)
+        except Exception as e:  # noqa: BLE001
+            log(f"   registro en vivo: error {e.__class__.__name__}: {e}")
     if need_kal:
         try:
             import kalshi
@@ -1549,9 +1598,11 @@ def lineups_only():
     if enjuego and _age(live.get("kalshiLiveUpdated")) >= 25:
         try:
             import kalshi
-            kd = kalshi.fetch([{"id": g["id"], "home": g["home"], "away": g["away"]} for g in enjuego], base.get("players", []), log=log, only_props=True)
+            kd = kalshi.fetch([{"id": g["id"], "home": g["home"], "away": g["away"]} for g in enjuego], base.get("players", []), log=log, vivo=True)
             for gid, v in kd.items():
                 out["kalshiLive"][gid] = {"props": (v or {}).get("props") or {}}
+                if v and (v.get("win") or v.get("total") or v.get("spread")):      # líneas del partido en juego (pestaña En vivo)
+                    out["kalshiLive"][gid].update({k: v[k] for k in ("win", "spread", "total") if v.get(k)}, t=out["updated"])
             out["kalshiLiveUpdated"] = out["updated"]
         except Exception as e:  # noqa: BLE001  (429: se reintenta en la siguiente vuelta)
             log(f"   Kalshi en vivo: sin datos esta vez ({e.__class__.__name__})")
@@ -1599,7 +1650,7 @@ def lineups_only():
     log(f"Listo: {len(out['odds'] or {})} jugadores con cuotas; titulares en {len(starters)} partidos, {len(out['injuries'] or [])} en lesiones -> data/titulares.json")
     # Marcador jugador por jugador de los partidos de hoy (en vivo y finales) para revisar los boletos
     try:
-        live_results(src, games, now)
+        live_results(src, games, now, live=out)
     except Exception as e:  # noqa: BLE001
         log(f"   resultados: error {e.__class__.__name__}")
     try:

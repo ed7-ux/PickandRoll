@@ -1320,7 +1320,7 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .accal .calg > button { height: 48px; gap: 1px; }
 .accal .calg em { font-style: normal; font-size: 9.5px; font-weight: 700; }
 .accal .calg em.hi { color: #15803D; } .accal .calg em.md { color: #D97706; } .accal .calg em.lo { color: #B91C1C; }
-.accal .calg > button.on em { color: #FFFFFF; }
+.accal .calg > button.on em, .accal .calg > button.on em[class] { color: #0E1116; }
 .acdays { display: flex; flex-direction: column; gap: 6px; }
 .acday { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 11px; background: var(--bg); border: 1px solid var(--line); color: var(--txt); text-align: left; }
 .acday > span { flex: 1; display: flex; flex-direction: column; } .acday > span b { font-size: 14px; } .acday > span small { font-size: 11.5px; color: var(--muted); }
@@ -1655,3 +1655,16 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 #cbbView .nftm { min-width: 0; text-align: center; } #cbbView .nftm span { font-size: 14px; line-height: 1.25; } #cbbView .nfsc { align-items: start; } #cbbView .nfbig { padding-top: 14px; }
 @media (max-width: 380px) { .lgsw button { font-size: 14px; } }
 .hfu { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #E3F6E9; color: #12813B; font: 700 11.5px var(--display); font-style: normal; vertical-align: 2px; white-space: nowrap; }
+
+/* NBA en vivo y rendimiento de props */
+.tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
+@media (max-width: 420px) { .tabs button { font-size: 14.5px; } }
+.iaseg { margin-bottom: 12px; } .iaseg button { height: 44px; }
+#gview .nf { display: flex; flex-direction: column; gap: 12px; }
+.vvon { color: #FDBA74; } .nf-qs div.nffin i.vvon { color: #FDBA74; }
+.nf-drvr i.vvq { display: inline; height: auto; background: none; margin: 0 12px 0 0; font-style: normal; font-size: 13px; font-weight: 700; color: var(--muted); overflow: visible; }
+.nf-drvr i.vvq.ok { color: #15803D; } .nf-drvr i.vvq.ko { color: #B91C1C; }
+.rdh { display: flex; align-items: baseline; } .rdh .acti { flex-grow: 1; } .rdh span { font-size: 13px; color: var(--muted); }
+.calh button:disabled { opacity: .3; }
+.pacts { grid-template-columns: 1fr; }

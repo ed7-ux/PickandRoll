@@ -25,5 +25,7 @@ jobs:
         run: python tests/test_viento.py
       - name: Básquet colegial
         run: python tests/test_cbb.py
+      - name: NBA en vivo
+        run: node tests/test_vivo_nba.js
       - name: Sintaxis
         run: node --check core.js && for f in js/*.js; do node --check "$f"; done && python -m py_compile scripts/*.py

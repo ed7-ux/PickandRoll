@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v188";
+const APP_VER = "propsnba-v189";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -30,7 +30,6 @@ const st = {
   oddsOpen: false,
   oddsAuto: true,
   tab: "player",
-  ia: { target: 1.88, legs: 0, types: ["PTS", "REB", "AST"], games: null, seed: 0, odds: {}, excl: [], lines: {}, made: false, total: "", swap: {}, swapOpen: null, swapK: "PTS", manual: false, mlegs: [] },
   hTab: "G", hSel: null, aiN: 10,
   tLine: "",
   showAll: false,
@@ -204,3 +203,8 @@ function selectPlayer(pid) {
   st.team = t; st.pid = pid; autoLine();
   renderAll();
 }
+
+// ---------- Partidos en juego ----------
+const liveBox = {};   // por partido: {state, done, clk: {p, c, h, a}, lq: {h, a}, ps, oc}
+const started = (gm) => !!(gm && gm.utc && Date.parse(gm.utc) <= Date.now());
+const ymdNear = (a, b) => Math.abs(Date.UTC(a / 1e4 | 0, (a / 100 | 0) % 100 - 1, a % 100) - Date.UTC(b / 1e4 | 0, (b / 100 | 0) % 100 - 1, b % 100)) <= 864e5;

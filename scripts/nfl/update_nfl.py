@@ -656,8 +656,10 @@ def main():
     depth = {**{k: v for k, v in (prev.get("depth") or {}).items() if k in playing}, **depth}
     pr = props(games)
     log(f"   props DraftKings: {len(pr)} jugadores")
-    if not pr and prev.get("props"):
-        pr = prev["props"]                      # se queda con las últimas si ESPN ya las quitó
+    if prev.get("props"):                        # se quedan las últimas de los partidos que ya empezaron (ESPN las quita)
+        empezo = {t for x in games if x["state"] != "pre" for t in (x["home"], x["away"])}
+        viejas = {str(p["id"]) for p in players if p["t"] in empezo}
+        pr = {**{k: v for k, v in prev["props"].items() if not pr or k in viejas}, **pr}
     half = dict(prev.get("half") or {})
     vv = get("https://api.cubehero.us/nfl_vivo.json", tries=1, timeout=15) or {}
     half.update(vv.get("half") or {})
@@ -676,6 +678,11 @@ def main():
             "inj": inj, "players": players, "def": dfac, "starters": starters, "depth": depth, "props": pr,
             "hist": hist, "kalshiUpdated": data_k, "half": half}
     json.dump(data, open(OUT, "w"), separators=(",", ":"), ensure_ascii=False)
+    try:
+        import aciertos_nfl
+        aciertos_nfl.run(data, vv.get("cajas"), get, SITE, log=log)
+    except Exception as ex:  # noqa: BLE001  (medir nunca debe tumbar los datos)
+        log("   rendimiento de props: error", ex)
     log(f"   guardado {OUT} ({os.path.getsize(OUT) // 1024} KB)")
 
 

@@ -1,5 +1,5 @@
 // Ejecuta el núcleo de la app (core.js) en GitHub con Node, para guardar EXACTAMENTE lo que la app muestra.
-// Uso: node scripts/core_run.js <predict|value> <nba.json> <live.json> [id del partido] [ahora ISO]
+// Uso: node scripts/core_run.js <predict|value|props|propslive> <nba.json> <live.json> [id del partido] [ahora ISO]
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -50,10 +50,33 @@ function props(g) {
   return rows;
 }
 
+// Props EN VIVO al medio tiempo: el mismo cálculo de la tarjeta "En vivo" (propLive), con la línea de antes del partido.
+// LV._box = {ps: {pid: [MIN, PTS, REB, AST, 3PT, STL, BLK, PF]}, h, a} · LV._lin = [[pid, k, línea], ...]
+function propsLive(g) {
+  const bx = LV._box || {}, rows = [];
+  const kOk = D.kalshiLiveUpdated && Math.abs(now - Date.parse(D.kalshiLiveUpdated)) < 180000;
+  const kp = (kOk && D.kalshiLive && D.kalshiLive[g.id] && D.kalshiLive[g.id].props) || {};
+  const byPid = new Map(); [g.home, g.away].forEach((t) => (byTeam.get(t) || []).forEach((p) => byPid.set(p.id, p)));
+  (LV._lin || []).forEach(([pid, k, line]) => {
+    const p = byPid.get(+pid), v = (bx.ps || {})[String(pid)], sd = PNCore.STATS.find((s) => s.k === k);
+    if (!p || !v || !(v[0] > 0) || !sd) return;
+    const home = p.t === g.home, m = C.model(p, sd, home ? g.away : g.home, home, line);
+    const kl = kp[String(pid)] && kp[String(pid)][k] ? kp[String(pid)][k].slice().sort((a, b) => a[0] - b[0]) : null;
+    const x = PNCore.propLive({ p, sd, line, proj0: m.proj, ps: [0, "", 0, ...v], done: false, E: 24, Ttot: 48, P0: 2, ck: { p: 2, c: "0:00", h: bx.h, a: bx.a }, brk: true, oc: null, kl });
+    if (x.cur > line || !isFinite(x.pAll)) return;                       // ya se decidió antes del descanso: no cuenta
+    const ov = x.pAll >= 0.5;
+    rows.push([p.id, k, line, ov ? "o" : "u", r(ov ? x.pAll : 1 - x.pAll, 3), x.pK == null ? null : r(ov ? x.pK : 1 - x.pK, 3), x.cur]);
+  });
+  return rows;
+}
+
 let out = {};
 if (cmd === "props") {
   const g = D.today.find((x) => x.id === gidArg);
   out = g ? props(g) : [];
+} else if (cmd === "propslive") {
+  const g = D.today.find((x) => x.id === gidArg);
+  out = g ? propsLive(g) : [];
 } else if (cmd === "predict") {
   D.today.forEach((g) => { if (g.id && g.utc && Date.parse(g.utc) > now) { const p = predict(g); if (p) out[g.id] = p; } });
 } else if (cmd === "value") {

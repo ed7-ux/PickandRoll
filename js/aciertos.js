@@ -1,83 +1,50 @@
-/* Props NBA · Pestaña Props: aciertos de la app (data/aciertos.json, lo guarda y califica GitHub). */
+/* Pick&Roll · Rendimiento de las props por día, antes del partido y en vivo (NBA: data/aciertos.json · NFL: data/registro/aciertos_nfl.json).
+ * Todo lo guarda y califica GitHub. Fila: [pid, k, línea, "o"/"u", prob, cuota o Kalshi, hizo, r, llevaba]  r: 1 acertó · 0 falló · -1 no jugó */
 "use strict";
-
-// Filas: [pid, k, línea, "o"/"u", prob, cuota, hizo, r]  r: 1 acertó · 0 falló · -1 no jugó
-// day: AAAAMMDD de un día (fecha de los partidos, hora del Este) o null para todo
-function acRows(day) {
-  const games = Object.values((D.aciertos && D.aciertos.games) || {}).filter((g) => g.done && (!day || +g.date === day));
-  return games.sort((a, b) => Date.parse(b.utc) - Date.parse(a.utc))
-    .flatMap((g) => g.p.filter((r) => r[7] === 0 || r[7] === 1).map((r) => ({ pid: r[0], k: r[1], line: r[2], side: r[3], p: r[4], odds: r[5], v: r[6], ok: r[7] === 1, g })));
+const rdFmt = (k, wd = "short") => { const d = new Date(Math.floor(k / 10000), Math.floor(k / 100) % 100 - 1, k % 100); return d.toLocaleDateString("es-MX", { weekday: wd, day: "numeric", month: "short" }).replace(/\./g, "").replace(",", "").replace(/ de /g, " "); };
+const rdPct = (xs) => (xs.length ? Math.round(xs.filter((x) => x.ok).length / xs.length * 100) : null);
+// c = { games, s (estado: {rdKey, rdDay, rdMes}), tipos: [[k, nombre]], unidad: {k: texto}, nombre(pid), foto(pid, nombre), desde }
+function rendimientoHTML(c) {
+  const key = c.s.rdKey === "v" ? "v" : "p", vivo = key === "v";
+  const rows = Object.values(c.games || {}).filter((g) => g.done).flatMap((g) => (g[key] || []).filter((r) => r[7] === 0 || r[7] === 1).map((r) => ({ pid: r[0], k: r[1], line: r[2], side: r[3], p: r[4], v: r[6], ok: r[7] === 1, cur: r[8], g, day: +g.date })));
+  const seg = `<div class="nf-seg two" role="group" aria-label="Qué props"><button data-rdk="p" aria-pressed="${!vivo}">Antes del partido</button><button data-rdk="v" aria-pressed="${vivo}">En vivo</button></div>`;
+  if (!rows.length) return `${seg}<div class="nf-empty"><b>Todavía no hay props ${vivo ? "en vivo " : ""}calificadas.</b><br>${vivo ? "Se guardan en el medio tiempo de cada partido" : "Se guardan al empezar cada partido"} y se califican solas al terminar.</div>`;
+  const days = [...new Set(rows.map((x) => x.day))].sort((a, b) => b - a), cl = (p) => (p >= 55 ? "hi" : p >= 50 ? "md" : "lo"), col = (p) => (p == null ? "" : cl(p));
+  const day = days.includes(c.s.rdDay) ? c.s.rdDay : days[0], n = rows.length, w = rows.filter((x) => x.ok).length, pc = Math.round(w / n * 100);
+  const R = 31, CC = 2 * Math.PI * R, ring = `<svg width="76" height="76" viewBox="0 0 76 76" role="img" aria-label="${pc}% acertadas"><circle cx="38" cy="38" r="${R}" fill="none" stroke="#E9ECF0" stroke-width="7"/><circle cx="38" cy="38" r="${R}" fill="none" stroke="${pc >= 55 ? "#16A34A" : pc >= 50 ? "#D97706" : "#DC2626"}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(pc / 100 * CC).toFixed(1)} ${CC.toFixed(1)}" transform="rotate(-90 38 38)"/><text x="38" y="44" text-anchor="middle" font-size="18" font-weight="700" fill="#0E1116" font-family="Space Grotesk, sans-serif">${pc}%</text></svg>`;
+  const nG = new Set(rows.map((x) => x.g.utc + x.g.home)).size;
+  // Calendario del mes: cada día con partidos muestra su %
+  const ym = c.s.rdMes || Math.floor(day / 100), y = Math.floor(ym / 100), mo = ym % 100, m1 = new Date(y, mo - 1, 1), nd = new Date(y, mo, 0).getDate(), h = new Date(), hoy = h.getFullYear() * 10000 + (h.getMonth() + 1) * 100 + h.getDate();
+  let mes = m1.toLocaleDateString("es-MX", { month: "long", year: "numeric" }).replace(" de ", " "); mes = mes.charAt(0).toUpperCase() + mes.slice(1);
+  const cel = Array.from({ length: (m1.getDay() + 6) % 7 }, () => "<span></span>");
+  for (let d = 1; d <= nd; d++) { const k = ym * 100 + d, p = days.includes(k) ? rdPct(rows.filter((x) => x.day === k)) : null, q = `${k === day ? "on" : ""}${k === hoy ? " today" : ""}${k > hoy ? " fut" : ""}`;
+    cel.push(p != null ? `<button class="${q}" data-rdd="${k}" aria-pressed="${k === day}" aria-label="${esc(rdFmt(k, "long"))}: ${p}% acertadas">${d}<em class="${cl(p)}">${p}%</em></button>` : `<span class="${q}">${d}</span>`); }
+  const M0 = Math.floor(days[days.length - 1] / 100), M1 = Math.floor(days[0] / 100);
+  const cal = `<div class="cal accal"><div class="calh"><button data-rdm="-1" aria-label="Mes anterior"${ym <= M0 ? " disabled" : ""}>‹</button><b>${esc(mes)}</b><button data-rdm="1" aria-label="Mes siguiente"${ym >= M1 ? " disabled" : ""}>›</button></div><div class="calg">${["L", "M", "M", "J", "V", "S", "D"].map((x) => `<small>${x}</small>`).join("")}${cel.join("")}</div></div>`;
+  c.s.rdYm = ym;
+  const xs = rows.filter((x) => x.day === day), dt = rdFmt(day, "long");
+  const chips = c.tipos.map(([k, l]) => { const ys = xs.filter((x) => x.k === k), p = rdPct(ys); return ys.length ? `<div class="acchip ${col(p)}"><small>${l}</small><b>${p}%</b><span>${ys.length} props</span></div>` : ""; }).join("");
+  const BK = vivo ? [["50–60%", 0, 0.6], ["60–70%", 0.6, 0.7], ["70–80%", 0.7, 0.8], ["80%+", 0.8, 2]] : [["50–55%", 0, 0.55], ["55–60%", 0.55, 0.6], ["60%+", 0.6, 2]];
+  const bars = BK.map(([l, a, b]) => { const ys = rows.filter((x) => x.p >= a && x.p < b), p = rdPct(ys); return `<div class="acbar ${col(p)}"><span>${l}</span><i><em style="width:${p || 0}%"></em></i><b>${p == null ? "—" : p + "%"}</b><small>${ys.length}</small></div>`; }).join("");
+  // Una prop por jugador (la de mayor %), del partido más reciente hacia atrás
+  const seen = new Set(), last = [];
+  xs.slice().sort((a, b) => (Date.parse(b.g.utc) - Date.parse(a.g.utc)) || (b.p - a.p)).forEach((x) => { if (last.length < 8 && !seen.has(x.pid)) { seen.add(x.pid); last.push(x); } });
+  const ej = last.map((x) => { const nm = c.nombre(x.pid); return `<div class="aclast">${c.foto(x.pid, nm)}<div><b>${esc(nm)}</b><small>${x.side === "o" ? "Más" : "Menos"} de ${r1(x.line)} ${c.unidad[x.k] || ""} · ${Math.round(x.p * 100)}%${vivo && x.cur != null ? ` · llevaba ${r1(x.cur)}` : ""}</small></div><span class="${x.ok ? "ok" : "no"}">${x.ok ? "✓" : "✕"} ${r1(x.v)}</span></div>`; }).join("");
+  return `${seg}<section class="card acard"><div class="vpm">${ring}<div class="vps"><div><span>Acertadas</span><b>${w} de ${n}</b></div><div><span>Partidos</span><b>${nG}</b></div><div><span>Se mide</span><b>${vivo ? "al medio tiempo" : "al empezar"}</b></div></div></div>
+      ${vivo ? `<p class="acnote">Medido contra la línea de antes del partido. En el medio tiempo tu casa ya la movió: contra su línea nueva se acierta menos.</p>` : ""}</section>
+    <section class="card acard">${cal}<p class="acnote">Toca un día para ver sus aciertos.</p></section>
+    <section class="card acard"><div class="rdh"><b class="acti">${esc(dt.charAt(0).toUpperCase() + dt.slice(1))}</b><span>${xs.filter((x) => x.ok).length} de ${xs.length}</span></div><div class="acchips">${chips}</div><div>${ej}</div></section>
+    <section class="card acard"><b class="acti">Según nuestro %</b><div class="acbars">${bars}</div><p class="acnote">Todos los días juntos. Si la app dice más %, debe acertar más.</p>
+    ${info(vivo ? "En el medio tiempo se guarda el lado que marca la app en vivo para cada prop que sigue sin decidirse, y al terminar se compara con lo que hizo el jugador. Se usa la línea de DraftKings de antes del partido." : "Al empezar cada partido se guarda, para cada jugador con línea de DraftKings, el lado que marca la app (Más o Menos) y su %. Al terminar se compara con lo que hizo. Si no jugó, no cuenta.", "¿Cómo se cuenta?")}</section>`;
 }
-// días con props calificadas (más reciente primero)
-const acDays = () => [...new Set(Object.values((D.aciertos && D.aciertos.games) || {}).filter((g) => g.done).map((g) => +g.date))].sort((a, b) => b - a);
-const acFmt = (k, wd = "short") => { const d = new Date(Math.floor(k / 10000), Math.floor(k / 100) % 100 - 1, k % 100); return d.toLocaleDateString("es-MX", { weekday: wd, day: "numeric", month: "short" }).replace(/\./g, "").replace(",", "").replace(/ de /g, " "); };
-const acPct = (xs) => (xs.length ? Math.round(xs.filter((x) => x.ok).length / xs.length * 100) : null);
-// % total para el botón junto al buscador (todo lo guardado)
-const acBtnTxt = () => { const p = acPct(acRows(null)); return p == null ? "—" : p + "%"; };
-
-function aciertosHTML() {
-  const mode = st.acMode || "hoy", today = ymdET(slateDate().toISOString()), days = acDays();
-  // Hoy: si los partidos de hoy aún no terminan, se muestra el último día con resultados
-  const day = mode === "hoy" ? (days.includes(today) ? today : days[0] || today) : mode === "cal" ? (st.acDay || days[0] || today) : null;
-  let xs = acRows(day);
-  const todayTxt = acFmt(today);
-  const head = `<div><b class="acti">Aciertos de la app</b><small class="acsub">Todas las props con línea de DraftKings</small></div>
-    <div class="bmode acmode" role="group" aria-label="Qué días ver">${[["hoy", `Hoy · ${esc(todayTxt)}`], ["cal", "📅 Calendario"], ["all", "Todo"]].map(([k, l]) => `<button data-acm="${k}" aria-pressed="${mode === k}">${l}</button>`).join("")}</div>`;
-  let cal = "";
-  if (mode === "cal") {
-    const ym = st.acCalM || Math.floor(day / 100), y = Math.floor(ym / 100), mo = ym % 100;
-    const first = new Date(y, mo - 1, 1), nd = new Date(y, mo, 0).getDate(), lead = (first.getDay() + 6) % 7;
-    let mName = first.toLocaleDateString("es-MX", { month: "long", year: "numeric" }).replace(" de ", " ");
-    mName = mName.charAt(0).toUpperCase() + mName.slice(1);
-    const cells = [];
-    for (let i = 0; i < lead; i++) cells.push("<span></span>");
-    for (let d = 1; d <= nd; d++) {
-      const k = ym * 100 + d, p = days.includes(k) ? acPct(acRows(k)) : null;
-      const cls = [k === day ? "on" : "", k === today ? "today" : "", k > today ? "fut" : ""].join(" ");
-      cells.push(p != null ? `<button class="${cls}" data-acd="${k}" aria-pressed="${k === day}" aria-label="${acFmt(k, "long")}: ${p}% acertadas">${d}<em class="${p >= 55 ? "hi" : p >= 50 ? "md" : "lo"}">${p}%</em></button>` : `<span class="${cls}">${d}</span>`);
-    }
-    cal = `<div class="cal accal"><div class="calh"><button id="acPrev" aria-label="Mes anterior">‹</button><b>${esc(mName)}</b><button id="acNext" aria-label="Mes siguiente">›</button></div>
-      <div class="calg">${["L", "M", "M", "J", "V", "S", "D"].map((x) => `<small>${x}</small>`).join("")}${cells.join("")}</div>
-      <p class="acnote">Cada día con partidos muestra su %. Toca uno para ver sus aciertos.</p></div>`;
-  }
-  if (!xs.length) {
-    return `<section class="card acard">${head}${cal}<p class="vpe">${days.length ? "Ese día no tiene props calificadas." : "Se empezaron a contar el 22 de diciembre. Al empezar cada partido se guarda el lado que marca la app en cada prop (Puntos, Rebotes, Asistencias, Triples, P+R y P+R+A) y al terminar se califica sola. Aquí verás el resultado en cuanto termine el primer partido medido."}</p></section>`;
-  }
-  const n = xs.length, w = xs.filter((x) => x.ok).length, pc = Math.round(w / n * 100);
-  const col = (p) => (p == null ? "" : p >= 55 ? "hi" : p >= 50 ? "md" : "lo");
-  const TYP = [["PTS", "Puntos"], ["REB", "Rebotes"], ["AST", "Asist."], ["FG3M", "Triples"], ["PR", "P+R"], ["PRA", "P+R+A"]];
-  const types = TYP.map(([k, l]) => { const ys = xs.filter((x) => x.k === k), p = acPct(ys); return `<div class="acchip ${col(p)}"><small>${l}</small><b>${p == null ? "—" : p + "%"}</b><span>${ys.length} props</span></div>`; }).join("");
-  const BK = [["50–55%", 0, 0.55], ["55–60%", 0.55, 0.6], ["60%+", 0.6, 2]];
-  const bars = BK.map(([l, a, b]) => { const ys = xs.filter((x) => x.p >= a && x.p < b), p = acPct(ys); return `<div class="acbar ${col(p)}"><span>${l}</span><i><em style="width:${p || 0}%"></em></i><b>${p == null ? "—" : p + "%"}</b><small>${ys.length}</small></div>`; }).join("");
-  const side = (s, l) => { const ys = xs.filter((x) => x.side === s), p = acPct(ys); return `<div><span>${l}</span><b>${p == null ? "—" : p + "%"} <small>· ${ys.length}</small></b></div>`; };
-  const nm = (pid) => (byId.get(pid) || {}).n || "Jugador";
-  const kl = { PTS: "pts", REB: "reb", AST: "ast", FG3M: "triples", PR: "pts+reb", PRA: "pts+reb+ast" };
-  // Últimas: del partido más reciente hacia atrás, una por jugador (la de mayor %)
-  const seen = new Set(), lastRows = [];
-  xs.slice().sort((a, b) => (Date.parse(b.g.utc) - Date.parse(a.g.utc)) || (b.p - a.p)).forEach((x) => { if (lastRows.length < 8 && !seen.has(x.pid)) { seen.add(x.pid); lastRows.push(x); } });
-  const last = lastRows.map((x) => `<div class="aclast">${photo(x.pid, nm(x.pid), "ph")}<div><b>${esc(nm(x.pid))}</b><small>${x.side === "o" ? "Más" : "Menos"} de ${r1(x.line)} ${kl[x.k]} · ${Math.round(x.p * 100)}%</small></div><span class="${x.ok ? "ok" : "no"}">${x.ok ? "✓" : "✕"} ${x.v}</span></div>`).join("");
-  return `<section class="card acard">${head}${cal}
-    <div class="vpm">${(() => { const R = 31, C = 2 * Math.PI * R, c = pc >= 55 ? "#16A34A" : pc >= 50 ? "#D97706" : "#DC2626"; return `<svg width="76" height="76" viewBox="0 0 76 76" aria-label="${pc}% acertadas"><circle cx="38" cy="38" r="${R}" fill="none" stroke="#E9ECF0" stroke-width="7"/><circle cx="38" cy="38" r="${R}" fill="none" stroke="${c}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C * pc / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 38 38)"/><text x="38" y="44" text-anchor="middle" class="vpt">${pc}%</text></svg>`; })()}
-      <div class="vps"><div><span>Acertadas</span><b>${w} de ${n}</b></div><div><span>Día</span><b>${day ? esc(acFmt(day)) + (mode === "hoy" && day !== today ? " (último)" : "") : "todos"}</b></div><div><span>Partidos</span><b>${new Set(xs.map((x) => x.g.utc + x.g.home)).size}</b></div></div></div>
-    ${mode === "all" ? `<small class="acttl">POR DÍA</small><div class="acdays">${days.map((k) => { const ys = acRows(k), p = acPct(ys); return `<button data-acgo="${k}" class="acday ${p >= 55 ? "hi" : p >= 50 ? "md" : "lo"}"><span><b>${esc(acFmt(k))}</b><small>${ys.filter((x) => x.ok).length} de ${ys.length} props</small></span><i><em style="width:${p}%"></em></i><b>${p}%</b></button>`; }).join("")}</div>` : ""}
-    <small class="acttl">POR TIPO</small><div class="acchips">${types}</div>
-    <small class="acttl">SEGÚN NUESTRO %</small><div class="acbars">${bars}</div>
-    <p class="acnote">Si el modelo funciona, cuando dice más % debe acertar más.</p>
-    <div class="acside">${side("o", "Más")}${side("u", "Menos")}</div>
-    <small class="acttl">ÚLTIMAS</small><div>${last}</div>
-    <p class="acnote">Sin el margen de la casa, DraftKings acierta ~50%.</p>
-    ${info("Al empezar cada partido se guarda, para cada jugador con línea de DraftKings, el lado que marca la app en la pestaña Props (Más o Menos) y su %. Al terminar se compara con lo que hizo. Si no jugó, no cuenta. Las líneas estimadas (sin DraftKings) no cuentan.", "¿Cómo se cuenta?")}
-  </section>`;
+function rendimientoBind(box, s, re) {
+  box.querySelectorAll("[data-rdk]").forEach((b) => b.addEventListener("click", () => { s.rdKey = b.dataset.rdk; re(); }));
+  box.querySelectorAll("[data-rdd]").forEach((b) => b.addEventListener("click", () => { s.rdDay = +b.dataset.rdd; re(); }));
+  box.querySelectorAll("[data-rdm]").forEach((b) => b.addEventListener("click", () => { let y = Math.floor(s.rdYm / 100), m = s.rdYm % 100 + +b.dataset.rdm; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } s.rdMes = y * 100 + m; re(); }));
 }
-function renderAciertos() {
-  const box = $("#acView"); if (!box) return;
-  box.innerHTML = `<button class="acback" id="acBack">← Volver a Props</button>${aciertosHTML()}`;
-  $("#acBack").addEventListener("click", () => { st.acOpen = false; renderAll(); window.scrollTo(0, 0); });
-  const re2 = () => keepScroll(renderAciertos);
-  box.querySelectorAll("[data-acm]").forEach((b) => b.addEventListener("click", () => { st.acMode = b.dataset.acm; re2(); }));
-  box.querySelectorAll("[data-acd]").forEach((b) => b.addEventListener("click", () => { st.acDay = +b.dataset.acd; re2(); }));
-  box.querySelectorAll("[data-acgo]").forEach((b) => b.addEventListener("click", () => { st.acMode = "cal"; st.acDay = +b.dataset.acgo; st.acCalM = null; renderAciertos(); window.scrollTo(0, 0); }));
-  const cm = (dlt) => { const cur = st.acCalM || Math.floor((st.acDay || acDays()[0] || ymdET(new Date().toISOString())) / 100); let y = Math.floor(cur / 100), m = cur % 100 + dlt; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } st.acCalM = y * 100 + m; re2(); };
-  const p1 = $("#acPrev"); if (p1) p1.addEventListener("click", () => cm(-1));
-  const n1 = $("#acNext"); if (n1) n1.addEventListener("click", () => cm(1));
+function renderRendimiento() {
+  const box = $("#gview"); if (!box) return;
+  box.innerHTML = rendimientoHTML({ games: D.aciertos && D.aciertos.games, s: st, tipos: [["PTS", "Puntos"], ["REB", "Rebotes"], ["AST", "Asist."], ["FG3M", "Triples"], ["PR", "P+R"], ["PRA", "P+R+A"]],
+    unidad: { PTS: "pts", REB: "reb", AST: "ast", FG3M: "triples", PR: "pts+reb", PRA: "pts+reb+ast" }, nombre: (id) => (byId.get(id) || {}).n || "Jugador", foto: (id, n) => photo(id, n, "ph") });
+  rendimientoBind(box, st, () => keepScroll(renderRendimiento));
 }

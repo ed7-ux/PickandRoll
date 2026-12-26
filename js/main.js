@@ -52,14 +52,7 @@ function showUpdated() {
     sb.innerHTML = `<div class="srow">${box("Datos ESPN", espn, "", true)}${box(esc(bookN), D.oddsUpdated, "", upcoming)}${box("Kalshi", D.kalshiUpdated, "kz", upcoming)}</div>
       <div class="slg"><span><i class="ok"></i>al día</span><span><i class="md"></i>más de 15 min</span><span><i class="lo"></i>más de 1 h</span></div>`;
   }
-  const tk = $("#tkN");
-  if (tk) tk.textContent = todayTickets().length;
 }
-// Boletos guardados para los partidos de hoy
-const dayKey = (d) => { const x = new Date(d); return x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate(); };
-const ticketDay = (t) => dayKey((t.legs[0] && t.legs[0].utc) || t.saved);
-const todayTickets = () => loadB().filter((t) => ticketDay(t) === dayKey(Date.now()));
-
 async function start(saved) {
   try {
     // Hasta 3 intentos: al cambiar de versión el teléfono puede cortar la descarga ("operation was aborted")
@@ -109,16 +102,17 @@ async function start(saved) {
   setTeam(st.game.away);
   // Si la página se recarga (por ejemplo al instalar una versión nueva), recupera lo que tenías elegido
   if (saved && saved.game && byId.has(saved.pid)) Object.assign(st, saved);
+  if (!["live", "player", "game", "rend", "odds"].includes(st.tab)) st.tab = "player";   // pestañas que ya no existen
   const hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(() => JSON.parse(JSON.stringify(st)));
   setupSearch();
-  $("#tkBtn").addEventListener("click", () => {
-    st.tab = "ia"; st.ia.bDay = null; renderAll();
-    const b = $("#misBoletos"); if (b) b.scrollIntoView({ behavior: "smooth", block: "start" });
-  });
   renderAll();
-  liveStarters(); liveResults();
-  liveScoreboard().then((c) => { if (c && st.tab !== "player") { const y = window.scrollY; renderAll(); window.scrollTo(0, y); } });
+  liveStarters();
+  liveScoreboard().then((c) => {
+    // Con un partido en juego la app abre directo en "En vivo"
+    if (!st.tocado && !(saved && saved.game) && vvLiveGames().length) { st.tab = "live"; renderAll(); return; }
+    if (c && st.tab !== "player") { const y = window.scrollY; renderAll(); window.scrollTo(0, y); }
+  });
   // Cada minuto mientras haya partidos en juego o por empezar; si no, cada 3 minutos
   let tick = 0;
   const typing = () => document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
@@ -148,7 +142,7 @@ async function start(saved) {
     try {
       if (!quick && await newVersion()) return;       // hay versión nueva de la app: se recarga sola
       const sbChanged = await liveScoreboard();
-      liveStarters(); liveResults();
+      liveStarters();
       let ch = false, odds = false;
       if (!quick && await loadLive()) { ch = st.tab !== "player"; odds = true; }
       else if (quick && await loadVivo()) { ch = st.tab !== "player"; odds = true; }
@@ -217,10 +211,6 @@ async function loadLive() {
       if (r3.ok) D.oddsHist = await r3.json();
     } catch (e) { /* sin historial todavía */ }
     try {
-      const r4 = await fetch("data/valor.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
-      if (r4.ok) D.valor = await r4.json();
-    } catch (e) { /* todavía sin cuotas con valor guardadas */ }
-    try {
       const r5 = await fetch("data/aciertos.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
       if (r5.ok) { const j = await r5.json(); if (j && typeof j.games === "object") D.aciertos = j; }
     } catch (e) { /* todavía sin aciertos guardados */ }
@@ -250,8 +240,6 @@ async function loadResults() {
   } catch (e) { return false; }
 }
 
-// Resultados en vivo / finales de los boletos guardados, directo de ESPN
-let resBusy = false;
 // Marcador de toda la jornada directo de ESPN (una sola consulta): estado de cada partido al momento
 async function liveScoreboard() {
   const today = D.today || [];
@@ -271,9 +259,11 @@ async function liveScoreboard() {
       // Reloj y marcador (para las props en vivo)
       const comp = ((e.competitions || [])[0] || {}), cs = comp.competitors || [], est = e.status || {};
       const sc = (ha) => { const c = cs.find((x) => x.homeAway === ha); return c ? +c.score || 0 : null; };
+      const lqs = (ha) => ((cs.find((x) => x.homeAway === ha) || {}).linescores || []).map((q) => +(q.value != null ? q.value : q.displayValue) || 0);
       const clk = { p: +est.period || 0, c: String(est.displayClock || ""), h: sc("home"), a: sc("away") };
       if (sel && sel.id === e.id && JSON.stringify(clk) !== JSON.stringify(prev.clk || null)) ch = true;
-      liveBox[e.id] = { ...prev, done: done || prev.done, state, clk };
+      liveBox[e.id] = { ...prev, done: done || prev.done, state, clk, tname: stt.name || "", lq: { h: lqs("home"), a: lqs("away") }, t: Date.now() };
+      if (st.tab === "live" && state === "in") ch = true;
       // Al terminar (o en juego) el partido que estás viendo, sus estadísticas también se bajan al momento
       if (sel && sel.id === e.id && (state === "in" || (done && !prev.boxDone))) {
         const b = await fetchBox(e.id);
@@ -326,45 +316,6 @@ async function fetchBox(id) {
     });
     return { done: !!stt.completed, state: stt.state, ps, oc: subs || Object.keys(oc).length ? oc : null, clk: hdrClk(d) };
   } catch (e) { return null; }
-}
-
-async function liveResults() {
-  if (resBusy || !D) return;
-  resBusy = true;
-  const want = new Set();
-  loadB().forEach((t) => t.legs.forEach((l) => {
-    if (!l.utc || Date.parse(l.utc) > Date.now() || Date.now() - Date.parse(l.utc) > 36 * 36e5) return;
-    const r = legResult(l), id = gidOf(l);
-    if (id && (r.s === "live" || r.s === "pend" || (r.s === "win" && r.live)) && !(liveBox[id] && liveBox[id].done)) want.add(id);
-  }));
-  let changed = false;
-  try {
-    for (const id of want) {
-      try {
-        const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=${id}`, { cache: "no-store" });
-        if (!r.ok) continue;
-        const d = await r.json();
-        const stt = ((((d.header || {}).competitions || [])[0] || {}).status || {}).type || {};
-        const ps = {};
-        ((d.boxscore || {}).players || []).forEach((side) => {
-          const b = (side.statistics || [])[0] || {}, lab = b.labels || [];
-          const ix = (k) => lab.indexOf(k);
-          (b.athletes || []).forEach((at) => {
-            const v = at.stats || [];
-            if (!v.length || at.didNotPlay) return;
-            const n = (k) => { const i = ix(k); return i < 0 ? 0 : parseFloat(String(v[i]).split("-")[0]) || 0; };
-            ps[+(at.athlete || {}).id] = [0, "", 0, n("MIN"), n("PTS"), n("REB"), n("AST"), n("3PT"), n("STL"), n("BLK"), n("PF"), String(ix("FG") < 0 ? "" : v[ix("FG")])];
-          });
-        });
-        const prev2 = liveBox[id] || {};   // no se borra el reloj ni quién está en la cancha
-        liveBox[id] = { ...prev2, done: !!stt.completed || !!prev2.done, state: stt.state, ps, clk: hdrClk(d) || prev2.clk };
-        changed = true;
-      } catch (e) { /* sin conexión con ESPN */ }
-    }
-  } finally { resBusy = false; }
-  if (changed && st.tab === "ia" && (!document.activeElement || !/INPUT|SELECT/.test(document.activeElement.tagName))) {
-    const y = window.scrollY; renderAll(); window.scrollTo(0, y);
-  }
 }
 
 // Titulares en vivo desde el celular/PC: se piden directo a ESPN cuando falta poco para cada partido

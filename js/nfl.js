@@ -1,10 +1,10 @@
 /* Pick&Roll · Sección NFL (independiente de la NBA).
  * Lee data/nfl.json (scripts/nfl/update_nfl.py) y, durante los partidos, el marcador de ESPN.
- * Pestañas: En vivo | Análisis IA (Partido · Props · Props IA, antes del partido) | Odds.
+ * Pestañas: En vivo | Análisis IA (Partido · Props · Rendimiento) | Odds.
  */
 "use strict";
 (function () {
-  const LG_KEY = "pr_lg", TK_KEY = "pr_nfl_tk";
+  const LG_KEY = "pr_lg";
   const ESPN = "https://site.api.espn.com/apis/site/v2/sports/football/nfl";
   const SH = [0.19, 0.31, 0.20, 0.30];            // reparto normal de puntos por cuarto en la NFL
   const $ = (s, el = document) => el.querySelector(s);
@@ -20,7 +20,7 @@
   const NFL_LOGO = '<svg width="40" height="40" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#0E1116"/><g transform="rotate(-35 20 20)"><ellipse cx="20" cy="20" rx="12" ry="8" fill="#8B4513"/><path d="M15 20h10M17 18v4M20 18v4M23 18v4" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round"/></g></svg>';
 
   let D = null, loading = null;
-  const st = { oSide: null, topT: null, tab: "ia", gid: null, sec: "partido", injT: null, luT: null, luG: "of", pT: null, more: false, q: "", qres: null, pid: null, stat: null, n: 5, line: null, nLegs: 2, seed: 0, legsOpen: false, odds: {}, oKind: "total", lT: null };
+  const st = { oSide: null, topT: null, tab: "ia", gid: null, sec: "partido", injT: null, luT: null, luG: "of", pT: null, more: false, q: "", qres: null, pid: null, stat: null, n: 5, line: null, oKind: "total", lT: null };
   const live = { sb: {}, box: {}, sumT: 0, sbT: 0 };
 
   // ---------------------------------------------------------------- liga
@@ -29,9 +29,9 @@
     try { localStorage.setItem(LG_KEY, lg); } catch (x) { /* sin almacenamiento */ }
     const nfl = lg === "nfl", cbb = lg === "cbb" && !!window.CBB;
     document.querySelectorAll("#lgSw [data-lg]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lg === lg)));
-    ["srcs", "searchBox", "view", "footNba", "tkBtn", "updated"].forEach((id) => { const el = document.getElementById(id); if (el) el.hidden = nfl || cbb; });
+    ["srcs", "searchBox", "view", "footNba", "updated"].forEach((id) => { const el = document.getElementById(id); if (el) el.hidden = nfl || cbb; });
     if ($("#cbbView")) { $("#cbbView").hidden = !cbb; $("#updatedCbb").hidden = !cbb; }
-    $("#nflView").hidden = !nfl; $("#updatedNfl").hidden = !nfl; if ($("#tkBtnNfl")) $("#tkBtnNfl").hidden = !nfl;
+    $("#nflView").hidden = !nfl; $("#updatedNfl").hidden = !nfl;
     $("#logoBox").innerHTML = nfl ? NFL_LOGO : cbb ? window.CBB.logo : NBA_LOGO;
     document.title = nfl ? "Pick&Roll · NFL" : cbb ? "Pick&Roll · Colegial" : "Pick&Roll · NBA, NFL y Colegial";
     if (window.CBB) { if (cbb) window.CBB.start(); else window.CBB.stop(); }
@@ -48,11 +48,15 @@
     }
     if (!D && window.caches) { try { const c = await caches.match("data/nfl.json"); if (c) D = await c.json(); } catch (x) { /* sin copia */ } }
     if (!D) return false;
+    prep(D);
+    return true;
+  }
+  function prep(datos) {
+    D = datos;
     D.byId = new Map((D.players || []).map((p) => [String(p.id), p]));
     D.inj = (D.inj || []).filter((i) => !/^active$/i.test(i.s || ""));
     D.injById = new Map(D.inj.filter((i) => i.id).map((i) => [String(i.id), i]));
     D.games = (D.games || []).sort((a, b) => Date.parse(a.utc) - Date.parse(b.utc));
-    return true;
   }
   // Datos al momento desde la VPS (si no responde, sigue todo con GitHub)
   const VPS = "https://api.cubehero.us/nfl_vivo.json";
@@ -318,7 +322,6 @@
   // ---------------------------------------------------------------- vistas
   function render() {
     if (!D) return;
-    tkCount();
     const el = $("#nflView"); const g = game();
     const nLive = D.games.filter((x) => lvState(x) === "in").length;
     $("#updatedNfl").textContent = `Semana ${D.week} · ${D.games.length} partidos${nLive ? ` · ${nLive} en vivo` : ""}`;
@@ -345,18 +348,18 @@
     const srcs = `<div class="srcs"><div class="srow"><div class="src"><span><i class="${dot(ago(tD))}"></i>Datos ESPN</span><b>${hm(tD)}</b></div><div class="src"><span><i class="${dot(ago(tDK))}"></i>DraftKings</span><b>${hm(tDK)}</b></div><div class="src kz"><span><i class="${dot(ago(Date.parse(D.kalshiUpdated) || null))}"></i>Kalshi</span><b>${hm(Date.parse(D.kalshiUpdated) || null)}</b></div></div>
       <div class="slg"><span><i class="ok"></i>al día</span><span><i class="md"></i>más de 15 min</span><span><i class="lo"></i>más de 1 h</span></div></div>`;
     const upd = D.updated ? new Date(D.updated).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "";
-    el.innerHTML = `<div class="nf">${srcs}${nav}${st.pid && st.tab === "ia" ? "" : gsel}${body}
+    el.innerHTML = `<div class="nf">${srcs}${nav}${st.tab === "ia" && (st.pid || st.sec === "rend") ? "" : gsel}${body}
       <p class="nf-note">Datos ESPN y líneas DraftKings · actualizado ${e(upd)}. Son estimaciones, no garantías. Apuesta con responsabilidad.</p></div>`;
     bind(el);
   }
 
   function iaView(g) {
-    const seg = `<div class="nf-seg" role="group" aria-label="Qué ver">${["partido", "props", "pia"].map((k) => `<button data-sec="${k}" aria-pressed="${st.sec === k}">${{ partido: "Partido", props: "Props", pia: "Props IA" }[k]}</button>`).join("")}</div>`;
+    const seg = `<div class="nf-seg" role="group" aria-label="Qué ver">${["partido", "props", "rend"].map((k) => `<button data-sec="${k}" aria-pressed="${st.sec === k}">${{ partido: "Partido", props: "Props", rend: "Rendimiento" }[k]}</button>`).join("")}</div>`;
     const frozen = lvState(g) !== "pre" ? `<div class="nf-frozen">🔒 Análisis de antes del partido: se congeló al iniciar${(g.done || (live.sb[g.id] || {}).done) ? " · ✓ / ✕ ya calificados" : " · se califica al terminar"}.</div>` : `<div class="nf-frozen">🔒 Antes del partido · se congela al iniciar y al final se marca ✓ / ✕</div>`;
     let sec = "";
     if (st.sec === "partido") sec = partidoView(g);
     else if (st.sec === "props") sec = propsView(g);
-    else sec = piaView(g);
+    else return seg + rendView();
     return seg + sec + frozen;
   }
 
@@ -494,7 +497,7 @@
         <div class="nf-fac"><span aria-hidden="true">🛡️</span><span class="g">Defensa ${opp ? e(tShort(opp)) : "rival"} ${DEF_TXT[k]}</span><b style="color:${ev.rk ? (ev.rk <= 10 ? "var(--bad)" : ev.rk >= 23 ? "var(--good)" : "var(--warn)") : "var(--muted)"}">${ev.rk ? `#${ev.rk} de 32` : "—"}</b></div>
         <div class="nf-fac"><span aria-hidden="true">🌬️</span><span class="g">Clima</span><b>${e(clima)}</b></div>
         <div class="nf-fac"><span aria-hidden="true">🩹</span><span class="g">Lesión</span><b style="color:${i ? "var(--bad)" : "var(--good)"}">${i ? e(ST_ES(i.s)) + (i.part ? " · " + e(partEs(i.part)) : "") : "Sin reporte"}</b></div>
-        <div class="nf-btns"><button id="nfWhy">¿Por qué?</button><button class="dark" id="nfAdd">+ A mi Props IA</button></div>
+        <div class="nf-btns" style="grid-template-columns:1fr"><button id="nfWhy">¿Por qué?</button></div>
         <div id="nfWhyT" hidden class="nf-note" style="text-align:left">Promedio de sus últimos 8 partidos (con más peso a los recientes): ${r1(ev.mu)}. Ajuste por la defensa rival (${ev.df >= 1 ? "permite" : "permite menos"} ${Math.round(Math.abs(ev.df - 1) * 100)}% ${ev.df >= 1 ? "más" : ""} que el promedio). Ranking: #1 = la defensa que menos permite.</div>
       </section>`;
     } else card = `<div class="nf-empty">Sin suficientes partidos para calcular este tipo de apuesta.</div>`;
@@ -505,75 +508,16 @@
       ${card}`;
   }
 
-  // ---------------------------------------------------------------- Props IA
-  const loadTk = () => { try { return JSON.parse(localStorage.getItem(TK_KEY) || "[]"); } catch (x) { return []; } };
-  const saveTk = (a) => { try { localStorage.setItem(TK_KEY, JSON.stringify(a.slice(-60))); } catch (x) { /* lleno */ } };
-  function piaLegs(g) {
-    const cand = bestProps([g.home, g.away], 12).filter((r) => r.prob >= 0.56);
-    if (!cand.length) return [];
-    const start = st.seed % Math.max(1, cand.length - st.nLegs + 1);
-    const used = new Set(); const legs = [];
-    for (const r of cand.slice(start).concat(cand.slice(0, start))) { if (used.has(r.p.id)) continue; used.add(r.p.id); legs.push(r); if (legs.length >= st.nLegs) break; }
-    return legs;
+  // ---------------------------------------------------------------- rendimiento de las props por día
+  let acT = 0, acN = null;
+  async function loadAc() {
+    if (Date.now() - acT < 12e4) return; acT = Date.now();
+    try { const r = await fetch("data/registro/aciertos_nfl.json?h=" + Math.floor(Date.now() / 12e4), { cache: "no-store" }); if (r.ok) { const j = await r.json(); if (j && j.games) { acN = j.games; if (st.sec === "rend" && st.tab === "ia") render(); } } } catch (x) { /* sin datos todavía */ }
   }
-  function piaView(g) {
-    if (lvState(g) !== "pre") return `<div class="nf-empty">Este partido ya empezó: Props IA solo arma boletos antes del partido.</div>${ticketsView()}`;
-    const legs = piaLegs(g);
-    if (!legs.length) return `<div class="nf-empty">DraftKings todavía no publica las props de este partido.</div>${ticketsView()}`;
-    const odd = (r) => parseFloat(st.odds[r.p.id + r.k]) || 1.87;
-    const tot = legs.reduce((a, r) => a * odd(r), 1), prob = legs.reduce((a, r) => a * r.prob, 1);
-    const legRows = legs.map((r) => `<div class="nf-leg">${crest(r.p.t, "s")}<div class="grow"><b>${e(r.p.n)} · ${r.over ? "Más" : "Menos"} de ${r1(r.line)} ${e(SD[r.k].s)}</b><small>esperamos ${r1(r.ev.ex)} · ${pc(r.prob)}%</small></div><input aria-label="Cuota de tu casa" inputmode="decimal" data-odd="${r.p.id + r.k}" value="${odd(r).toFixed(2)}"></div>`).join("");
-    const nSel = `<select class="nf-sel" id="nfNL" aria-label="Selecciones">${[2, 3, 4].map((n) => `<option value="${n}"${n === st.nLegs ? " selected" : ""}>${n} selecciones</option>`).join("")}</select>`;
-    return `<div class="nf-h"><b style="font-size:15px">Parlay IA de este partido</b>${nSel}</div>
-      <section class="nf-parlay"><div class="top2"><div style="flex-grow:1"><small>Parlay IA · ${legs.length} selecciones</small><div style="display:flex;gap:4px;margin-top:5px">${legs.map((r) => crest(r.p.t, "s")).join("")}</div></div><div style="text-align:right"><small>cuota · prob.</small><br><b class="nfbig">${tot.toFixed(2)} <span>· ${pc(prob)}%</span></b></div></div>
-      ${st.legsOpen ? legRows + '<small>DraftKings no publica el momio de estas props: pon la cuota de tu casa para que el total sea exacto.</small>' : ""}
-      <button class="open" id="nfLegs">${st.legsOpen ? "Ocultar selecciones ⌃" : "Ver selecciones ⌄"}</button></section>
-      <div class="nf-btns"><button id="nfGen">↻ Generar otro</button><button class="pri" id="nfSave">Guardar boleto</button></div>${ticketsView()}`;
-  }
-  function legResult(l) {
-    const s = live.sb[l.gid] || {}; const g = D.games.find((x) => x.id === l.gid);
-    const done = s.done || (g && g.done); const b = live.box[l.gid] && live.box[l.gid][String(l.pid)];
-    if (!b) return done ? "?" : null;
-    const v = b[l.k] || 0;
-    if (l.over && v > l.line) return "ok";
-    if (!l.over && v > l.line) return "ko";
-    return done ? (l.over ? "ko" : "ok") : null;
-  }
-  const dayKey = (d) => { const x = new Date(d); return x.getFullYear() * 10000 + (x.getMonth() + 1) * 100 + x.getDate(); };
-  const tkDay = (t) => dayKey(t.saved);   // día en que guardaste el boleto
-  function tkResult(t) {
-    const rs = t.legs.map((l) => { const r = legResult(l); const s = live.sb[l.gid] || {}; return r === "ok" ? "win" : r === "ko" ? "loss" : s.state === "in" ? "live" : "pend"; });
-    const s = rs.includes("loss") ? "loss" : rs.every((x) => x === "win") ? "win" : rs.includes("live") ? "live" : "pend";
-    return { s, rs };
-  }
-  function ticketsView() {
-    const all = loadTk().map((t, i) => (t.id ? t : Object.assign(t, { id: "t" + t.saved + "_" + i })));
-    if (!all.length) return "";
-    all.forEach((t) => t.legs.forEach((l) => { const s = live.sb[l.gid] || {}; if ((s.state === "in" || s.done) && !live.box[l.gid] && Date.now() - (live["bx" + l.gid] || 0) > 60000) { live["bx" + l.gid] = Date.now(); fetchBox(l.gid).then(() => { if (!typing()) render(); }); } }));
-    const LBL = { win: "Ganado", loss: "Perdido", pend: "Pendiente", live: "En juego" }, LEG = { win: "✓", loss: "✕", pend: "•", live: "▸" };
-    const today = dayKey(Date.now()); const mode = st.bMode || "hoy"; const sel = mode === "hoy" ? today : (st.bDay || today);
-    const byDay = new Map(); all.forEach((t) => { const k = tkDay(t); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(t); });
-    const dayStatus = (k) => { const rs = (byDay.get(k) || []).map((t) => tkResult(t).s); if (!rs.length) return ""; if (rs.some((x) => x === "live" || x === "pend")) return "live"; return rs.some((x) => x === "win") ? "win" : "loss"; };
-    const fmtDay = (k) => { const d = new Date(Math.floor(k / 10000), Math.floor(k / 100) % 100 - 1, k % 100); const x = d.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "short" }).replace(".", "").replace(",", "").replace(/ de /g, " "); return x.charAt(0).toUpperCase() + x.slice(1); };
-    const todayTxt = new Date().toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(",", "").replace(/ de /g, " ");
-    let cal = "";
-    if (mode === "cal") {
-      const ym = st.calM || Math.floor(sel / 100), y = Math.floor(ym / 100), mo = ym % 100;
-      const first = new Date(y, mo - 1, 1), days = new Date(y, mo, 0).getDate(), lead = (first.getDay() + 6) % 7;
-      let mName = first.toLocaleDateString("es-MX", { month: "long", year: "numeric" }).replace(" de ", " "); mName = mName.charAt(0).toUpperCase() + mName.slice(1);
-      const cells = []; for (let i = 0; i < lead; i++) cells.push("<span></span>");
-      for (let d = 1; d <= days; d++) { const k = ym * 100 + d, stt = dayStatus(k); const cls = [k === sel ? "on" : "", k === today ? "today" : "", k > today ? "fut" : ""].join(" "); cells.push(stt ? `<button class="${cls}" data-nbday="${k}" aria-pressed="${k === sel}">${d}<i class="${stt}"></i></button>` : `<span class="${cls}">${d}<i></i></span>`); }
-      cal = `<div class="cal"><div class="calh"><button id="nfCalP" aria-label="Mes anterior">‹</button><b>${e(mName)}</b><button id="nfCalN" aria-label="Mes siguiente">›</button></div><div class="calg">${["L", "M", "M", "J", "V", "S", "D"].map((x) => `<small>${x}</small>`).join("")}${cells.join("")}</div><div class="call"><span><i class="win"></i>Ganado</span><span><i class="loss"></i>Perdido</span><span><i class="live"></i>En juego</span></div></div>`;
-    }
-    const list = (byDay.get(sel) || []).slice().sort((a, b) => b.saved - a.saved).map((t) => ({ t, r: tkResult(t) }));
-    const won = list.filter((x) => x.r.s === "win").length, lv = list.filter((x) => x.r.s === "live" || x.r.s === "pend").length;
-    return `<section class="card" id="nfBoletos"><h2>Mis boletos NFL</h2>
-      <div class="bmode" role="group" aria-label="Ver boletos"><button data-nbm="hoy" aria-pressed="${mode === "hoy"}">Hoy · ${e(todayTxt)}</button><button data-nbm="cal" aria-pressed="${mode === "cal"}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendario</button></div>
-      ${cal}<div class="bday"><b>${mode === "hoy" ? "Hoy" : e(fmtDay(sel))}</b><span>${list.length ? `${list.length} boleto${list.length === 1 ? "" : "s"} · ${won} ganado${won === 1 ? "" : "s"}${lv ? ` · ${lv} pendiente${lv === 1 ? "" : "s"}` : ""}` : "sin boletos"}</span></div>
-      ${list.length ? list.map(({ t, r }) => `<div class="bol ${r.s}"><div class="bt"><span class="bst">${LBL[r.s]}</span><span class="bd">${t.legs.length} selecci${t.legs.length === 1 ? "ón" : "ones"}</span><b>${(+t.odds || 0).toFixed(2)}</b></div>
-        <ul>${t.legs.map((l, i) => `<li class="${r.rs[i]}"><i>${LEG[r.rs[i]]}</i><span><b>${e(l.n)}</b> ${l.over ? "más" : "menos"} de ${r1(l.line)} ${e((SD[l.k] || {}).s || l.k)}</span><em>${(() => { const b = live.box[l.gid] && live.box[l.gid][String(l.pid)]; return b && b[l.k] != null ? (r.rs[i] === "live" || r.rs[i] === "pend" ? "lleva " : "hizo ") + r1(b[l.k]) : ""; })()}</em></li>`).join("")}</ul>
-        <div class="bact"><button class="bdel" data-ndel="${t.id}">Borrar</button></div></div>`).join("") : `<div class="empty">${mode === "hoy" ? "Todavía no guardas boletos hoy." : "No guardaste boletos ese día."}</div>`}
-    </section>`;
+  function rendView() {
+    loadAc();
+    return rendimientoHTML({ games: acN || {}, s: st, tipos: Object.keys(SD).map((k) => [k, SD[k].n]), unidad: Object.fromEntries(Object.keys(SD).map((k) => [k, SD[k].s])),
+      nombre: (id) => (D.byId.get(String(id)) || {}).n || "Jugador", foto: (id, n) => photo(D.byId.get(String(id)) || { id, n, espn: true }) });
   }
 
   // ---------------------------------------------------------------- En vivo
@@ -712,6 +656,28 @@
       <div class="nf-qh"><b>Marcador más probable</b>${cnt(okS)}</div>
       <div class="nf-qs">${Q4.map((i) => `<div>Q${i + 1}<b>${m.qs.a[i]}–${m.qs.h[i]}</b>${real[i] ? res(okS[i], `${real[i][0]}–${real[i][1]}`) : ""}</div>`).join("")}<div class="nffin">Final<b>${fa}–${fh}</b>${fin ? `<i>${S.sa}–${S.sh}</i>` : ""}</div></div>`;
   }
+  // ---------------------------------------------------------------- prop en vivo: lo que lleva + lo que falta, ajustado por su uso y por cómo va el partido
+  const PASS = { PY: 1, PC: 1, PTD: 1, INT: 1, REC: 1, RECY: 1 }, RUSH = { RY: 1, CAR: 1 };
+  const USE = { PY: "ATT", PC: "ATT", PTD: "ATT", INT: "ATT", RY: "CAR", CAR: "CAR", REC: "TGT", RECY: "TGT" };
+  const USE_IX = { ATT: IX.att, CAR: IX.car, TGT: IX.tgt }, USE_ES = { ATT: "pases", CAR: "acarreos", TGT: "veces buscado" };
+  function calcLive(p, k, line, { home, s, box, f, fin }) {
+    const el = 1 - f;
+    const ev = propEval(p, k, line); if (!ev) return null;
+    const b = box[String(p.id)] || {}; const cur = b[k] || 0;
+    const d = p.t === home ? s.sh - s.sa : s.sa - s.sh;             // ventaja de su equipo
+    const cd = Math.max(-14, Math.min(14, d));
+    const gs = PASS[k] && !(k === "RY") ? 1 - cd * 0.012 : RUSH[k] ? 1 + cd * 0.012 : 1;   // perdiendo pasa más, ganando corre más
+    const rateObs = el > 0.2 ? cur / el : null;                        // ritmo de este partido (por partido completo)
+    const wObs = Math.min(0.45, 0.5 * el);                           // el ritmo del partido pesa más conforme avanza
+    const perGame = rateObs != null ? (1 - wObs) * ev.ex + wObs * rateObs : ev.ex;
+    const rem = Math.max(0, perGame * f * gs);
+    const exp = cur + rem;
+    const sdR = Math.max(Math.sqrt(Math.max(f, 0.02)) * Math.max(0.45 * ev.ex, 3), 0.5);
+    const pOver = (L) => { const need = L - cur; if (need < 0) return 1; if (fin) return 0; return SD[k].d === "p" ? poisOver(rem, need) : 1 - Phi((need - rem) / sdR); };
+    // uso hasta ahora vs su promedio a esta altura
+    const u = USE[k], uNow = b[u], uAvg = statVals(p, k).length ? p.g.slice(-8).reduce((a, r) => a + r[USE_IX[u]], 0) / Math.min(8, p.g.length) : null;
+    return { p, k, line, cur, exp, rem, pOver, d, gs, uNow, uExp: uAvg != null ? uAvg * el : null, u };
+  }
   function liveView(g) {
     const s = sbOf(g);
     if (s.state === "pre" || !s.state) {
@@ -768,27 +734,9 @@
     // Props en vivo: lo que lleva + lo que falta, ajustado por su uso y por cómo va el partido
     const lT = st.lT && [g.home, g.away].includes(st.lT) ? st.lT : g.away;
     const box = live.box[g.id] || {};
-    const f = c ? c.f : fin ? 0 : 1, el = 1 - f;
-    const PASS = { PY: 1, PC: 1, PTD: 1, INT: 1, REC: 1, RECY: 1 }, RUSH = { RY: 1, CAR: 1 };
-    const USE = { PY: "ATT", PC: "ATT", PTD: "ATT", INT: "ATT", RY: "CAR", CAR: "CAR", REC: "TGT", RECY: "TGT" };
-    const USE_IX = { ATT: IX.att, CAR: IX.car, TGT: IX.tgt }, USE_ES = { ATT: "pases", CAR: "acarreos", TGT: "veces buscado" };
-    function liveProp(p, k, line) {
-      const ev = propEval(p, k, line); if (!ev) return null;
-      const b = box[String(p.id)] || {}; const cur = b[k] || 0;
-      const d = p.t === g.home ? s.sh - s.sa : s.sa - s.sh;             // ventaja de su equipo
-      const cd = Math.max(-14, Math.min(14, d));
-      const gs = PASS[k] && !(k === "RY") ? 1 - cd * 0.012 : RUSH[k] ? 1 + cd * 0.012 : 1;   // perdiendo pasa más, ganando corre más
-      const rateObs = el > 0.2 ? cur / el : null;                        // ritmo de este partido (por partido completo)
-      const wObs = Math.min(0.45, 0.5 * el);                           // el ritmo del partido pesa más conforme avanza
-      const perGame = rateObs != null ? (1 - wObs) * ev.ex + wObs * rateObs : ev.ex;
-      const rem = Math.max(0, perGame * f * gs);
-      const exp = cur + rem;
-      const sdR = Math.max(Math.sqrt(Math.max(f, 0.02)) * Math.max(0.45 * ev.ex, 3), 0.5);
-      const pOver = (L) => { const need = L - cur; if (need < 0) return 1; if (fin) return 0; return SD[k].d === "p" ? poisOver(rem, need) : 1 - Phi((need - rem) / sdR); };
-      // uso hasta ahora vs su promedio a esta altura
-      const u = USE[k], uNow = b[u], uAvg = statVals(p, k).length ? p.g.slice(-8).reduce((a, r) => a + r[USE_IX[u]], 0) / Math.min(8, p.g.length) : null;
-      return { p, k, line, cur, exp, rem, pOver, d, gs, uNow, uExp: uAvg != null ? uAvg * el : null, u };
-    }
+    const f = c ? c.f : fin ? 0 : 1;
+    const lvCtx = { home: g.home, s, box, f, fin };
+    const liveProp = (p, k, line) => calcLive(p, k, line, lvCtx);
     // Los mejores jugadores del equipo (los mismos de Análisis IA) con su prop principal
     st.lpk = st.lpk || {};
     const lineFor = (p, k) => { const dk = dkLine(p, k); if (dk != null) return { line: dk, dk: true }; const v = statVals(p, k); return { line: v.length ? Math.floor([...v.slice(-8)].sort((a, b) => a - b)[Math.floor(Math.min(8, v.length) / 2)]) + 0.5 : 0.5, dk: false }; };
@@ -823,7 +771,6 @@
         <div class="nf-seg" role="group" aria-label="Lado">${[["o", "Más"], ["u", "Menos"]].map(([k2, t]) => `<button data-tlside="${k2}" aria-pressed="${v.side === k2}">${t}</button>`).join("")}</div>
         <div class="nf-tlin"><label>Línea de tu casa<input id="nfTlL" inputmode="decimal" value="${e(v.L)}" placeholder="${r1(r.line)}"></label><label>Cuota (opcional)<input id="nfTlC" inputmode="decimal" value="${e(v.C)}" placeholder="1.85"></label></div>
         <div id="nfTlRes">${R0.html}</div>
-        <button class="nf-tladd" data-tladd="1"${R0.q == null || st.tlAdded === key + "|" + v.L + "|" + v.side ? " disabled" : ""}>${st.tlAdded === key + "|" + v.L + "|" + v.side ? "✓ Agregado a Mis boletos" : "+ Agregar a Mis boletos"}</button>
         <div class="nf-note" style="text-align:left">Se recalcula en cada jugada con lo que lleva y cómo va el partido.</div></div>`;
     };
     live.tlCtx = { pr, tlCalc };
@@ -953,7 +900,7 @@
   function bind(el) {
     const rr = (keep) => { const y = window.scrollY; render(); if (keep) window.scrollTo(0, y); };
     el.querySelectorAll("[data-nt]").forEach((b) => b.onclick = () => { st.tab = b.dataset.nt; st.pid = null; rr(); if (st.tab === "live") tick(); });
-    const gs = $("#nfG", el); if (gs) gs.onchange = () => { st.gid = gs.value; st.manual = true; st.more = false; st.qres = null; st.seed = 0; st.odds = {}; rr(true); if (st.tab === "live") { live.sumT = 0; tick(); } };
+    const gs = $("#nfG", el); if (gs) gs.onchange = () => { st.gid = gs.value; st.manual = true; st.more = false; st.qres = null; rr(true); if (st.tab === "live") { live.sumT = 0; tick(); } };
     el.querySelectorAll("[data-sec]").forEach((b) => b.onclick = () => { st.sec = b.dataset.sec; st.more = false; rr(true); });
     el.querySelectorAll("[data-inj]").forEach((b) => b.onclick = () => { st.injT = b.dataset.inj; st.more = false; rr(true); });
     el.querySelectorAll("[data-lu]").forEach((b) => b.onclick = () => { st.luT = b.dataset.lu; rr(true); });
@@ -970,17 +917,11 @@
     const tlBox = el.querySelector(".nf-tl");
     if (tlBox && live.tlCtx) {
       const key = tlBox.dataset.tlkey, v = st.tlv[key], r = live.tlCtx.pr.find((x) => x.p.id + "|" + x.k === key);
-      const upd = () => { if (!r) return; const R0 = live.tlCtx.tlCalc(r, v); tlBox.querySelector("#nfTlRes").innerHTML = R0.html; tlBox.querySelector("[data-tladd]").disabled = R0.q == null; };
+      const upd = () => { if (!r) return; const R0 = live.tlCtx.tlCalc(r, v); tlBox.querySelector("#nfTlRes").innerHTML = R0.html; };
       tlBox.querySelectorAll("[data-tlside]").forEach((b) => b.onclick = () => { v.side = b.dataset.tlside; rr(true); });
       const iL = tlBox.querySelector("#nfTlL"), iC = tlBox.querySelector("#nfTlC");
       iL.oninput = () => { v.L = iL.value; upd(); }; iC.oninput = () => { v.C = iC.value; upd(); };
       iL.onblur = iC.onblur = () => setTimeout(() => { if (!typing()) rr(true); }, 50);
-      tlBox.querySelector("[data-tladd]").onclick = () => {
-        const R0 = r && live.tlCtx.tlCalc(r, v); if (!R0 || R0.q == null) return;
-        const tk = loadTk(); tk.push({ id: "t" + Date.now(), saved: Date.now(), odds: isFinite(R0.C) && R0.C > 1 ? R0.C : 1.87, live: true,
-          legs: [{ pid: r.p.id, n: r.p.n, k: r.k, line: R0.L, over: v.side !== "u", gid: st.gid || (D.games.find((x) => [x.home, x.away].includes(r.p.t)) || {}).id }] });
-        saveTk(tk); tkCount(); st.tlAdded = key + "|" + v.L + "|" + v.side; const b = tlBox.querySelector("[data-tladd]"); b.textContent = "✓ Agregado a Mis boletos"; b.disabled = true;
-      };
     }
     el.querySelectorAll("[data-pmt]").forEach((b) => b.onclick = () => { st.pmT = b.dataset.pmt; rr(true); });
     el.querySelectorAll("[data-top]").forEach((b) => b.onclick = () => { st.topT = b.dataset.top; rr(true); });
@@ -998,40 +939,38 @@
     el.querySelectorAll("[data-ln]").forEach((b) => b.onclick = () => { st.line = Math.max(0.5, (st.line || 0) + +b.dataset.ln); rr(true); });
     const li = $("#nfLine", el); if (li) li.onchange = () => { const v = parseFloat(li.value.replace(",", ".")); if (isFinite(v)) st.line = v; rr(true); };
     const why = $("#nfWhy", el); if (why) why.onclick = () => { const t = $("#nfWhyT", el); t.hidden = !t.hidden; };
-    const add = $("#nfAdd", el); if (add) add.onclick = () => {
-      const p = D.byId.get(String(st.pid)); const ev = propEval(p, st.stat, st.line); if (!ev) return;
-      const g = D.games.find((x) => x.home === p.t || x.away === p.t);
-      const tk = loadTk(); tk.push({ id: "t" + Date.now(), saved: Date.now(), odds: 1.87, legs: [{ pid: p.id, n: p.n, k: st.stat, line: st.line, over: ev.pOver >= 0.5, gid: g && g.id }] }); saveTk(tk);
-      add.textContent = "✓ Guardado en Mis boletos NFL";
-    };
-    const nl = $("#nfNL", el); if (nl) nl.onchange = () => { st.nLegs = +nl.value; rr(true); };
-    const lg = $("#nfLegs", el); if (lg) lg.onclick = () => { st.legsOpen = !st.legsOpen; rr(true); };
-    el.querySelectorAll("[data-odd]").forEach((i) => i.onchange = () => { st.odds[i.dataset.odd] = i.value.replace(",", "."); rr(true); });
-    el.querySelectorAll("[data-nbm]").forEach((b) => b.onclick = () => { st.bMode = b.dataset.nbm; st.bDay = null; st.calM = null; rr(true); });
-    el.querySelectorAll("[data-nbday]").forEach((b) => b.onclick = () => { st.bDay = +b.dataset.nbday; rr(true); });
-    const cm = (d) => { const base = st.calM || Math.floor((st.bDay || dayKey(Date.now())) / 100); let y = Math.floor(base / 100), m = base % 100 + d; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } st.calM = y * 100 + m; rr(true); };
-    const cp = $("#nfCalP", el), cn = $("#nfCalN", el); if (cp) cp.onclick = () => cm(-1); if (cn) cn.onclick = () => cm(1);
-    el.querySelectorAll("[data-ndel]").forEach((b) => b.onclick = () => {
-      if (!confirm("¿Borrar este boleto?")) return;
-      const id = b.dataset.ndel; saveTk(loadTk().filter((t, i) => (t.id || "t" + t.saved + "_" + i) !== id)); rr(true); tkCount();
-    });
-    const gen = $("#nfGen", el); if (gen) gen.onclick = () => { st.seed++; rr(true); };
-    const sv = $("#nfSave", el); if (sv) sv.onclick = () => {
-      const g = game(); const legs = piaLegs(g); if (!legs.length) return;
-      const odd = (r) => parseFloat(st.odds[r.p.id + r.k]) || 1.87;
-      const tk = loadTk(); tk.push({ id: "t" + Date.now(), saved: Date.now(), odds: legs.reduce((a, r) => a * odd(r), 1), legs: legs.map((r) => ({ pid: r.p.id, n: r.p.n, k: r.k, line: r.line, over: r.over, gid: g.id })) }); saveTk(tk);
-      st.seed++; st.odds = {}; rr(true);
-    };
+    rendimientoBind(el, st, () => rr(true));
   }
 
-  function tkCount() { const n = $("#tkNNfl"); if (n) n.textContent = loadTk().filter((t) => !D || tkDay(t) === dayKey(Date.now())).length; }
   // ---------------------------------------------------------------- arranque
   function init() {
-    const tb = $("#tkBtnNfl"); if (tb) tb.addEventListener("click", () => { st.tab = "ia"; st.sec = "pia"; st.pid = null; st.bMode = "hoy"; render(); const b = $("#nfBoletos"); if (b) b.scrollIntoView({ behavior: "smooth", block: "start" }); });
     const sw = $("#lgSw"); if (!sw || !$("#nflView")) return;
     sw.querySelectorAll("[data-lg]").forEach((b) => b.addEventListener("click", () => setLg(b.dataset.lg)));
     setLg(getLg());
   }
-  window.PRNFL = { setLg, state: st, live, get data() { return D; } };
+  // Para GitHub (scripts/nfl/props_run.js): las mismas props que muestra la app, antes del partido y al medio tiempo
+  function propsRegistro(datos, ent) {
+    prep(datos); const out = { antes: {}, vivo: {} }, r3 = (x) => Math.round(x * 1000) / 1000;
+    (ent.antes || []).forEach((id) => {
+      const g = D.games.find((x) => x.id === id), rows = []; if (!g) return;
+      D.players.filter((p) => p.t === g.home || p.t === g.away).forEach((p) => {
+        const i = injOf(p); if (i && /out|reserve|susp/i.test(i.s + (i.susp ? " susp" : ""))) return;
+        Object.keys(SD).forEach((k) => { const L = dkLine(p, k); if (L == null) return; const ev = propEval(p, k, L); if (!ev) return; const ov = ev.pOver >= 0.5; rows.push([p.id, k, L, ov ? "o" : "u", r3(ov ? ev.pOver : 1 - ev.pOver)]); });
+      });
+      out.antes[id] = rows;
+    });
+    Object.entries(ent.vivo || {}).forEach(([id, c]) => {
+      const g = D.games.find((x) => x.id === id), rows = []; if (!g) return;
+      const s = { state: "in", period: 2, clock: "0:00", tname: "STATUS_HALFTIME", sh: c.sh, sa: c.sa }, lc = liveCalc(g, s), f = lc ? lc.f : 0.5;
+      (c.lin || []).forEach(([pid, k, L]) => {
+        const p = D.byId.get(String(pid)); if (!p || !c.ps[String(pid)]) return;
+        const v = calcLive(p, k, L, { home: g.home, s, box: c.ps, f, fin: false }); if (!v || v.cur > L) return;   // ya se decidió: no cuenta
+        const pO = v.pOver(L), ov = pO >= 0.5; rows.push([p.id, k, L, ov ? "o" : "u", r3(ov ? pO : 1 - pO), v.cur]);
+      });
+      out.vivo[id] = rows;
+    });
+    return out;
+  }
+  window.PRNFL = { _props: propsRegistro, setLg, state: st, live, get data() { return D; } };
   init();
 })();

@@ -74,7 +74,7 @@ def _game_key(event_ticker):
     return tail[7:] if len(tail) > 7 else None
 
 
-def fetch(games, players, log=print, only_game=False, only_props=False):
+def fetch(games, players, log=print, only_game=False, only_props=False, vivo=False):
     """games: [{id, home, away, utc}] que aún no empiezan. players: [{id, n, t}]. Devuelve {gid: {...}}."""
     by_key = {(g["away"] + g["home"]): g for g in games}
     out = {g["id"]: {} for g in games}
@@ -88,7 +88,10 @@ def fetch(games, players, log=print, only_game=False, only_props=False):
         return by_key.get(_game_key(m.get("event_ticker", "")) or "")
 
     first = True
-    if only_props:          # en vivo: solo las props de los jugadores (5 consultas)
+    vol = only_game or vivo
+    if vivo:                # partidos en juego: ganador, hándicap y total + props de jugadores (8 consultas)
+        kinds = list(GAME.items()) + [("prop_" + k, v) for k, v in PROPS.items()]
+    elif only_props:          # en vivo: solo las props de los jugadores (5 consultas)
         kinds = [("prop_" + k, v) for k, v in PROPS.items()]
     else:
         kinds = list(GAME.items()) if only_game else list(GAME.items()) + list(QTR.items()) + [("prop_" + k, v) for k, v in PROPS.items()]
@@ -112,10 +115,10 @@ def fetch(games, players, log=print, only_game=False, only_props=False):
                 e.setdefault("win", {})[team] = mid
             elif kind in ("spread",) or kind.endswith("s") and kind.startswith("q"):
                 if strike is not None and team in (g["home"], g["away"]):
-                    e.setdefault(kind, []).append([team, float(strike), mid] + ([_vol(m)] if only_game else []))
+                    e.setdefault(kind, []).append([team, float(strike), mid] + ([_vol(m)] if vol else []))
             elif kind == "total" or (kind.startswith("q") and kind.endswith("t")):
                 if strike is not None:
-                    e.setdefault(kind, []).append([float(strike), mid] + ([_vol(m)] if only_game else []))
+                    e.setdefault(kind, []).append([float(strike), mid] + ([_vol(m)] if vol else []))
             elif kind.startswith("prop_"):
                 st = kind[5:]
                 sub = m.get("yes_sub_title") or ""
@@ -135,6 +138,9 @@ def fetch(games, players, log=print, only_game=False, only_props=False):
             for v in p.values():
                 v.sort()
     n = sum(1 for e in out.values() if e.get("win"))
+    if vivo:
+        log(f"   Kalshi en juego: {n} partidos con ganador, {sum(len(e.get('props') or {}) for e in out.values())} jugadores")
+        return out
     if only_props:
         log(f"   Kalshi props en vivo: {sum(len(e.get('props') or {}) for e in out.values())} jugadores")
         return out

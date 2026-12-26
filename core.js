@@ -461,6 +461,88 @@
     return { byId, byTeam };
   }
 
-  root.PNCore = { create, mergeLive, prepare, MODEL_VERSION, STATS, MIN_LINE };
+  // ---------- En vivo ----------
+  const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+  const val = (g, sd) => sd.idx.reduce((t, i) => t + (g[4 + i] || 0), 0);
+  const Phi = (z) => { const s = Math.sign(z), x = Math.abs(z / Math.SQRT2), t = 1 / (1 + 0.3275911 * x); return 0.5 * (1 + s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x))); };
+
+  // Partido en vivo (total, diferencia, ganador y ganador de cada cuarto). Ajustado con 4,425 partidos NBA (2022-2026) minuto a minuto,
+  // con su línea de antes. Medido en temporadas que no vio: ganador 75% al medio tiempo, 81% con 12 min y 86% con 6 min por jugar.
+  // Por fila: segundos por jugar, [total: anotado de más o de menos, |hándicap|, |ventaja|, constante, desviación],
+  // [final: ventaja esperada, ventaja actual, desviación], [lo mismo sin prórroga]
+  const NBA_LIVE = [[2820,-0.216,0.154,-0.044,-0.647,16.952,0.981,-0.587,13.277,0.976,-0.589,13.237],[2700,-0.134,0.161,0.037,-1.135,16.666,0.995,-0.561,13.153,0.99,-0.562,13.112],[2580,-0.079,0.161,0.062,-1.504,16.351,1.005,-0.543,13.006,0.999,-0.543,12.965],[2460,-0.053,0.154,0.053,-1.71,16.02,1.011,-0.515,12.808,1.005,-0.515,12.767],[2340,-0.04,0.141,0.089,-2.033,15.669,1.013,-0.484,12.565,1.007,-0.485,12.525],[2220,-0.023,0.131,0.099,-2.233,15.314,1.01,-0.462,12.331,1.004,-0.462,12.29],[2160,-0.014,0.131,0.072,-2.071,14.979,1.012,-0.448,12.12,1.004,-0.447,12.073],[2040,-0.014,0.131,0.061,-1.592,14.623,1.029,-0.447,11.899,1.02,-0.445,11.845],[1920,-0.015,0.132,0.051,-1.205,14.233,1.058,-0.464,11.687,1.048,-0.46,11.628],[1800,-0.017,0.134,0.042,-1.061,13.819,1.084,-0.487,11.484,1.074,-0.482,11.42],[1680,-0.014,0.126,0.04,-1.081,13.373,1.101,-0.501,11.221,1.089,-0.496,11.152],[1560,-0.014,0.112,0.043,-1.494,12.892,1.108,-0.505,10.893,1.096,-0.499,10.818],[1440,-0.017,0.103,0.048,-1.905,12.388,1.109,-0.506,10.533,1.095,-0.5,10.457],[1320,-0.016,0.094,0.058,-1.917,11.877,1.113,-0.513,10.16,1.098,-0.507,10.08],[1200,-0.013,0.085,0.057,-1.971,11.355,1.12,-0.526,9.767,1.103,-0.519,9.681],[1080,-0.01,0.075,0.049,-2.132,10.801,1.118,-0.536,9.326,1.099,-0.529,9.235],[960,0.003,0.061,0.044,-2.135,10.171,1.109,-0.543,8.842,1.088,-0.535,8.745],[840,0.017,0.04,0.036,-2.112,9.472,1.092,-0.554,8.32,1.068,-0.546,8.219],[720,0.018,0.017,0.027,-1.917,8.854,1.071,-0.576,7.837,1.044,-0.568,7.732],[660,0.014,0.001,0.023,-1.359,8.432,1.062,-0.611,7.499,1.032,-0.602,7.388],[600,0.019,-0.004,0.017,-0.888,8.093,1.076,-0.65,7.204,1.043,-0.641,7.09],[540,0.035,-0.002,0.002,-0.581,7.735,1.116,-0.69,6.872,1.08,-0.681,6.755],[480,0.049,-0.004,-0.016,-0.186,7.377,1.143,-0.729,6.528,1.102,-0.719,6.404],[420,0.052,-0.004,-0.032,0.223,7.015,1.137,-0.771,6.171,1.091,-0.759,6.04],[360,0.058,0.002,-0.048,0.63,6.627,1.13,-0.827,5.793,1.076,-0.814,5.654],[300,0.063,0.004,-0.065,1.099,6.196,1.118,-0.899,5.355,1.053,-0.885,5.206],[240,0.055,-0.003,-0.081,1.613,5.711,1.116,-0.999,4.86,1.033,-0.98,4.693],[180,0.042,-0.012,-0.093,2.068,5.245,1.141,-1.133,4.399,1.033,-1.106,4.207],[150,0.035,-0.017,-0.104,2.44,4.895,1.191,-1.283,4.045,1.057,-1.248,3.827],[120,0.015,-0.025,-0.113,2.746,4.587,1.167,-1.397,3.72,1.001,-1.354,3.485],[90,-0.105,-0.026,-0.131,2.925,4.175,1.161,-1.597,3.308,0.954,-1.554,3.065],[60,-0.085,-0.026,-0.142,2.894,3.654,1.562,-1.974,2.839,1.254,-1.913,2.557],[45,-0.084,-0.027,-0.143,2.754,3.302,1.58,-2.258,2.554,1.158,-2.166,2.223],[30,-0.238,-0.011,-0.137,2.371,2.866,2.052,-2.713,2.243,1.415,-2.57,1.851]];
+  // Cuarto en juego: segundos del cuarto, peso de la ventaja esperada, peso de la ventaja del partido (el que va arriba afloja), desviación, ritmo de puntos
+  const NBA_Q = [[720,1.208,-0.486,8.238,1.007],[660,1.337,-0.658,7.941,1.031],[600,1.258,-0.495,7.609,1.028],[540,1.39,-0.62,7.27,1.033],[480,1.321,-0.509,6.879,1.03],[420,1.382,-0.723,6.559,1.027],[360,1.39,-0.531,6.062,1.038],[300,1.464,-0.689,5.646,1.031],[240,1.42,-0.542,5.032,1.053],[180,1.531,-0.664,4.381,1.035],[120,1.607,-0.612,3.69,1.087],[60,1.802,-0.957,2.744,1.103]];
+  const NBA_Q4 = [[720,1.031,-0.561,7.628,0.965],[660,1.034,-0.602,7.413,0.982],[600,1.029,-0.643,7.097,0.983],[540,1.079,-0.677,6.751,0.984],[480,1.132,-0.726,6.421,0.987],[420,1.066,-0.745,6.024,0.991],[360,1.1,-0.819,5.689,1.0],[300,1.037,-0.874,5.214,1.011],[240,1.038,-0.971,4.705,1.029],[180,1.019,-1.102,4.148,1.055],[150,1.057,-1.248,3.827,1.083],[120,1.001,-1.354,3.485,1.12],[90,0.954,-1.554,3.065,1.153],[60,1.254,-1.913,2.557,1.197],[45,1.158,-2.166,2.223,1.22],[30,1.415,-2.57,1.851,1.254]];
+  // Cuartos que faltan: [cuarto actual, cuarto, peso ventaja esperada, peso ventaja actual, desviación]
+  const NBA_QF = [[1,2,0.946,-0.745,8.21],[1,3,1.076,-0.686,8.41],[2,3,1.186,-0.393,8.38],[1,4,0.576,-0.272,7.83],[2,4,0.713,-0.44,7.78],[3,4,0.846,-0.496,7.71]];
+  const tabla = (K, t) => { t = Math.max(K[K.length - 1][0], Math.min(K[0][0], t)); for (let i = 1; i < K.length; i++) if (t >= K[i][0]) { const a = K[i], b = K[i - 1], w = (t - a[0]) / ((b[0] - a[0]) || 1); return a.slice(1).map((x, n) => x + w * (b[n + 1] - x)); } return K[K.length - 1].slice(1); };
+  const NL = {
+    // seg: segundos por jugar del tiempo normal · L: total de antes · S: ventaja esperada del local de antes · ot: en prórroga
+    calc({ seg, sh, sa, L, S, ot }) {
+      const tot = sh + sa, m = sh - sa, f = seg / 2880;
+      if (ot) return { ot: true, seg, T: tot + L * f * 1.15, sdT: Math.max(17 * Math.sqrt(f), 0.6), M: m + S * f, sdM: Math.max(13.5 * Math.sqrt(f), 0.5), p0: 0 };
+      const c = tabla(NBA_LIVE, seg), g = Math.min(1, seg / 30), sq = Math.sqrt(g);
+      const T = tot + Math.max(0, f * L + c[0] * (tot - L * (1 - f)) * f + c[1] * Math.abs(S) + c[2] * Math.abs(m) + c[3]) * g;
+      const Mr = m + (c[8] * S * f + c[9] * m * f) * g, sr = Math.max(c[10] * sq, 0.4);
+      const p0 = Math.min(0.6, (Phi((0.5 - Mr) / sr) - Phi((-0.5 - Mr) / sr)) * (1 + Math.min(1, seg / 180)));
+      return { seg, T, sdT: Math.max(c[4] * sq, 0.2), M: m + (c[5] * S * f + c[6] * m * f) * g, sdM: Math.max(c[7] * sq, 0.3), p0 };
+    },
+    gana: (v) => Phi(v.M / v.sdM),                                                    // P(gana el local)
+    mas: (v, x) => (1 - Phi((x - v.T) / v.sdT)) * (1 - v.p0) + v.p0 * (1 - Phi((x - v.T - 21) / Math.hypot(v.sdT, 8))),   // P(más de x); la prórroga suma ~21
+    por: (v, x) => 1 - Phi((x - v.M) / v.sdM),                                        // P(el local gana por más de x)
+    // Cuarto q (1-4) en juego con r segundos por jugar: puntos del cuarto qh/qa y ventaja del partido m
+    cuarto(q, r, qh, qa, m, L, S) {
+      const c = tabla(q === 4 ? NBA_Q4 : NBA_Q, r), f = r / 2880, g = Math.min(1, r / (q === 4 ? 30 : 60)), fal = L * f * c[3];
+      return NL.lados(qh - qa + c[0] * S * f + c[1] * m * f, Math.max(c[2] * Math.sqrt(g), 0.3), qh + qa + fal);
+    },
+    // Cuarto q que todavía no empieza, con la ventaja actual m (k: cuarto en el que van)
+    futuro(k, q, m, L, S) { const c = NBA_QF.find((x) => x[0] === k && x[1] === q) || NBA_QF[NBA_QF.length - 1]; return NL.lados(c[2] * S / 4 + c[3] * m / 4, c[4], L * (q === 4 ? 0.241 : 0.253)); },
+    lados(M, sd, T) {
+      const h = 1 - Phi((0.5 - M) / sd), a = Phi((-0.5 - M) / sd); let ph = Math.round((T + M) / 2), pa = Math.round((T - M) / 2);
+      if (ph === pa) { if (h >= a) ph++; else pa++; }                                  // el marcador probable siempre dice quién gana el cuarto
+      return { h, a, e: Math.max(0, 1 - h - a), ph, pa, M };
+    },
+  };
+
+  // Reloj de ESPN a minutos: "7:32" = 7.53; con menos de 1 minuto viene en segundos ("22.2")
+  const clkMin = (c) => { const t = String(c || "0:00"); if (t.includes(":")) { const [a, b] = t.split(":").map((x) => parseFloat(x) || 0); return a + b / 60; } return (parseFloat(t) || 0) / 60; };
+  // Prop en vivo de un jugador: lo que lleva + lo que esperamos en los minutos que le quedan. La usan la app y GitHub (rendimiento en vivo)
+  // ps: fila del box score · E: minutos jugados del partido · Ttot: duración · ck: {p, c, h, a} · oc: [en cancha, cuarto, reloj] · kl: líneas de Kalshi en vivo
+  function propLive({ p, sd, line, proj0, ps, done, E, Ttot, P0, ck, brk, oc, kl }) {
+    const cur = val(ps, sd), mp = ps[3], pf = ps[10];
+    const mExp = Math.max(8, avg(p.g.slice(-10).map((x) => x[3])) || 24);
+    const preRate = proj0 / mExp;
+    // Minutos que le quedan: mezcla su reparto normal con lo que va jugando hoy; con 5 faltas juega menos
+    const share = Math.min(0.95, (mp + 12 * (mExp / 48)) / (E + 12));
+    let remMin = done ? 0 : Math.max(0, share * (Ttot - E));
+    if (!done && pf >= 5 && E < 44) remMin *= 0.7;
+    // En la cancha o en la banca (cambios de ESPN) y cómo cambia lo que le queda por jugar
+    const gm = (pp, c) => { const r = clkMin(c); return pp <= 4 ? (pp - 1) * 12 + (12 - r) : 48 + (pp - 5) * 5 + (5 - r); };
+    const onC = oc && !brk ? oc[0] === 1 : null, since = oc ? gm(oc[1], oc[2]) : null, sat = oc && !onC ? Math.max(0, E - since) : 0;
+    const mar = ck.h != null ? Math.abs(ck.h - ck.a) : 0, isStar = mExp >= 28;
+    let ocWhy = "";
+    if (!done && onC === false) {
+      if (P0 >= 4 && mar >= 18 && E >= 40) { remMin *= 0.25; ocWhy = "Partido decidido y está en la banca: casi seguro ya no regresa."; }
+      else if (pf >= 4 && P0 <= 3) { remMin *= 0.8; ocWhy = "Está sentado con 4 faltas: puede jugar menos."; }
+      else if (sat >= 8 && P0 >= 4) { remMin *= 0.75; ocWhy = "Lleva rato en la banca en el último cuarto."; }
+    } else if (!done && onC === true && P0 >= 4 && mar <= 8 && isStar) { remMin = Math.min(Ttot - E, remMin * 1.12); ocWhy = "Partido cerrado y está en la cancha: suele jugar el final."; }
+    // Su ritmo: lo de hoy, jalado hacia su ritmo normal (con pocos minutos pesa más lo normal)
+    const rate = (cur + 15 * preRate) / (mp + 15);
+    const remExp = rate * remMin, proj = cur + remExp;
+    const CF = { PTS: 2.3, REB: 1.4, AST: 1.5, FG3M: 1.2, PR: 2.6, PRA: 2.8 }[sd.k] || 1.6;
+    const sdR = Math.sqrt(Math.max(0.01, remExp * CF + Math.pow(0.15 * remExp, 2) + Math.pow(rate * 0.25 * remMin, 2)));   // + duda de cuántos minutos juega
+    const pOurs = cur > line ? 1 : remMin <= 0.05 ? 0 : 1 - Phi((line - cur - remExp) / sdR);
+    // Kalshi en vivo: su precio a esta línea (interpolado entre sus líneas)
+    let pK = null;
+    if (!done && cur <= line && kl && kl.length && line >= kl[0][0] && line <= kl[kl.length - 1][0]) {
+      for (let i = 0; i < kl.length; i++) { if (Math.abs(kl[i][0] - line) < 0.01) { pK = kl[i][1]; break; }
+        if (i && kl[i][0] > line) { const [x0, y0] = kl[i - 1], [x1, y1] = kl[i]; pK = y0 + ((line - x0) / (x1 - x0)) * (y1 - y0); break; } }
+    }
+    const pAll = pK != null ? 0.5 * pOurs + 0.5 * pK : pOurs;
+    return { cur, mp, pf, onC, remMin, rate, remExp, proj, sdR, ocWhy, pOurs, pK, pAll };
+  }
+
+  root.PNCore = { create, mergeLive, prepare, propLive, nbaLive: NL, clkMin, MODEL_VERSION, STATS, MIN_LINE };
   if (typeof module !== "undefined" && module.exports) module.exports = root.PNCore;
 })(typeof window !== "undefined" ? window : globalThis);

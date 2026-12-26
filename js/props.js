@@ -46,17 +46,18 @@ function renderAll() {
   }).join("") + (ps.length > LIMIT ? `<button class="plmore" id="plMore">${st.showAll ? "Ver menos" : `Ver todos (${ps.length})`}</button>` : "");
   const statAvg = (s) => (p ? r1(avg(p.g.slice(-st.n).map((g) => val(g, s)))) : "–");
 
-  const tabs = `<div class="tabs" role="tablist" aria-label="Vista">
-        <button role="tab" data-tab="player" aria-selected="${st.tab === "player"}">Props</button>
-        <button role="tab" data-tab="game" aria-selected="${st.tab === "game"}">Análisis IA</button>
-        <button role="tab" data-tab="ia" aria-selected="${st.tab === "ia"}">Props IA</button>
-        <button role="tab" data-tab="odds" aria-selected="${st.tab === "odds"}">Odds</button>
-      </div>`;
+  // 3 pestañas (como en la NFL); Partido, Props y Rendimiento van dentro de Análisis IA
+  const IA = ["game", "player", "rend"], enIA = IA.includes(st.tab), nLive = vvLiveGames().length;
+  const tabs = `<div class="tabs" role="group" aria-label="Secciones NBA">
+        <button data-tab="live" aria-selected="${st.tab === "live"}" aria-pressed="${st.tab === "live"}">${nLive ? '<i class="nf-dot"></i> ' : ""}En vivo</button>
+        <button data-tab="${st.iaTab || "player"}" data-ia="1" aria-selected="${enIA}" aria-pressed="${enIA}">Análisis IA</button>
+        <button data-tab="odds" aria-selected="${st.tab === "odds"}" aria-pressed="${st.tab === "odds"}">Odds</button>
+      </div>${enIA ? `<div class="nf-seg iaseg" role="group" aria-label="Qué ver">${[["game", "Partido"], ["player", "Props"], ["rend", "Rendimiento"]].map(([k, l]) => `<button data-tab="${k}" aria-pressed="${st.tab === k}">${l}</button>`).join("")}</div>` : ""}`;
   view.innerHTML = `
 ${tabs.replace(/^        /gm, "    ")}
-  <div id="sSlot" class="sslot">${st.tab === "player" ? `<button class="acbtn${st.acOpen ? " on" : ""}" id="acBtn" aria-label="Aciertos de la app">📊 <span>${acBtnTxt()}</span></button>` : ""}</div>
+  <div id="sSlot" class="sslot"></div>
   <div class="layout">
-    <aside class="side"${st.tab === "ia" || (st.tab === "player" && st.acOpen) ? " hidden" : ""}>
+    <aside class="side"${st.tab === "live" || st.tab === "rend" ? " hidden" : ""}>
       ${st.tab === "game" || st.tab === "odds" ? `<div class="bmode gmode" role="group" aria-label="Ver">${[["hoy", `${slateDate().toDateString() === new Date().toDateString() ? "Hoy" : slateDate().toDateString() === new Date(Date.now() + 864e5).toDateString() ? "Mañana" : "Partidos"} · ${esc(slateDate().toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(",", "").replace(/ de /g, " "))}`], ["cal", `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendario`]].map(([k, l]) => `<button data-gm="${k}" aria-pressed="${((st.tab === "odds" ? st.oMode : st.gMode) || "hoy") === k}">${l}</button>`).join("")}</div>` : ""}
       ${(st.tab === "game" && st.gMode === "cal") || (st.tab === "odds" && st.oMode === "cal") ? "" : gSel}
       <div class="games" id="gamesList"${st.gOpen && !(st.tab === "game" && st.gMode === "cal") && !(st.tab === "odds" && st.oMode === "cal") ? "" : " hidden"}>
@@ -67,7 +68,7 @@ ${tabs.replace(/^        /gm, "    ")}
     </aside>
 
     <main class="main">
-      ${st.tab !== "player" ? `<div id="gview" style="display:flex;flex-direction:column;gap:20px"></div>` : st.acOpen ? `<div id="acView" style="display:flex;flex-direction:column;gap:12px"></div>` : `
+      ${st.tab !== "player" ? `<div id="gview" style="display:flex;flex-direction:column;gap:20px"></div>` : `
       <section class="card pcard1">
         <div class="lteams pteams" role="group" aria-label="Equipo">
           ${[st.game.away, st.game.home].map((t) => `<button data-team="${t}" aria-pressed="${st.team === t}">${photoTeam(t)}${esc(teamName(t))}</button>`).join("")}
@@ -121,9 +122,7 @@ ${tabs.replace(/^        /gm, "    ")}
 
   // Buscador fijo debajo de las pestañas (solo en Props)
   const sb = $("#searchBox") || searchEl;
-  if (st.tab === "player") { $("#sSlot").insertBefore(sb, $("#acBtn")); sb.hidden = false; } else { sb.hidden = true; document.body.appendChild(sb); }
-  const acB = $("#acBtn");
-  if (acB) acB.addEventListener("click", () => { st.acOpen = !st.acOpen; renderAll(); window.scrollTo(0, 0); });
+  if (st.tab === "player") { $("#sSlot").appendChild(sb); sb.hidden = false; } else { sb.hidden = true; document.body.appendChild(sb); }
   // Eventos
   view.querySelectorAll("[data-game]").forEach((b) => b.addEventListener("click", () => { st.gOpen = false; setGame(today[+b.dataset.game], false); renderAll(); }));
   const gs = $("#gSel");
@@ -137,12 +136,12 @@ ${tabs.replace(/^        /gm, "    ")}
     const upd = () => { if (mA.value === mH.value) return; setGame({ away: mA.value, home: mH.value }, true); renderAll(); };
     mA.addEventListener("change", upd); mH.addEventListener("change", upd);
   }
-  view.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.tab === "odds" && st.tab !== "odds") st.gOpen = true; st.tab = b.dataset.tab; renderAll(); }));
+  view.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.tab === "odds" && st.tab !== "odds") st.gOpen = true; st.tocado = true; st.tab = b.dataset.tab; if (["game", "player", "rend"].includes(st.tab)) st.iaTab = st.tab; if (st.tab === "live") st.vvManual = false; renderAll(); }));
   view.querySelectorAll("[data-gm]").forEach((b) => b.addEventListener("click", () => { if (st.tab === "odds") { st.oMode = b.dataset.gm; st.oGid = null; } else { st.gMode = b.dataset.gm; st.pGid = null; } renderAll(); }));
   if (st.tab === "game") { if (st.gMode === "cal") renderPast(); else renderGame(); return; }
   if (st.tab === "odds") { renderOdds(); return; }
-  if (st.tab === "ia") { renderIA(); return; }
-  if (st.acOpen) { renderAciertos(); return; }
+  if (st.tab === "live") { renderVivo(); return; }
+  if (st.tab === "rend") { renderRendimiento(); return; }
   view.querySelectorAll("[data-team]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.team !== st.team) { setTeam(b.dataset.team); renderAll(); } }));
   view.querySelectorAll("[data-pid]").forEach((b) => b.addEventListener("click", () => { st.pid = +b.dataset.pid; st.showAll = false; st.plOpen = false; autoLine(); renderAll(); }));
   const pSel = $("#pSel"); if (pSel) pSel.addEventListener("click", () => { st.plOpen = !st.plOpen; keepScroll(renderAll); });
@@ -163,7 +162,7 @@ ${tabs.replace(/^        /gm, "    ")}
 
 // ---------- Resultado + explicaciones ----------
 // Reloj de ESPN a minutos: "7:32" = 7.53; con menos de 1 minuto viene en segundos ("22.2")
-const clkMin = (c) => { const t = String(c || "0:00"); if (t.includes(":")) { const [a, b] = t.split(":").map((x) => parseFloat(x) || 0); return a + b / 60; } return (parseFloat(t) || 0) / 60; };
+const clkMin = PNCore.clkMin;
 const clkTxt = (c) => { const t = String(c || ""); if (!t || t.includes(":")) return t; const s0 = Math.floor(parseFloat(t) || 0); return `0:${String(s0).padStart(2, "0")}`; };
 function renderResult() {
   const res = $("#res");
@@ -255,42 +254,14 @@ function renderResult() {
     const ps = lb.ps && lb.ps[p.id];
     const head = `<div class="lvh"><span>${done ? "" : `<i class="lvdot"></i>`}${done ? "Terminó" : "En vivo"} · ${qTxt}</span><b>${scoreTxt}</b></div>`;
     if (!ps || !(ps[3] > 0)) return `<section class="pcard pclive">${head}<p class="lvwait">${done ? `${esc(p.n)} no jugó en este partido.` : `${esc(p.n)} todavía no entra a la cancha. En cuanto juegue, aquí sale lo que lleva y su proyección.`}</p></section>`;
-    const cur = val(ps, sd), mp = ps[3], pf = ps[10], fg = ps[11];
-    const mExp = Math.max(8, avg(p.g.slice(-10).map((x) => x[3])) || 24);
-    const preRate = m.proj / mExp;
-    // Minutos que le quedan: mezcla su reparto normal con lo que va jugando hoy; con 5 faltas juega menos
-    const share = Math.min(0.95, (mp + 12 * (mExp / 48)) / (E + 12));
-    let remMin = done ? 0 : Math.max(0, share * (Ttot - E));
-    if (!done && pf >= 5 && E < 44) remMin *= 0.7;
-    // En la cancha o en la banca (cambios de ESPN) y cómo cambia lo que le queda por jugar
-    const gm = (pp, c) => { const r = clkMin(c); return pp <= 4 ? (pp - 1) * 12 + (12 - r) : 48 + (pp - 5) * 5 + (5 - r); };
-    const oc = lb.oc && lb.oc[p.id];
-    const brk = !done && P0 > 0 && !!ck.c && cl <= 0.001;   // descanso entre cuartos: nadie está en la cancha
-    const onC = oc && !brk ? oc[0] === 1 : null, since = oc ? gm(oc[1], oc[2]) : null, sat = oc && !onC ? Math.max(0, E - since) : 0;
-    const mar = ck.h != null ? Math.abs(ck.h - ck.a) : 0, isStar = mExp >= 28;
-    let ocWhy = "";
-    if (!done && onC === false) {
-      if (P0 >= 4 && mar >= 18 && E >= 40) { remMin *= 0.25; ocWhy = "Partido decidido y está en la banca: casi seguro ya no regresa."; }
-      else if (pf >= 4 && P0 <= 3) { remMin *= 0.8; ocWhy = "Está sentado con 4 faltas: puede jugar menos."; }
-      else if (sat >= 8 && P0 >= 4) { remMin *= 0.75; ocWhy = "Lleva rato en la banca en el último cuarto."; }
-    } else if (!done && onC === true && P0 >= 4 && mar <= 8 && isStar) { remMin = Math.min(Ttot - E, remMin * 1.12); ocWhy = "Partido cerrado y está en la cancha: suele jugar el final."; }
-    // Su ritmo: lo de hoy, jalado hacia su ritmo normal (con pocos minutos pesa más lo normal)
-    const rate = (cur + 15 * preRate) / (mp + 15);
-    const remExp = rate * remMin, proj = cur + remExp;
-    const CF = { PTS: 2.3, REB: 1.4, AST: 1.5, FG3M: 1.2, PR: 2.6, PRA: 2.8 }[sd.k] || 1.6;
-    const sdR = Math.sqrt(Math.max(0.01, remExp * CF + Math.pow(0.15 * remExp, 2) + Math.pow(rate * 0.25 * remMin, 2)));   // + duda de cuántos minutos juega
-    const pOurs = cur > line ? 1 : remMin <= 0.05 ? 0 : 1 - Phi((line - cur - remExp) / sdR);
-    // Kalshi en vivo: su precio a esta línea (interpolado entre sus líneas)
+    const fg = ps[11], brk = !done && P0 > 0 && !!ck.c && cl <= 0.001;   // descanso entre cuartos: nadie está en la cancha
     // Kalshi EN VIVO: solo precios de durante el partido y recientes (menos de 3 min); los de antes del partido no se usan aquí
     const kLiveOk = D.kalshiLiveUpdated && Date.now() - Date.parse(D.kalshiLiveUpdated) < 180000;
     const kp = kLiveOk && gCur && D.kalshiLive && D.kalshiLive[gCur.id] && D.kalshiLive[gCur.id].props && D.kalshiLive[gCur.id].props[String(p.id)];
     const kl = kp && kp[sd.k] ? kp[sd.k].slice().sort((a, b) => a[0] - b[0]) : null;
-    let pK = null;
-    if (!done && cur <= line && kl && kl.length && line >= kl[0][0] && line <= kl[kl.length - 1][0]) {
-      for (let i = 0; i < kl.length; i++) { if (Math.abs(kl[i][0] - line) < 0.01) { pK = kl[i][1]; break; }
-        if (i && kl[i][0] > line) { const [x0, y0] = kl[i - 1], [x1, y1] = kl[i]; pK = y0 + ((line - x0) / (x1 - x0)) * (y1 - y0); break; } }
-    }
-    const pAll = pK != null ? 0.5 * pOurs + 0.5 * pK : pOurs;
+    const oc = lb.oc && lb.oc[p.id];
+    const lvp = PNCore.propLive({ p, sd, line, proj0: m.proj, ps, done, E, Ttot, P0, ck, brk, oc, kl });
+    const { cur, mp, pf, onC, remMin, rate, remExp, proj, sdR, ocWhy, pOurs, pK, pAll } = lvp;
     if (![pAll, proj, remMin, remExp].every(isFinite)) return `<section class="pcard pclive">${head}<p class="lvwait">Actualizando el reloj del partido…</p></section>`;
     const ov = pAll >= 0.5, pSide = ov ? pAll : 1 - pAll, pct = Math.round(pSide * 100);
     const lvC2 = pct >= 60 ? "hi" : pct >= 52 ? "md" : "lo";
@@ -401,7 +372,7 @@ function renderResult() {
       ${kz0 != null ? srcRow("Kalshi", kz0, "s3", "dato") : ""}
       ${info(`<p>${m.pMkt != null ? `El ${pctV}% mezcla 65% la línea de ${esc(bkName)} (sin su margen) y 35% las estadísticas. Probado con líneas reales: las estadísticas solas se sobreconfiaban.` : "Sin cuota del casino para este jugador: el % se acerca al 50% porque las estadísticas solas suelen exagerar."}</p>${kz0 != null ? `<p>Kalshi solo como dato (${krow[2] ? krow[2] + " contratos" : "casi sin movimiento"}): no se mezcla.</p>` : ""}<p>Los cuadritos dicen cuántas veces ${over ? "pasó" : "quedó debajo de"} ${r1(line)} en sus últimos 5, 10, 15 y 20.</p>`)}
     </div>
-    <div class="pacts"><button id="whyBtn" aria-expanded="${!!st.whyOpen}">¿Por qué? ${st.whyOpen ? "▴" : "▾"}</button><button id="toIA" class="pri">＋ A mi Props IA</button></div>
+    <div class="pacts"><button id="whyBtn" aria-expanded="${!!st.whyOpen}">¿Por qué? ${st.whyOpen ? "▴" : "▾"}</button></div>
     ${(() => { if (!inj) return inactive(p) ? `<div class="alert dtd">Ojo: no juega desde el ${gDate(lastDate(p))}. Revisa si está lesionado antes de apostar.</div>` : "";
       return `<div class="alert ${ii.lvl}"><b>${ii.lvl === "out" ? "No apuestes todavía:" : "Ojo:"}</b> ${esc(p.n)} aparece como <b>${ii.txt}</b>${inj.part ? ` (${esc(partEs(inj.part))})` : ""} en el reporte de lesiones.</div>`; })()}
     ${starterOf(p) === "no" && usualStarter(p) && !inj ? `<div class="alert dtd"><b>Ojo:</b> hoy no está entre los titulares confirmados. Puede jugar menos minutos de lo normal.</div>` : ""}
@@ -410,11 +381,6 @@ function renderResult() {
 
   res.innerHTML = liveHTML + verdictHTML + (st.whyOpen ? `<div class="row2" id="whyBox">${whyHTML(p, sd, m, o, home, line, over)}${rivalHTML(p, sd, m, o)}</div>` + gamesHTML(p, sd, m, o, line) : "") + injuriesHTML();
   const wb = $("#whyBtn"); if (wb) wb.addEventListener("click", () => { st.whyOpen = !st.whyOpen; keepScroll(renderResult); });
-  const ti = $("#toIA"); if (ti) ti.addEventListener("click", () => {
-    st.ia.mlegs = st.ia.mlegs || [];
-    if (!st.ia.mlegs.some((x) => x.pid === p.id && x.k === sd.k)) st.ia.mlegs.push({ pid: p.id, k: sd.k, line, side: over ? "o" : "u" });
-    st.ia.manual = true; st.ia.view = null; st.ia.val = false; st.ia.sec = "gen"; st.tab = "ia"; renderAll(); window.scrollTo(0, 0);
-  });
 
   res.querySelectorAll("[data-kside]").forEach((b) => b.addEventListener("click", () => { st.kSide = b.dataset.kside; keepScroll(renderResult); }));
   res.querySelectorAll("[data-kline]").forEach((b) => b.addEventListener("click", () => { st.line = (+b.dataset.kline).toFixed(1); st.lineAuto = false; syncOdds(); keepScroll(renderAll); }));
@@ -433,7 +399,7 @@ function lineupsHTML(away, home, g) {
   const conf = s && s[away] && s[home];
   return `<section class="card injcard"><div class="injhead"><h2>Titulares</h2><span>${conf ? `Confirmados · ${agoTxt(D.liveUpdated)}` : "Se confirman ~30 min antes del partido"}</span></div>
     <div class="injgrid">${col(away)}${col(home)}</div>
-    ${conf ? "" : `<div class="note">La app los revisa sola cada 15 minutos en horario de partidos. Cuando salgan, verás aquí los 5 de cada equipo y en Props y Props IA aparecerá "Titular ✅" o "Titular ❌".</div>`}</section>`;
+    ${conf ? "" : `<div class="note">La app los revisa sola cada 15 minutos en horario de partidos. Cuando salgan, verás aquí los 5 de cada equipo y en Props aparecerá "Titular ✅" o "Titular ❌".</div>`}</section>`;
 }
 
 function injuriesHTML() {

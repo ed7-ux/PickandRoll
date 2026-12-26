@@ -1,0 +1,159 @@
+/* Pick&Roll · NBA · Pestaña En vivo: ganador, hándicap, total y ganador de cada cuarto mientras se juega. Cálculo: core.js (nbaLive). */
+"use strict";
+const NL = PNCore.nbaLive;
+const vvSg = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v));
+const vvCrest = (t, cls = "") => `<img class="nf-crest ${cls}" src="https://a.espncdn.com/i/teamlogos/nba/500/${LOGO[t] || String(t).toLowerCase()}.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+const vvSum = '<span class="nf-crest" style="font-size:13px" aria-hidden="true">Σ</span>';
+const vvChip = (r) => (r ? `<span class="nf-res ${r}">${r === "ok" ? "✓ Acertó" : r === "ko" ? "✕ Falló" : "Empate"}</span>` : "");
+const vvRow = (ic, k, v, sub, p, res) => `<div class="nf-row">${ic}<div class="grow"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="nfsub">${sub}</div>` : ""}</div>${res || ""}<div class="nf-pct${p < 0.55 ? " mid" : ""}"><b>${Math.round(p * 100)}%</b><i><s style="width:${Math.round(p * 100)}%"></s></i></div></div>`;
+// Estado del partido para esta pestaña: pre | in | post
+function vvState(g) {
+  const lb = liveBox[g.id] || {};
+  if (g.done || lb.done || lb.state === "post") return "post";
+  return lb.state === "in" && lb.clk && lb.clk.p > 0 ? "in" : "pre";
+}
+const vvLiveGames = () => (D.today || []).filter((g) => vvState(g) === "in");
+// Al entrar: si el partido elegido no está en juego, pasa al primero que sí
+function vvElige() {
+  if (st.vvManual && st.game && !st.manual) return;
+  const T = D.today || [], cur = st.game && T.find((g) => g.home === st.game.home && g.away === st.game.away);
+  if (cur && !st.manual && vvState(cur) === "in") return;
+  const g = vvLiveGames()[0] || T.find((x) => vvState(x) === "pre") || T[T.length - 1];
+  if (g && g !== cur) setGame(g, false);
+}
+// Línea de antes del partido: total y ventaja esperada del local
+function vvBase(g) {
+  const h = D.hist && D.hist[g.id], L = (h && h.lines && h.lines.total != null ? h.lines : g.lines) || {}, p = h && h.pred ? shownPred(h) : null;
+  const total = L.total != null ? +L.total : p ? p.ph + p.pa : null, sp = L.spreadHome != null ? +L.spreadHome : p ? p.pa - p.ph : null;
+  return total == null || sp == null ? null : { L: total, S: -sp, casa: L.total != null };
+}
+// Líneas principales de Kalshi en juego (solo si tienen menos de 3 minutos)
+function vvKalshi(g) {
+  const K = D.kalshiLive && D.kalshiLive[g.id]; if (!K || !K.t || Date.now() - Date.parse(K.t) > 18e4) return null;
+  const o = { sp: (K.spread || []).filter((r) => r[0] === g.home || r[0] === g.away).map((r) => (r[0] === g.home ? { x: r[1], p: r[2], v: r[3] } : { x: -r[1], p: 1 - r[2], v: r[3] })), tot: (K.total || []).map((r) => ({ x: r[0], p: r[1], v: r[2] })) };
+  if (K.win && K.win[g.home] != null) o.win = K.win[g.home];
+  const near = (a) => { const b = a.length ? a.reduce((x, y) => (Math.abs(y.p - 0.5) < Math.abs(x.p - 0.5) ? y : x)) : null; return b && Math.abs(b.p - 0.5) <= 0.2 ? b : null; };
+  o.mainS = near(o.sp); o.mainT = near(o.tot); return o.win != null || o.mainS || o.mainT ? o : null;
+}
+// Reloj: cuarto, segundos por jugar del cuarto y del partido, y si están en descanso
+function vvClock(lb) {
+  const ck = lb.clk || {}, p = ck.p || 1, r = Math.max(0, Math.min(p > 4 ? 300 : 720, Math.round(clkMin(ck.c) * 60))), zero = !!ck.c && r <= 0;
+  const nm = String(lb.tname || ""), brk = /HALFTIME|END_PERIOD/.test(nm) || (zero && lb.state === "in");
+  return { p, r: brk ? 0 : r, brk, half: p === 2 && (brk || /HALFTIME/.test(nm)), seg: p > 4 ? (brk ? 300 : r) : (4 - p) * 720 + (brk ? 0 : r), ot: p > 4,
+    txt: brk ? (p === 2 ? "Medio tiempo" : p < 4 ? `Fin del ${p === 1 ? "1er" : "3er"} cuarto` : "Fin del tiempo") : `${p > 4 ? "Tiempo extra" : ["1er", "2º", "3er", "4º"][p - 1] + " cuarto"} · ${esc(clkTxt(ck.c))}` };
+}
+// Cálculo del partido en juego: 30% nuestra fórmula y 70% Kalshi en vivo (los mismos pesos que en el medio tiempo); sin Kalshi, solo la nuestra
+const VV_W = 0.7;
+function vvCalc(g) {
+  const lb = liveBox[g.id], B = vvBase(g), ck = vvClock(lb); if (!B) return null;
+  const v = NL.calc({ seg: ck.seg, sh: lb.clk.h || 0, sa: lb.clk.a || 0, L: B.L, S: B.S, ot: ck.ot }), K = vvKalshi(g), mez = (a, b) => (1 - VV_W) * a + VV_W * b;
+  let pH = NL.gana(v);
+  if (K && ck.seg > 5) {
+    if (K.mainT) v.T = Math.max(lb.clk.h + lb.clk.a, mez(v.T, K.mainT.x + invPhi(K.mainT.p) * v.sdT));
+    if (K.mainS) v.M = mez(v.M, K.mainS.x + invPhi(K.mainS.p) * v.sdM);
+    pH = K.win != null ? mez(pH, K.win) : NL.gana(v);
+  }
+  return { v, pH, K, B, ck, sh: lb.clk.h || 0, sa: lb.clk.a || 0 };
+}
+// Ganador de cada cuarto. "dicho": lo que se dijo al empezar cada cuarto (se recalcula igual con el marcador de ese momento)
+function vvCuartos(g, B, ck, fin) {
+  const lb = liveBox[g.id] || {}, q = lb.lq || {}, h = q.h || [], a = q.a || [], out = [];
+  let m = 0;
+  for (let k = 1; k <= 4; k++) {
+    const jugado = fin || ck.p > k || (ck.p === k && ck.brk), hay = h[k - 1] != null && a[k - 1] != null;
+    if (jugado) { const x = NL.cuarto(k, 720, 0, 0, m, B.L, B.S), sH = x.h >= x.a, dif = hay ? h[k - 1] - a[k - 1] : null;
+      out.push({ k, est: "fin", x, sH, p: sH ? x.h : x.a, real: hay ? [a[k - 1], h[k - 1]] : null, res: !hay ? null : dif === 0 ? "push" : (dif > 0) === sH ? "ok" : "ko" }); if (hay) m += dif; continue; }
+    const mAct = (lb.clk.h || 0) - (lb.clk.a || 0), vivo = ck.p === k;
+    let x;
+    if (vivo) { const pH = hay ? h[k - 1] : 0, pA = hay ? a[k - 1] : 0; x = NL.cuarto(k, ck.r, pH, pA, mAct, B.L, B.S); x.ya = [pA, pH]; }
+    else x = ck.brk && ck.p === k - 1 ? NL.cuarto(k, 720, 0, 0, mAct, B.L, B.S) : NL.futuro(ck.p, k, mAct, B.L, B.S);
+    const sH = x.h >= x.a; out.push({ k, est: vivo ? "vivo" : "prox", x, sH, p: sH ? x.h : x.a });
+  }
+  return out;
+}
+const VV_ORD = ["", "1er", "2º", "3er", "4º"];
+// Dos colores de equipo que se distingan entre sí y del fondo
+function vvCols(g) {
+  const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), d = (x, y) => Math.hypot(...rgb(x).map((v, i) => v - rgb(y)[i])), a = tcol(g.away); let h = tcol(g.home);
+  if (d(a, h) < 110) h = d(a, "#1D6FD8") >= 110 ? "#1D6FD8" : "#E8621D"; return [a, h];
+}
+function vvQCard(g, Q, ck) {
+  const c = Q.find((x) => x.est === "vivo") || Q.find((x) => x.est === "prox"); if (!c || ck.ot) return "";
+  const col = vvCols(g), x = c.x, bar = (t, p, cc) => `<div class="nf-drvr"><div><span>${esc(teamName(t))}</span><b class="pp">${Math.round(p * 100)}%</b></div><i><s style="width:${Math.round(p * 100)}%;background:${cc}"></s></i></div>`;
+  const ya = x.ya && x.ya[0] + x.ya[1] > 0 ? (x.ya[0] === x.ya[1] ? `Van empatados ${x.ya[0]}–${x.ya[1]}` : `Va ${esc(teamName(x.ya[0] > x.ya[1] ? g.away : g.home))} ${Math.max(...x.ya)}–${Math.min(...x.ya)}`) + ` · faltan ${esc(clkTxt((liveBox[g.id].clk || {}).c))}` : c.est === "vivo" ? "Apenas empieza" : "Empieza después del descanso";
+  const tile = (t) => { const n = t.sH ? g.home : g.away, p = `${n} ${Math.round(t.p * 100)}%`;
+    return `<div class="${t === c ? "nffin" : ""}">Q${t.k}<b>${p}</b>${t.est === "fin" ? (t.real ? `<i class="${t.res === "ko" ? "ko" : t.res === "ok" ? "ok" : ""}">${t.res === "ok" ? "✓" : t.res === "ko" ? "✕" : "="} ${t.real[0]}–${t.real[1]}</i>` : "") : t.est === "vivo" ? '<i class="vvon">en juego</i>' : `<small>${t.x.pa}–${t.x.ph}</small>`}</div>`; };
+  return `<section class="nf-card"><div class="nf-drvh" style="display:block;text-align:center"><b style="font-size:15.5px">¿Quién gana el ${VV_ORD[c.k]} cuarto?</b><small>${ya}</small></div>
+    <div class="nf-drv" style="margin-top:0">${bar(g.away, x.a, col[0])}${bar(g.home, x.h, col[1])}
+    <div class="nf-note">Empate ${Math.round(x.e * 100)}% · marcador probable <b style="color:var(--txt)">${x.pa}–${x.ph}</b></div></div>
+    <div class="nf-qs four">${Q.map(tile).join("")}</div></section>`;
+}
+// Al terminar: lo que dijo la IA antes del partido, calificado
+function vvAntes(g, sh, sa) {
+  const h = D.hist && D.hist[g.id]; if (!h || !h.pred) return "";
+  const p = shownPred(h), L = h.lines || {}, M = sh - sa, T = sh + sa, rs = [], rows = [];
+  const add = (ic, k, v, pr, res) => { rs.push(res); rows.push(vvRow(ic, k, v, "", pr, vvChip(res))); };
+  const f = p.pHome >= 0.5; add(vvCrest(f ? h.home : h.away), "Ganador (ML)", `${esc(teamName(f ? h.home : h.away))} gana`, f ? p.pHome : 1 - p.pHome, (M > 0) === f ? "ok" : "ko");
+  if (L.spreadHome != null) { const S = +L.spreadHome, q = 1 - Phi((-S - (p.ph - p.pa)) / p.sdM), s = q >= 0.5; add(vvCrest(s ? h.home : h.away), "Hándicap", `${esc(teamName(s ? h.home : h.away))} ${vvSg(s ? S : -S)}`, s ? q : 1 - q, M + S === 0 ? "push" : (M + S > 0) === s ? "ok" : "ko"); }
+  if (L.total != null) { const q = 1 - Phi((+L.total - p.ph - p.pa) / p.sdT), o = q >= 0.5; add(vvSum, "Total", `${o ? "Más" : "Menos"} de ${r1(+L.total)}`, o ? q : 1 - q, T === +L.total ? "push" : (T > +L.total) === o ? "ok" : "ko"); }
+  const n = rs.filter((x) => x !== "push").length;
+  return `<section class="nf-card"><div class="nf-h"><b>¿Se cumplió el análisis de antes?</b><small>${rs.filter((x) => x === "ok").length} de ${n}</small></div>${rows.join("")}</section>`;
+}
+function vvHalf(g) {
+  const hf = D.half && D.half[g.id], B = vvBase(g); if (!hf || !B) return "";
+  let P = null; try { P = C.gamePredict(g.home, g.away); } catch (e) { /* sin datos de equipo */ }
+  return halfCardHTML({ g, P: { home: g.home, away: g.away, poss: (P && P.poss) || 98 }, QP: { T: B.L, M: B.S }, QM: null, GL: g.lines, H: teamName(g.home), A: teamName(g.away), hf, K0: D.kalshi && D.kalshi[g.id] });
+}
+function vvValor(g, c) {
+  if (!c.K) return ""; let b = null;
+  // Mismas reglas que en el medio tiempo: cuota de 1.7 a 2.2, ventaja de 3 a 12 puntos y línea con movimiento en Kalshi
+  const add = (t, txt, p, kp, v) => { const o = 1 / kp; if ((v != null && v < 2000) || o < 1.7 || o > 2.2 || p - kp < 0.03 || p - kp > 0.12) return; if (!b || p - kp > b.p - b.kp) b = { t, txt, p, kp, o }; };
+  c.K.sp.forEach((r) => { const q = NL.por(c.v, r.x); add(g.home, `${teamName(g.home)} ${vvSg(-r.x)}`, q, r.p, r.v); add(g.away, `${teamName(g.away)} ${vvSg(r.x)}`, 1 - q, 1 - r.p, r.v); });
+  c.K.tot.forEach((r) => { const q = NL.mas(c.v, r.x); add(null, `Más de ${r1(r.x)}`, q, r.p, r.v); add(null, `Menos de ${r1(r.x)}`, 1 - q, 1 - r.p, r.v); });
+  return b ? `<section class="nf-val">${b.t ? vvCrest(b.t) : vvSum}<div style="flex-grow:1"><div class="t">★ VALOR EN VIVO</div><b class="v">${esc(b.txt)}</b></div><div class="o"><b>${b.o.toFixed(2)}</b><div>IA ${Math.round(b.p * 100)}% · Kalshi ${Math.round(b.kp * 100)}%</div></div></section>` : "";
+}
+function vivoHTML(g) {
+  const s = vvState(g), A = teamName(g.away), H = teamName(g.home);
+  if (s === "pre") {
+    const n = vvLiveGames().length, t = Date.parse(g.utc), ya = isFinite(t) && t <= Date.now();
+    return `<div class="nf-empty">${n ? `Hay ${n} partido${n > 1 ? "s" : ""} en vivo: elígelo arriba.<br>` : ""}<b>${esc(A)} @ ${esc(H)}</b> ${ya ? "está por comenzar." : `empieza ${esc(new Date(g.utc).toLocaleString("es-MX", { weekday: "short", hour: "numeric", minute: "2-digit" }).replace(/\./g, ""))}.`}<br>El análisis en vivo aparece al empezar.<br><button class="nf-more" id="vvIr" style="margin-top:12px">Ver el análisis de antes ›</button></div>`;
+  }
+  const lb = liveBox[g.id] || {}, ck = vvClock(Object.assign({}, lb, { clk: lb.clk || {} })), fin = s === "post", res = D.hist && D.hist[g.id] && D.hist[g.id].res;
+  const sh = lb.clk && lb.clk.h != null ? lb.clk.h : res ? res.hs : 0, sa = lb.clk && lb.clk.a != null ? lb.clk.a : res ? res.as : 0;
+  if (!lb.lq && res && res.q) lb.lq = { a: res.q[0], h: res.q[1] };
+  const c = fin || !lb.clk ? null : vvCalc(g), col = vvCols(g), viejo = Date.now() - (lb.t || 0) > 9e4;
+  const board = `<section class="nf-live"><div class="nfst">${fin ? '<em style="background:#2B313B">FINAL</em>' : ck.brk ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${fin ? esc(new Date(g.utc).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(/ de /g, " ").replace(",", "")) : ck.txt}</span><span style="flex-grow:1"></span><span>${fin ? "" : viejo ? "⟳ actualizando…" : "act. cada 20 s"}</span></div>
+    <div class="nfsc"><div class="nftm">${vvCrest(g.away, "l")}<span>${esc(A)}</span></div><div class="nfbig">${sa}<span>–</span>${sh}</div><div class="nftm">${vvCrest(g.home, "l")}<span>${esc(H)}</span></div></div>
+    ${c ? `<div class="nfwp"><div><span>Probabilidad de ganar</span><b>${esc(g.away)} ${100 - Math.round(c.pH * 100)}% · ${esc(g.home)} ${Math.round(c.pH * 100)}%</b></div><i style="background:${col[1]}"><s style="width:${100 - Math.round(c.pH * 100)}%;background:${col[0]}"></s></i></div>` : ""}</section>`;
+  const B = vvBase(g), props = `<button class="nf-more" id="vvProps">Ver props ${fin ? "" : "en vivo "}de este partido ›</button>`;
+  if (fin) {
+    let q = "";
+    if (B && lb.lq) { const Q = vvCuartos(g, B, ck, true).filter((x) => x.real), n = Q.filter((x) => x.res !== "push");
+      q = Q.length ? `<section class="nf-card"><div class="nf-h"><b>Ganador de cada cuarto</b><small>${n.filter((x) => x.res === "ok").length} de ${n.length}</small></div><div class="nf-drv" style="margin-top:0">${Q.map((x) => `<div class="nf-drvr"><div><span><small>Q${x.k}</small> &nbsp;${esc(teamName(x.sH ? g.home : g.away))}</span><i class="vvq ${x.res}">${x.res === "ok" ? "✓" : x.res === "ko" ? "✕" : "="} ${x.real[0]}–${x.real[1]}</i><b class="pp" style="font-size:17px">${Math.round(x.p * 100)}%</b></div><i><s style="width:${Math.round(x.p * 100)}%;background:${col[x.sH ? 1 : 0]}"></s></i></div>`).join("")}</div><div class="nf-note">El % es el que se dio al empezar cada cuarto. Primero va el marcador de ${esc(A)}.</div></section>` : ""; }
+    return board + vvAntes(g, sh, sa) + q + vvHalf(g) + props;
+  }
+  if (!c) return board + `<div class="nf-empty">Este partido no tiene línea guardada; el análisis en vivo necesita la de antes del partido.</div>` + props;
+  const Q = vvCuartos(g, B, ck, false), qc = vvQCard(g, Q, ck), hd = ck.half ? vvHalf(g) : "";
+  if (hd) return board + hd + qc + props;                                   // en el descanso manda el análisis de medio tiempo (tiros, triples y ritmo)
+  const K = c.K, f = c.pH >= 0.5, P = (x) => Math.round(x * 100);
+  let rows = vvRow(vvCrest(f ? g.home : g.away), "Ganador (ML)", `${esc(f ? H : A)} gana`, K && K.win != null ? `Kalshi ${P(f ? K.win : 1 - K.win)}%` : "", f ? c.pH : 1 - c.pH);
+  { const x = K && K.mainS ? K.mainS.x : B.S, q = NL.por(c.v, x), h = q >= 0.5; rows += vvRow(vvCrest(h ? g.home : g.away), `Hándicap · ${K && K.mainS ? "Kalshi en vivo" : "línea de antes"}`, `${esc(h ? H : A)} ${vvSg(h ? -x : x)}`, K && K.mainS ? `Kalshi ${P(h ? K.mainS.p : 1 - K.mainS.p)}%` : "", h ? q : 1 - q); }
+  { const x = K && K.mainT ? K.mainT.x : B.L, q = NL.mas(c.v, x), o = q >= 0.5; rows += vvRow(vvSum, `Total · ${K && K.mainT ? "Kalshi en vivo" : "línea de antes"}`, `${o ? "Más" : "Menos"} de ${r1(x)}`, `Esperamos ${Math.round(c.v.T)}${K && K.mainT ? ` · Kalshi ${P(o ? K.mainT.p : 1 - K.mainT.p)}%` : ""}`, o ? q : 1 - q); }
+  let fa = Math.max(sa, Math.round((c.v.T - c.v.M) / 2)), fh = Math.max(sh, Math.round((c.v.T + c.v.M) / 2));
+  if (f && fh <= fa) fh = fa + 1; else if (!f && fa <= fh) fa = fh + 1;     // el marcador esperado siempre coincide con el ganador
+  return board + `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small>final esperado ${fa}–${fh}</small></div>${rows}</section>` + qc + vvValor(g, c) + props
+    + (D.half && D.half[g.id] && (ck.p > 2) ? vvHalf(g) : "");
+}
+function renderVivo() {
+  const box = $("#gview"), T = D.today || []; if (!box) return;
+  vvElige();
+  const g = st.game && T.find((x) => x.home === st.game.home && x.away === st.game.away);
+  if (!g) { box.innerHTML = `<div class="nf-empty"><b>Hoy no hay partidos.</b><br>El análisis en vivo aparece cuando se juegan.</div>`; return; }
+  const tag = (x) => { const s = vvState(x), lb = liveBox[x.id] || {}, k = lb.clk || {}; return s === "in" ? `${vvClock(lb).half ? "Desc." : "Vivo"} ${k.a}–${k.h}` : s === "post" ? `Final${k.h != null ? ` ${k.a}–${k.h}` : ""}` : new Date(x.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }); };
+  const grp = (t, s) => { const a = T.filter((x) => vvState(x) === s); return a.length ? `<optgroup label="${t}">${a.map((x) => `<option value="${x.id}"${x === g ? " selected" : ""}>${esc(teamName(x.away))} @ ${esc(teamName(x.home))} · ${esc(tag(x))}</option>`).join("")}</optgroup>` : ""; };
+  box.innerHTML = `<div class="nf"><label class="sr" for="vvG">Partido</label><div class="nf-gsel"><select id="vvG">${grp("En vivo", "in")}${grp("Próximos", "pre")}${grp("Terminados", "post")}</select></div>${vivoHTML(g)}</div>`;
+  const s = $("#vvG"); s.addEventListener("change", () => { const x = T.find((y) => y.id === s.value); s.blur(); if (!x) return; st.vvManual = true; setGame(x, false); keepScroll(renderAll); liveScoreboard().then((ch) => { if (ch && st.tab === "live") keepScroll(renderAll); }); });
+  const go = (id, tab) => { const b = $(id); if (b) b.addEventListener("click", () => { st.tab = tab; renderAll(); window.scrollTo(0, 0); }); };
+  go("#vvIr", "game"); go("#vvProps", "player");
+  box.querySelectorAll("[data-hl]").forEach((inp) => inp.addEventListener("change", () => { st.hl = st.hl || {}; st.hl[g.id] = st.hl[g.id] || {}; st.hl[g.id][inp.dataset.hl] = inp.value.replace("−", "-").replace(",", "."); inp.blur(); keepScroll(renderVivo); }));
+}
