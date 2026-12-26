@@ -3,6 +3,19 @@
 "use strict";
 const rdFmt = (k, wd = "short") => { const d = new Date(Math.floor(k / 10000), Math.floor(k / 100) % 100 - 1, k % 100); return d.toLocaleDateString("es-MX", { weekday: wd, day: "numeric", month: "short" }).replace(/\./g, "").replace(",", "").replace(/ de /g, " "); };
 const rdPct = (xs) => (xs.length ? Math.round(xs.filter((x) => x.ok).length / xs.length * 100) : null);
+// Calendario del mes: % de aciertos de cada día (rows: [{day, ok}])
+function rdCal(rows, days, day, s) {
+  const cl = (p) => (p >= 55 ? "hi" : p >= 50 ? "md" : "lo");
+  // Calendario del mes: cada día con partidos muestra su %
+  const ym = s.rdMes || Math.floor(day / 100), y = Math.floor(ym / 100), mo = ym % 100, m1 = new Date(y, mo - 1, 1), nd = new Date(y, mo, 0).getDate(), h = new Date(), hoy = h.getFullYear() * 10000 + (h.getMonth() + 1) * 100 + h.getDate();
+  let mes = m1.toLocaleDateString("es-MX", { month: "long", year: "numeric" }).replace(" de ", " "); mes = mes.charAt(0).toUpperCase() + mes.slice(1);
+  const cel = Array.from({ length: (m1.getDay() + 6) % 7 }, () => "<span></span>");
+  for (let d = 1; d <= nd; d++) { const k = ym * 100 + d, p = days.includes(k) ? rdPct(rows.filter((x) => x.day === k)) : null, q = `${k === day ? "on" : ""}${k === hoy ? " today" : ""}${k > hoy ? " fut" : ""}`;
+    cel.push(p != null ? `<button class="${q}" data-rdd="${k}" aria-pressed="${k === day}" aria-label="${esc(rdFmt(k, "long"))}: ${p}% acertadas">${d}<em class="${cl(p)}">${p}%</em></button>` : `<span class="${q}">${d}</span>`); }
+  const M0 = Math.floor(days[days.length - 1] / 100), M1 = Math.floor(days[0] / 100);
+  s.rdYm = ym;
+  return `<div class="cal accal"><div class="calh"><button data-rdm="-1" aria-label="Mes anterior"${ym <= M0 ? " disabled" : ""}>‹</button><b>${esc(mes)}</b><button data-rdm="1" aria-label="Mes siguiente"${ym >= M1 ? " disabled" : ""}>›</button></div><div class="calg">${["L", "M", "M", "J", "V", "S", "D"].map((x) => `<small>${x}</small>`).join("")}${cel.join("")}</div></div>`;
+}
 // c = { games, s (estado: {rdKey, rdDay, rdMes}), tipos: [[k, nombre]], unidad: {k: texto}, nombre(pid), foto(pid, nombre), desde }
 function rendimientoHTML(c) {
   const key = c.s.rdKey === "v" ? "v" : "p", vivo = key === "v";
@@ -13,15 +26,7 @@ function rendimientoHTML(c) {
   const day = days.includes(c.s.rdDay) ? c.s.rdDay : days[0], n = rows.length, w = rows.filter((x) => x.ok).length, pc = Math.round(w / n * 100);
   const R = 31, CC = 2 * Math.PI * R, ring = `<svg width="76" height="76" viewBox="0 0 76 76" role="img" aria-label="${pc}% acertadas"><circle cx="38" cy="38" r="${R}" fill="none" stroke="#E9ECF0" stroke-width="7"/><circle cx="38" cy="38" r="${R}" fill="none" stroke="${pc >= 55 ? "#16A34A" : pc >= 50 ? "#D97706" : "#DC2626"}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(pc / 100 * CC).toFixed(1)} ${CC.toFixed(1)}" transform="rotate(-90 38 38)"/><text x="38" y="44" text-anchor="middle" font-size="18" font-weight="700" fill="#0E1116" font-family="Space Grotesk, sans-serif">${pc}%</text></svg>`;
   const nG = new Set(rows.map((x) => x.g.utc + x.g.home)).size;
-  // Calendario del mes: cada día con partidos muestra su %
-  const ym = c.s.rdMes || Math.floor(day / 100), y = Math.floor(ym / 100), mo = ym % 100, m1 = new Date(y, mo - 1, 1), nd = new Date(y, mo, 0).getDate(), h = new Date(), hoy = h.getFullYear() * 10000 + (h.getMonth() + 1) * 100 + h.getDate();
-  let mes = m1.toLocaleDateString("es-MX", { month: "long", year: "numeric" }).replace(" de ", " "); mes = mes.charAt(0).toUpperCase() + mes.slice(1);
-  const cel = Array.from({ length: (m1.getDay() + 6) % 7 }, () => "<span></span>");
-  for (let d = 1; d <= nd; d++) { const k = ym * 100 + d, p = days.includes(k) ? rdPct(rows.filter((x) => x.day === k)) : null, q = `${k === day ? "on" : ""}${k === hoy ? " today" : ""}${k > hoy ? " fut" : ""}`;
-    cel.push(p != null ? `<button class="${q}" data-rdd="${k}" aria-pressed="${k === day}" aria-label="${esc(rdFmt(k, "long"))}: ${p}% acertadas">${d}<em class="${cl(p)}">${p}%</em></button>` : `<span class="${q}">${d}</span>`); }
-  const M0 = Math.floor(days[days.length - 1] / 100), M1 = Math.floor(days[0] / 100);
-  const cal = `<div class="cal accal"><div class="calh"><button data-rdm="-1" aria-label="Mes anterior"${ym <= M0 ? " disabled" : ""}>‹</button><b>${esc(mes)}</b><button data-rdm="1" aria-label="Mes siguiente"${ym >= M1 ? " disabled" : ""}>›</button></div><div class="calg">${["L", "M", "M", "J", "V", "S", "D"].map((x) => `<small>${x}</small>`).join("")}${cel.join("")}</div></div>`;
-  c.s.rdYm = ym;
+  const cal = rdCal(rows, days, day, c.s);
   const xs = rows.filter((x) => x.day === day), dt = rdFmt(day, "long");
   const chips = c.tipos.map(([k, l]) => { const ys = xs.filter((x) => x.k === k), p = rdPct(ys); return ys.length ? `<div class="acchip ${col(p)}"><small>${l}</small><b>${p}%</b><span>${ys.length} props</span></div>` : ""; }).join("");
   const BK = vivo ? [["50–60%", 0, 0.6], ["60–70%", 0.6, 0.7], ["70–80%", 0.7, 0.8], ["80%+", 0.8, 2]] : [["50–55%", 0, 0.55], ["55–60%", 0.55, 0.6], ["60%+", 0.6, 2]];
@@ -47,4 +52,31 @@ function renderRendimiento() {
   box.innerHTML = rendimientoHTML({ games: D.aciertos && D.aciertos.games, s: st, tipos: [["PTS", "Puntos"], ["REB", "Rebotes"], ["AST", "Asist."], ["FG3M", "Triples"], ["PR", "P+R"], ["PRA", "P+R+A"]],
     unidad: { PTS: "pts", REB: "reb", AST: "ast", FG3M: "triples", PR: "pts+reb", PRA: "pts+reb+ast" }, nombre: (id) => (byId.get(id) || {}).n || "Jugador", foto: (id, n) => photo(id, n, "ph") });
   rendimientoBind(box, st, () => keepScroll(renderRendimiento));
+}
+
+// ---- NBA · En vivo · Rendimiento: lo que decía la pestaña al terminar el 1er cuarto, en el medio tiempo y al terminar el 3º, y el ganador de cada cuarto ----
+const RV_MOM = [["2", "Al medio tiempo"], ["1", "Al terminar el 1er cuarto"], ["3", "Al terminar el 3er cuarto"], ["q", "Ganador de cada cuarto"]], RV_TIPO = [["G", "Ganador"], ["H", "Hándicap"], ["T", "Total"], ["E", "Por equipo"]];
+function rvRows(k) {
+  return Object.values((D.aciertos && D.aciertos.games) || {}).filter((g) => g.fin).flatMap((g) => {
+    if (k !== "q") return ((g.e || {})[k] || []).filter((r) => r[5] === 0 || r[5] === 1).map((r) => ({ g, day: +g.date, k: r[0], side: r[1], line: r[2], p: r[3], ok: r[5] === 1 }));
+    // Ganador de cada cuarto, como se veía al empezar ese cuarto
+    const Q = g.q || [], L = g.l; if (!L || !Q[0] || Q[0].length < 4 || !Q[1] || Q[1].length < 4) return [];
+    let m = 0; const out = [];
+    for (let i = 0; i < 4; i++) { const x = NL.cuarto(i + 1, 720, 0, 0, m, L[0], -L[1]), h = x.h >= x.a, d = Q[1][i] - Q[0][i]; m += d; out.push({ g, day: +g.date, k: "Q" + (i + 1), side: h ? g.home : g.away, p: h ? x.h : x.a, ok: d !== 0 && (d > 0) === h, emp: d === 0, real: `${Q[0][i]}–${Q[1][i]}` }); }
+    return out.filter((x) => !x.emp);
+  });
+}
+function rvHTML(s, volver) {
+  const k = RV_MOM.some((x) => x[0] === s.rvMom) ? s.rvMom : "2", rows = rvRows(k), cl = (p) => (p >= 55 ? "hi" : p >= 50 ? "md" : "lo");
+  const seg = `<div class="vvtop">${volver}<label class="sr" for="rvM">Qué aciertos ver</label><div class="nf-gsel"><select id="rvM">${RV_MOM.map(([x, l]) => `<option value="${x}"${x === k ? " selected" : ""}>${l}</option>`).join("")}</select></div></div>`;
+  if (!rows.length) return `${seg}<div class="nf-empty"><b>Todavía no hay partidos calificados aquí.</b><br>Se guardan solos en cada descanso y se califican al terminar.</div>`;
+  const days = [...new Set(rows.map((x) => x.day))].sort((a, b) => b - a), day = days.includes(s.rdDay) ? s.rdDay : days[0], tipos = k === "q" ? [["Q1", "1er cuarto"], ["Q2", "2º cuarto"], ["Q3", "3er cuarto"], ["Q4", "4º cuarto"]] : RV_TIPO;
+  const chips = (a) => tipos.map(([t, l]) => { const ys = a.filter((x) => x.k === t), p = rdPct(ys); return ys.length ? `<div class="acchip ${cl(p)}"><small>${l}</small><b>${p}%</b><span>${ys.filter((x) => x.ok).length} de ${ys.length}</span></div>` : ""; }).join("");
+  const xs = rows.filter((x) => x.day === day), dt = rdFmt(day, "long"), gs = [...new Set(xs.map((x) => x.g))].sort((a, b) => Date.parse(a.utc) - Date.parse(b.utc)), ng = new Set(rows.map((x) => x.g)).size;
+  const txt = (x) => (x.k[0] === "Q" ? esc(teamName(x.side)) : x.k === "G" ? `${esc(teamName(x.side))} gana` : x.k === "H" ? `${esc(teamName(x.side))} ${vvSg(x.line)}` : x.k === "T" ? `${x.side === "o" ? "Más" : "Menos"} de ${r1(x.line)}` : `${esc(teamName(x.side.slice(0, -1)))} ${x.side.slice(-1) === "+" ? "más" : "menos"} de ${r1(x.line)}`);
+  const ju = gs.map((g) => `<div class="rvg"><div class="rvh">${vvCrest(g.away)}<b>${esc(g.away)} ${g.fin[0]}–${g.fin[1]} ${esc(g.home)}</b>${vvCrest(g.home)}<span>${xs.filter((x) => x.g === g && x.ok).length} de ${xs.filter((x) => x.g === g).length}</span></div>${xs.filter((x) => x.g === g).map((x) => `<div class="rvr"><small>${(tipos.find((t) => t[0] === x.k) || [])[1]}</small><span>${txt(x)}<em>${Math.round(x.p * 100)}%${x.real ? ` · ${x.real}` : ""}</em></span><b class="${x.ok ? "ok" : "no"}" aria-label="${x.ok ? "Acertó" : "Falló"}">${x.ok ? "✓" : "✕"}</b></div>`).join("")}</div>`).join("");
+  return `${seg}<section class="card acard"><div class="rdh"><b class="acti">Todos los días</b><span>${ng} partido${ng > 1 ? "s" : ""}</span></div><div class="acchips rvc">${chips(rows)}</div>${ng < 30 ? '<p class="acnote">Son pocos partidos todavía: el % puede cambiar mucho.</p>' : ""}</section>
+    <section class="card acard">${rdCal(rows, days, day, s)}</section>
+    <section class="card acard"><div class="rdh"><b class="acti">${esc(dt.charAt(0).toUpperCase() + dt.slice(1))}</b><span>${xs.filter((x) => x.ok).length} de ${xs.length}</span></div>${ju}
+    ${info(k === "q" ? "El ganador que marca la app al empezar cada cuarto. Los cuartos empatados no cuentan." : "Se guarda lo que marca la app en ese descanso, contra la línea de Kalshi en vivo (si no hay, la de antes del partido), y se califica con el marcador final. Los empates con la línea no cuentan. Los partidos anteriores al 26 de diciembre se calcularon después con los datos que ya estaban guardados.")}</section>`;
 }

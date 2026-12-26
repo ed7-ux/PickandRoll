@@ -1379,6 +1379,12 @@ def live_results(src, games, now, live=None):
             registro_nba(juego, live, now)
         except Exception as e:  # noqa: BLE001
             log(f"   registro en vivo: error {e.__class__.__name__}: {e}")
+    if live:
+        try:                          # rendimiento de En vivo (fin del 1er cuarto, medio tiempo y fin del 3º)
+            import envivo
+            envivo.run(live, res, now, log=log)
+        except Exception as e:  # noqa: BLE001
+            log(f"   rendimiento en vivo: error {e.__class__.__name__}: {e}")
     if need_kal:
         try:
             import kalshi

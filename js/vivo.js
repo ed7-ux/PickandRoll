@@ -30,12 +30,7 @@ function vvBase(g) {
 // Líneas principales de Kalshi en juego (solo si tienen menos de 3 minutos)
 function vvKalshi(g) {
   const K = D.kalshiLive && D.kalshiLive[g.id]; if (!K || !K.t || Date.now() - Date.parse(K.t) > 18e4) return null;
-  const o = { sp: (K.spread || []).filter((r) => r[0] === g.home || r[0] === g.away).map((r) => (r[0] === g.home ? { x: r[1], p: r[2], v: r[3] } : { x: -r[1], p: 1 - r[2], v: r[3] })), tot: (K.total || []).map((r) => ({ x: r[0], p: r[1], v: r[2] })) };
-  if (K.win && K.win[g.home] != null) o.win = K.win[g.home];
-  o.eq = {}; (K.team || []).forEach((r) => { (o.eq[r[0]] = o.eq[r[0]] || []).push({ x: r[1], p: r[2], v: r[3] }); });   // puntos por equipo
-  const near = (a) => { const b = a.length ? a.reduce((x, y) => (Math.abs(y.p - 0.5) < Math.abs(x.p - 0.5) ? y : x)) : null; return b && Math.abs(b.p - 0.5) <= 0.2 ? b : null; };
-  o.mainS = near(o.sp); o.mainT = near(o.tot); o.mainE = {}; Object.keys(o.eq).forEach((t) => { o.mainE[t] = near(o.eq[t]); });
-  return o.win != null || o.mainS || o.mainT || Object.values(o.mainE).some(Boolean) ? o : null;
+  return NL.kalshi(K, g.home, g.away);
 }
 // Reloj: cuarto, segundos por jugar del cuarto y del partido, y si están en descanso
 function vvClock(lb) {
@@ -47,17 +42,10 @@ function vvClock(lb) {
   return { p, r: brk ? 0 : r, brk, half: p === 2 && (brk || /HALFTIME/.test(nm)), seg: p > 4 ? (brk ? 300 : r) : (4 - p) * 720 + (brk ? 0 : r), ot: p > 4,
     txt: brk ? (p === 2 ? "Medio tiempo" : p < 4 ? `Fin del ${p === 1 ? "1er" : "3er"} cuarto` : "Fin del tiempo") : `${p > 4 ? "Tiempo extra" : ["1er", "2º", "3er", "4º"][p - 1] + " cuarto"} · ${esc(clkTxt(ck.c))}` };
 }
-// Cálculo del partido en juego: 30% nuestra fórmula y 70% Kalshi en vivo (los mismos pesos que en el medio tiempo); sin Kalshi, solo la nuestra
-const VV_W = 0.7;
+// Cálculo del partido en juego (core.js: 30% nuestra fórmula, 70% Kalshi en vivo)
 function vvCalc(g) {
   const lb = liveBox[g.id], B = vvBase(g), ck = vvClock(lb); if (!B) return null;
-  const v = NL.calc({ seg: ck.seg, sh: lb.clk.h || 0, sa: lb.clk.a || 0, L: B.L, S: B.S, ot: ck.ot }), K = vvKalshi(g), mez = (a, b) => (1 - VV_W) * a + VV_W * b;
-  let pH = NL.gana(v);
-  if (K && ck.seg > 5) {
-    if (K.mainT) v.T = Math.max(lb.clk.h + lb.clk.a, mez(v.T, K.mainT.x + invPhi(K.mainT.p) * v.sdT));
-    if (K.mainS) v.M = mez(v.M, K.mainS.x + invPhi(K.mainS.p) * v.sdM);
-    pH = K.win != null ? mez(pH, K.win) : NL.gana(v);
-  }
+  const K = vvKalshi(g), { v, pH } = NL.mezcla({ seg: ck.seg, ot: ck.ot, sh: lb.clk.h || 0, sa: lb.clk.a || 0, L: B.L, S: B.S, K });
   return { v, pH, K, B, ck, sh: lb.clk.h || 0, sa: lb.clk.a || 0 };
 }
 // Ganador de cada cuarto. "dicho": lo que se dijo al empezar cada cuarto (se recalcula igual con el marcador de ese momento)
@@ -166,12 +154,21 @@ function vivoHTML(g) {
 }
 function renderVivo() {
   const box = $("#gview"), T = D.today || []; if (!box) return;
+  // Aro de avance: entra al rendimiento; ahí mismo, la flecha regresa al partido
+  const sg = st.vvRend ? '<button class="vvic" data-vvs="p" aria-label="Regresar al partido"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'
+    : `<button class="vvic" data-vvs="r" aria-label="Ver rendimiento" title="Rendimiento">${RD_ICO}</button>`;
+  const bindSg = () => box.querySelectorAll("[data-vvs]").forEach((b) => b.addEventListener("click", () => { st.vvRend = b.dataset.vvs === "r"; renderVivo(); abrirTab(); }));
+  if (st.vvRend) {
+    const s2 = st.rv = st.rv || {}; box.innerHTML = `<div class="nf">${rvHTML(s2, sg)}</div>`; bindSg(); rendimientoBind(box, s2, () => keepScroll(renderVivo));
+    const m = $("#rvM"); m.addEventListener("change", () => { s2.rvMom = m.value; m.blur(); keepScroll(renderVivo); }); return;
+  }
   vvElige();
   const g = st.game && T.find((x) => x.home === st.game.home && x.away === st.game.away);
-  if (!g) { box.innerHTML = `<div class="nf-empty"><b>Hoy no hay partidos.</b><br>El análisis en vivo aparece cuando se juegan.</div>`; return; }
+  if (!g) { box.innerHTML = `<div class="vvtop" style="justify-content:flex-end">${sg}</div><div class="nf-empty"><b>Hoy no hay partidos.</b><br>El análisis en vivo aparece cuando se juegan.</div>`; bindSg(); return; }
   const tag = (x) => { const s = vvState(x), lb = liveBox[x.id] || {}, k = lb.clk || {}; return s === "in" ? `${vvClock(lb).half ? "Desc." : "Vivo"} ${k.a}–${k.h}` : s === "post" ? `Final${k.h != null ? ` ${k.a}–${k.h}` : ""}` : new Date(x.utc).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }); };
-  const grp = (t, s) => { const a = T.filter((x) => vvState(x) === s); return a.length ? `<optgroup label="${t}">${a.map((x) => `<option value="${x.id}"${x === g ? " selected" : ""}>${esc(teamName(x.away))} @ ${esc(teamName(x.home))} · ${esc(tag(x))}</option>`).join("")}</optgroup>` : ""; };
-  box.innerHTML = `<div class="nf"><label class="sr" for="vvG">Partido</label><div class="nf-gsel"><select id="vvG">${grp("En vivo", "in")}${grp("Próximos", "pre")}${grp("Terminados", "post")}</select></div>${vivoHTML(g)}</div>`;
+  const grp = (t, s) => { const a = T.filter((x) => vvState(x) === s); return a.length ? `<optgroup label="${t}">${a.map((x) => `<option value="${x.id}"${x === g ? " selected" : ""}>${esc(teamName(x.away))} @ ${esc(teamName(x.home))}${x === g ? "" : ` · ${esc(tag(x))}`}</option>`).join("")}</optgroup>` : ""; };
+  box.innerHTML = `<div class="nf"><div class="vvtop"><label class="sr" for="vvG">Partido</label><div class="nf-gsel"><select id="vvG">${grp("En vivo", "in")}${grp("Próximos", "pre")}${grp("Terminados", "post")}</select></div>${sg}</div>${vivoHTML(g)}</div>`;
+  bindSg();
   const s = $("#vvG"); s.addEventListener("change", () => { const x = T.find((y) => y.id === s.value); s.blur(); if (!x) return; st.vvManual = true; setGame(x, false); keepScroll(renderAll); liveScoreboard().then((ch) => { if (ch && st.tab === "live") keepScroll(renderAll); }); });
   const go = (id, tab) => { const b = $(id); if (b) b.addEventListener("click", () => { st.tab = tab; st.iaTab = tab; renderAll(); abrirTab(); window.scrollTo(0, 0); }); };
   box.querySelectorAll("[data-eq]").forEach((b) => b.addEventListener("click", () => {

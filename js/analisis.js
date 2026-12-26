@@ -224,13 +224,8 @@ function halfCardHTML(c) {
   const PRE0 = hf.pre || GL || {};
   const preTot = PRE0.total != null ? +PRE0.total : QP.T, preMar = PRE0.spreadHome != null ? -PRE0.spreadHome : QP.M;
   const exp1 = preTot * 0.5;
-  const pz = (t) => (t.fga ? t.fga - (t.oreb || 0) + (t.tov || 0) + 0.44 * (t.fta || 0) : null);
-  const poss1 = pz(tH) != null && pz(tA) != null ? (pz(tH) + pz(tA)) / 2 : null;
+  const MD = NL.medio(tH, tA, preTot, preMar, null, null), poss1 = MD.poss, T2s = MD.T2, M2s = MD.M2;   // core.js
   const rPace = poss1 ? poss1 / (P.poss / 2) : null;
-  const T2s = poss1 ? -8.25 + 0.474 * preTot + 0.279 * poss1 : -4.77 + 0.518 * preTot;
-  const L3 = 0.358, lk3 = (t) => (t.tpa != null ? 3 * ((t.tpm || 0) - t.tpa * L3) : null);
-  const l3d = lk3(tH) != null && lk3(tA) != null ? lk3(tH) - lk3(tA) : null;
-  const M2s = l3d != null ? 0.22 + 0.492 * preMar - 0.133 * m1 - 0.081 * l3d : 0.215 + 0.504 * preMar - 0.175 * m1;
   const sdT2 = 13.75, sdM2 = 10.6;
   // 2) Líneas en vivo de Kalshi (total y diferencia local − visitante)
   const kal = hf.kal || null;

@@ -224,7 +224,7 @@ async function loadLive() {
   return ok;
 }
 // Archivos grandes: solo cuando se abre la pestaña que los usa (historial de cuotas: Partido y Odds · aciertos: Partido y Rendimiento)
-const EXTRA = { oddsHist: { f: "data/odds_hist.json", tabs: ["game", "odds"], t: 0 }, aciertos: { f: "data/aciertos.json", tabs: ["game", "rend"], t: 0 } };
+const EXTRA = { oddsHist: { f: "data/odds_hist.json", tabs: ["game", "odds"], t: 0 }, aciertos: { f: "data/aciertos.json", tabs: ["game", "rend", "live"], t: 0 } };
 async function loadExtra() {
   let ch = false;
   for (const [k, x] of Object.entries(EXTRA)) {

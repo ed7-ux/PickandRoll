@@ -477,6 +477,7 @@
   const NBA_Q4 = [[720,1.031,-0.561,7.628,0.965],[660,1.034,-0.602,7.413,0.982],[600,1.029,-0.643,7.097,0.983],[540,1.079,-0.677,6.751,0.984],[480,1.132,-0.726,6.421,0.987],[420,1.066,-0.745,6.024,0.991],[360,1.1,-0.819,5.689,1.0],[300,1.037,-0.874,5.214,1.011],[240,1.038,-0.971,4.705,1.029],[180,1.019,-1.102,4.148,1.055],[150,1.057,-1.248,3.827,1.083],[120,1.001,-1.354,3.485,1.12],[90,0.954,-1.554,3.065,1.153],[60,1.254,-1.913,2.557,1.197],[45,1.158,-2.166,2.223,1.22],[30,1.415,-2.57,1.851,1.254]];
   // Cuartos que faltan: [cuarto actual, cuarto, peso ventaja esperada, peso ventaja actual, desviación]
   const NBA_QF = [[1,2,0.946,-0.745,8.21],[1,3,1.076,-0.686,8.41],[2,3,1.186,-0.393,8.38],[1,4,0.576,-0.272,7.83],[2,4,0.713,-0.44,7.78],[3,4,0.846,-0.496,7.71]];
+  const inv = (p) => { p = Math.max(0.02, Math.min(0.98, p)); let a = -3, b = 3; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (Phi(m) < p) a = m; else b = m; } return (a + b) / 2; };
   const tabla = (K, t) => { t = Math.max(K[K.length - 1][0], Math.min(K[0][0], t)); for (let i = 1; i < K.length; i++) if (t >= K[i][0]) { const a = K[i], b = K[i - 1], w = (t - a[0]) / ((b[0] - a[0]) || 1); return a.slice(1).map((x, n) => x + w * (b[n + 1] - x)); } return K[K.length - 1].slice(1); };
   const NL = {
     // seg: segundos por jugar del tiempo normal · L: total de antes · S: ventaja esperada del local de antes · ot: en prórroga
@@ -502,6 +503,44 @@
     },
     // Cuarto q que todavía no empieza, con la ventaja actual m (k: cuarto en el que van)
     futuro(k, q, m, L, S) { const c = NBA_QF.find((x) => x[0] === k && x[1] === q) || NBA_QF[NBA_QF.length - 1]; return NL.lados(c[2] * S / 4 + c[3] * m / 4, c[4], L * (q === 4 ? 0.241 : 0.253)); },
+    // Líneas de Kalshi en juego de un partido: todas y la principal (la más pareja) de cada mercado
+    kalshi(K, home, away) {
+      if (!K) return null;
+      const o = { sp: (K.spread || []).filter((r) => r[0] === home || r[0] === away).map((r) => (r[0] === home ? { x: r[1], p: r[2], v: r[3] } : { x: -r[1], p: 1 - r[2], v: r[3] })), tot: (K.total || []).map((r) => ({ x: r[0], p: r[1], v: r[2] })), eq: {}, mainE: {} };
+      if (K.win && K.win[home] != null) o.win = K.win[home];
+      (K.team || []).forEach((r) => { (o.eq[r[0]] = o.eq[r[0]] || []).push({ x: r[1], p: r[2], v: r[3] }); });   // puntos por equipo
+      const near = (a) => { const b = a.length ? a.reduce((x, y) => (Math.abs(y.p - 0.5) < Math.abs(x.p - 0.5) ? y : x)) : null; return b && Math.abs(b.p - 0.5) <= 0.2 ? b : null; };
+      o.mainS = near(o.sp); o.mainT = near(o.tot); Object.keys(o.eq).forEach((t) => { o.mainE[t] = near(o.eq[t]); });
+      return o.win != null || o.mainS || o.mainT || Object.values(o.mainE).some(Boolean) ? o : null;
+    },
+    // En juego: 30% nuestra fórmula y 70% Kalshi en vivo (los mismos pesos que en el medio tiempo); sin Kalshi, solo la nuestra
+    mezcla({ seg, ot, sh, sa, L, S, K }) {
+      const v = NL.calc({ seg, sh, sa, L, S, ot }), mez = (a, b) => 0.3 * a + 0.7 * b; let pH = NL.gana(v);
+      if (K && seg > 5) {
+        if (K.mainT) v.T = Math.max(sh + sa, mez(v.T, K.mainT.x + inv(K.mainT.p) * v.sdT));
+        if (K.mainS) v.M = mez(v.M, K.mainS.x + inv(K.mainS.p) * v.sdM);
+        pH = K.win != null ? mez(pH, K.win) : NL.gana(v);
+      }
+      return { v, pH };
+    },
+    // Medio tiempo: línea de antes, ritmo (posesiones) y suerte en triples, medido con 1,404 partidos; kT y kM: líneas de Kalshi (o null)
+    medio(tH, tA, preTot, preMar, kT, kM) {
+      const pz = (t) => (t.fga ? t.fga - (t.oreb || 0) + (t.tov || 0) + 0.44 * (t.fta || 0) : null), poss = pz(tH) != null && pz(tA) != null ? (pz(tH) + pz(tA)) / 2 : null;
+      const lk = (t) => (t.tpa != null ? 3 * ((t.tpm || 0) - t.tpa * 0.358) : null), l3d = lk(tH) != null && lk(tA) != null ? lk(tH) - lk(tA) : null, h1 = tH.pts + tA.pts, m1 = tH.pts - tA.pts;
+      const T2 = poss ? -8.25 + 0.474 * preTot + 0.279 * poss : -4.77 + 0.518 * preTot;
+      const M2 = l3d != null ? 0.22 + 0.492 * preMar - 0.133 * m1 - 0.081 * l3d : 0.215 + 0.504 * preMar - 0.175 * m1, W = 0.7;
+      return { poss, T2, M2, T: kT != null ? (1 - W) * (h1 + T2) + W * kT : h1 + T2, M: kM != null ? (1 - W) * (m1 + M2) + W * kM : m1 + M2, sdT: 13.75, sdM: 10.6, p0: 0 };
+    },
+    // Lo que dice la app en un momento del partido: [mercado, lado, línea, prob, prob de Kalshi]
+    // G ganador · H hándicap (línea del lado elegido) · T total · E puntos por equipo (lado "POR+" = Más, "POR-" = Menos). Sin Kalshi se usa la línea de antes
+    picks(v, pH, K, L, S, home, away) {
+      const r = (x) => Math.round(x * 1000) / 1000, out = [], h = pH >= 0.5;
+      out.push(["G", h ? home : away, null, r(h ? pH : 1 - pH), K && K.win != null ? r(h ? K.win : 1 - K.win) : null]);
+      { const k = K && K.mainS, x = k ? k.x : S, q = NL.por(v, x), s = q >= 0.5; out.push(["H", s ? home : away, s ? -x : x, r(s ? q : 1 - q), k ? r(s ? k.p : 1 - k.p) : null]); }
+      { const k = K && K.mainT, x = k ? k.x : L, q = NL.mas(v, x), o = q >= 0.5; out.push(["T", o ? "o" : "u", x, r(o ? q : 1 - q), k ? r(o ? k.p : 1 - k.p) : null]); }
+      if (K) [away, home].forEach((t) => { const k = K.mainE[t]; if (!k) return; const q = NL.equipoMas(v, t === home, k.x), o = q >= 0.5; out.push(["E", t + (o ? "+" : "-"), k.x, r(o ? q : 1 - q), r(o ? k.p : 1 - k.p)]); });
+      return out;
+    },
     lados(M, sd, T) {
       const h = 1 - Phi((0.5 - M) / sd), a = Phi((-0.5 - M) / sd); let ph = Math.round((T + M) / 2), pa = Math.round((T - M) / 2);
       if (ph === pa) { if (h >= a) ph++; else pa++; }                                  // el marcador probable siempre dice quién gana el cuarto

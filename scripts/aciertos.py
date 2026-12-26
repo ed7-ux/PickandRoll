@@ -115,6 +115,17 @@ def run(live, games, now, log=print):
                     changed = True
     except (OSError, ValueError):
         pass
+    # Rendimiento de En vivo de los partidos anteriores al 26 de diciembre por la tarde (reconstruido igual)
+    try:
+        with open(os.path.join(ROOT, "data", "registro", "envivo_inicio.json"), encoding="utf-8") as f:
+            for gid, y in json.load(f).items():
+                if gid in G and not G[gid].get("fin"):
+                    G[gid].update(y)
+                    changed = True
+    except (OSError, ValueError):
+        pass
+    import envivo
+    changed = envivo.pendientes(G, now) or changed
     # 3) se guardan 45 días
     cut = (now - timedelta(days=45)).strftime("%Y%m%d")
     for gid in [k for k, v in G.items() if v.get("date", "99999999") < cut]:

@@ -70,6 +70,18 @@ function propsLive(g) {
   return rows;
 }
 
+// Lo que dice la pestaña En vivo en un momento del partido (LV._e = {k: cuarto que terminó, h, a, half: datos del medio tiempo o null, K: líneas de Kalshi})
+function enVivo(g) {
+  const E = LV._e || {}, L = g.lines || {}, N = PNCore.nbaLive; if (L.total == null || L.spreadHome == null) return [];
+  const S = -L.spreadHome, K = N.kalshi(E.K, g.home, g.away), hf = E.half && E.half.teams;
+  if (E.k === 2 && hf && hf[g.home] && hf[g.away]) {
+    const v = N.medio(hf[g.home], hf[g.away], +L.total, S, K && K.mainT ? K.mainT.x : null, K && K.mainS ? K.mainS.x : null);
+    return N.picks(v, C.Phi(v.M / v.sdM), K, +L.total, S, g.home, g.away);
+  }
+  const { v, pH } = N.mezcla({ seg: (4 - E.k) * 720, ot: false, sh: E.h, sa: E.a, L: +L.total, S, K });
+  return N.picks(v, pH, K, +L.total, S, g.home, g.away);
+}
+
 let out = {};
 if (cmd === "props") {
   const g = D.today.find((x) => x.id === gidArg);
@@ -77,6 +89,9 @@ if (cmd === "props") {
 } else if (cmd === "propslive") {
   const g = D.today.find((x) => x.id === gidArg);
   out = g ? propsLive(g) : [];
+} else if (cmd === "envivo") {
+  const g = D.today.find((x) => x.id === gidArg);
+  out = g ? enVivo(g) : [];
 } else if (cmd === "predict") {
   D.today.forEach((g) => { if (g.id && g.utc && Date.parse(g.utc) > now) { const p = predict(g); if (p) out[g.id] = p; } });
 } else if (cmd === "value") {

@@ -52,7 +52,7 @@ function renderAll() {
         <button data-tab="live" aria-selected="${st.tab === "live"}" aria-pressed="${st.tab === "live"}">${nLive ? '<i class="nf-dot"></i> ' : ""}En vivo</button>
         <button data-tab="${st.iaTab || "player"}" data-ia="1" aria-selected="${enIA}" aria-pressed="${enIA}">Análisis IA</button>
         <button data-tab="odds" aria-selected="${st.tab === "odds"}" aria-pressed="${st.tab === "odds"}">Odds</button>
-      </div>${enIA ? `<div class="nf-seg iaseg" role="group" aria-label="Qué ver">${[["game", "Partido"], ["player", "Props"], ["rend", "Rendimiento"]].map(([k, l]) => `<button data-tab="${k}" aria-pressed="${st.tab === k}">${l}</button>`).join("")}</div>` : ""}`;
+      </div>${enIA ? `<div class="nf-seg rdseg iaseg" role="group" aria-label="Qué ver">${[["game", "Partido"], ["player", "Props"], ["rend", RD_ICO]].map(([k, l]) => `<button data-tab="${k}" aria-pressed="${st.tab === k}"${k === "rend" ? ' aria-label="Rendimiento" title="Rendimiento"' : ""}>${l}</button>`).join("")}</div>` : ""}`;
   view.innerHTML = `
 ${tabs.replace(/^        /gm, "    ")}
   <div id="sSlot" class="sslot"></div>
