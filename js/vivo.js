@@ -144,12 +144,14 @@ function vivoHTML(g) {
   const Q = vvCuartos(g, B, ck, false), qc = vvQCard(g, Q, ck), hd = ck.half ? vvHalf(g) : "";
   if (hd) return board + vvEquipos(g, g.vvMT || c.v, sh, sa) + hd + qc + props;                                   // en el descanso manda el análisis de medio tiempo (tiros, triples y ritmo)
   const K = c.K, f = c.pH >= 0.5, P = (x) => Math.round(x * 100);
+  // Marcador esperado: suma lo mismo que el total esperado y siempre coincide con el ganador
+  const tot = Math.round(c.v.T); let fh = Math.round((c.v.T + c.v.M) / 2), fa = tot - fh;
+  if (f && fh <= fa) { fh = Math.floor(tot / 2) + 1; fa = tot - fh; } else if (!f && fa <= fh) { fa = Math.floor(tot / 2) + 1; fh = tot - fa; }
+  fa = Math.max(sa, fa); fh = Math.max(sh, fh); if (f && fh <= fa) fh = fa + 1; else if (!f && fa <= fh) fa = fh + 1;
   let rows = vvRow(vvCrest(f ? g.home : g.away), "Ganador (ML)", `${esc(f ? H : A)} gana`, K && K.win != null ? `Kalshi ${P(f ? K.win : 1 - K.win)}%` : "", f ? c.pH : 1 - c.pH);
   { const x = K && K.mainS ? K.mainS.x : B.S, q = NL.por(c.v, x), h = q >= 0.5; rows += vvRow(vvCrest(h ? g.home : g.away), `Hándicap · ${K && K.mainS ? "Kalshi en vivo" : "línea de antes"}`, `${esc(h ? H : A)} ${vvSg(h ? -x : x)}`, K && K.mainS ? `Kalshi ${P(h ? K.mainS.p : 1 - K.mainS.p)}%` : "", h ? q : 1 - q); }
-  { const x = K && K.mainT ? K.mainT.x : B.L, q = NL.mas(c.v, x), o = q >= 0.5; rows += vvRow(vvSum, `Total · ${K && K.mainT ? "Kalshi en vivo" : "línea de antes"}`, `${o ? "Más" : "Menos"} de ${r1(x)}`, `Esperamos ${Math.round(c.v.T)}${K && K.mainT ? ` · Kalshi ${P(o ? K.mainT.p : 1 - K.mainT.p)}%` : ""}`, o ? q : 1 - q); }
-  let fa = Math.max(sa, Math.round((c.v.T - c.v.M) / 2)), fh = Math.max(sh, Math.round((c.v.T + c.v.M) / 2));
-  if (f && fh <= fa) fh = fa + 1; else if (!f && fa <= fh) fa = fh + 1;     // el marcador esperado siempre coincide con el ganador
-  return board + `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small>final esperado ${fa}–${fh}</small></div>${rows}</section>` + vvEquipos(g, c.v, sh, sa) + qc + vvValor(g, c) + props
+  { const x = K && K.mainT ? K.mainT.x : B.L, q = NL.mas(c.v, x), o = q >= 0.5; rows += vvRow(vvSum, `Total · ${K && K.mainT ? "Kalshi en vivo" : "línea de antes"}`, `${o ? "Más" : "Menos"} de ${r1(x)}`, `Esperamos ${fa + fh}${K && K.mainT ? ` · Kalshi ${P(o ? K.mainT.p : 1 - K.mainT.p)}%` : ""}`, o ? q : 1 - q); }
+  return board + `<section class="nf-card"><div class="nf-h"><b style="white-space:nowrap">Análisis IA en vivo</b><small><span style="white-space:nowrap">esperado ${fa}–${fh} <b style="color:var(--txt);font-size:inherit">= ${fa + fh}</b></span></small></div>${rows}</section>` + vvEquipos(g, c.v, sh, sa) + qc + vvValor(g, c) + props
     + (D.half && D.half[g.id] && (ck.p > 2) ? vvHalf(g) : "");
 }
 function renderVivo() {
