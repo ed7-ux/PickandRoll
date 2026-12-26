@@ -1,0 +1,270 @@
+/* Pick&Roll · Básquet colegial (hombres), independiente de NBA y NFL.
+ * Lee data/cbb.json (scripts/cbb/update_cbb.py) y, durante los partidos, la VPS (cbb_vivo.json) o ESPN.
+ * Pestañas: En vivo | Análisis IA (antes del partido) | Odds. Sin props.
+ */
+"use strict";
+(function () {
+  const $ = (s, el = document) => el.querySelector(s);
+  const e = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const r1 = (x) => (Math.round(x * 10) / 10).toFixed(1).replace(/\.0$/, "");
+  const pc = (p) => Math.round(p * 100);
+  const erf = (x) => { const s = Math.sign(x); x = Math.abs(x); const t = 1 / (1 + 0.3275911 * x); return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x)); };
+  const Phi = (z) => 0.5 * (1 + erf(z / Math.SQRT2));
+  const sg = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v));
+  const VPS = "https://api.cubehero.us/cbb_vivo.json", ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball";
+  const SDT = 16.623, SDM = 11.232;
+  // Curva en vivo, la misma de scripts/cbb/cbb_params.json (18,693 partidos): [segundos que faltan, 6 pesos del total, desviación, 2 pesos de la ventaja, desviación]
+  const LIVE = [[2340,0.9567,0.0497,0.0623,2.7995,-2.7427,5.7,15.355,1.0161,-0.3561,10.961],[2280,0.9568,0.064,0.0603,1.4846,-1.4113,5.6631,15.251,1.0184,-0.3546,10.908],[2220,0.9568,0.064,0.0603,1.4846,-1.4113,5.6631,15.251,1.0184,-0.3546,10.908],[2160,0.9554,0.079,0.0562,0.4919,-0.4203,5.9241,15.049,1.0233,-0.3551,10.802],[2100,0.9509,0.0985,0.0523,0.2606,-0.1743,6.4803,14.832,1.0278,-0.3522,10.688],[2040,0.9474,0.1174,0.0486,0.0548,0.0289,6.9844,14.607,1.0333,-0.3512,10.574],[1980,0.9459,0.1281,0.0457,-0.0189,0.099,7.2788,14.389,1.0385,-0.3482,10.452],[1920,0.9432,0.14,0.0433,-0.0505,0.1252,7.7278,14.164,1.0438,-0.3461,10.326],[1860,0.9422,0.1542,0.0403,-0.0473,0.1203,7.9631,13.929,1.0499,-0.3465,10.197],[1800,0.9449,0.1695,0.0372,-0.0589,0.1222,7.8225,13.688,1.0556,-0.3472,10.067],[1740,0.9488,0.1817,0.0331,-0.0318,0.0979,7.5391,13.447,1.0614,-0.3499,9.934],[1680,0.9513,0.1953,0.0271,-0.0123,0.0797,7.4,13.195,1.0678,-0.3554,9.801],[1620,0.9544,0.2077,0.0214,-0.0021,0.0681,7.1858,12.937,1.0732,-0.3603,9.663],[1560,0.9606,0.2202,0.0158,0.0052,0.0594,6.6612,12.669,1.0779,-0.364,9.518],[1500,0.9668,0.2301,0.0096,0.0273,0.0439,6.1193,12.398,1.0834,-0.3705,9.372],[1440,0.9594,0.2381,0.0049,0.0304,0.0423,6.7231,12.122,1.0884,-0.3753,9.219],[1380,0.9549,0.2423,0.0015,0.0548,0.0234,6.9892,11.849,1.0941,-0.382,9.058],[1320,0.9579,0.2428,-0.0031,0.0736,0.0065,6.6666,11.585,1.1016,-0.3903,8.895],[1260,0.9616,0.2455,-0.0068,0.0875,-0.009,6.2902,11.305,1.1105,-0.398,8.714],[1200,0.9369,0.2442,-0.0109,0.083,-0.0057,8.0981,11.053,1.1227,-0.4089,8.547],[1140,0.9383,0.2419,-0.0156,0.0774,-0.0052,8.0107,10.811,1.1322,-0.4206,8.377],[1080,0.9723,0.2352,-0.0202,0.0776,-0.0099,5.8302,10.588,1.1428,-0.4381,8.216],[1020,0.9772,0.2298,-0.0235,0.0836,-0.0192,5.3532,10.337,1.1443,-0.4507,8.028],[960,0.9703,0.2228,-0.027,0.0908,-0.0284,5.5843,10.084,1.1467,-0.4622,7.83],[900,0.9603,0.216,-0.031,0.1008,-0.0365,5.9616,9.818,1.1458,-0.4675,7.605],[840,0.9615,0.2103,-0.0363,0.1151,-0.0447,5.7411,9.547,1.1508,-0.4799,7.381],[780,0.9682,0.2079,-0.0403,0.1445,-0.0592,5.1945,9.252,1.1556,-0.4947,7.144],[720,0.9114,0.2047,-0.0432,0.172,-0.0711,7.3307,8.948,1.1622,-0.5149,6.905],[660,0.9142,0.2097,-0.0443,0.1703,-0.0745,7.0659,8.619,1.1712,-0.5277,6.66],[600,0.8994,0.2109,-0.0455,0.1769,-0.0798,7.3263,8.291,1.1717,-0.5486,6.395],[540,0.8896,0.204,-0.0485,0.2163,-0.1065,7.1758,7.957,1.1776,-0.5701,6.104],[480,0.858,0.2082,-0.056,0.2376,-0.1195,7.5943,7.617,1.1788,-0.6057,5.786],[420,0.8403,0.2032,-0.0529,0.2563,-0.1397,7.542,7.233,1.2075,-0.6495,5.506],[360,0.8298,0.1991,-0.0531,0.2467,-0.1487,7.3032,6.832,1.2105,-0.6938,5.148],[300,0.8368,0.1907,-0.0531,0.2628,-0.1658,6.4899,6.398,1.1967,-0.729,4.766],[240,0.7862,0.1909,-0.0521,0.2675,-0.1822,6.5907,5.938,1.2331,-0.8395,4.346],[210,0.8001,0.1926,-0.0538,0.2628,-0.1888,6.1068,5.693,1.2646,-0.888,4.111],[180,0.829,0.1929,-0.0484,0.2644,-0.196,5.4579,5.457,1.2934,-0.9324,3.855],[150,0.821,0.1874,-0.043,0.2496,-0.1984,5.2928,5.187,1.2911,-1.005,3.602],[120,0.8027,0.1713,-0.0408,0.2247,-0.1956,5.1642,4.885,1.3294,-1.0871,3.313],[90,0.8003,0.1866,-0.0344,0.174,-0.1855,4.8837,4.501,1.4138,-1.1955,2.954],[60,0.8672,0.2746,-0.023,0.0585,-0.1515,4.4155,3.949,1.5611,-1.4961,2.529],[45,0.7614,0.3459,-0.0166,-0.0301,-0.1183,4.4666,3.504,1.7335,-1.7366,2.257],[30,0.5153,0.5097,-0.0101,-0.119,-0.0747,4.2769,2.873,1.8518,-2.1671,1.896]];
+  const LOGO = '<svg width="40" height="40" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#0E1116"/><circle cx="20" cy="22" r="10" fill="none" stroke="#FF6A1A" stroke-width="2.2"/><path d="M10 22h20M20 12v20M13.2 15.2c3.6 3.6 3.6 10 0 13.6M26.8 15.2c-3.6 3.6-3.6 10 0 13.6" fill="none" stroke="#FF6A1A" stroke-width="1.6"/><path d="M20 4l11 4.4L20 12.8 9 8.4z" fill="#FFFFFF"/></svg>';
+  let D = null, loading = null, on = false, vivoT = 0, espT = 0, timers = false;
+  const st = { tab: "ia", gid: null, big: true, book: "dk", oKind: "total", oSide: null, oBook: "dk", manual: false };
+
+  // ---------------------------------------------------------------- datos
+  async function j(url, ms = 9000) { const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), ms); try { const r = await fetch(url, { cache: "no-store", signal: ctl.signal }); return r.ok ? await r.json() : null; } catch (x) { return null; } finally { clearTimeout(tm); } }
+  const LK = ["state", "done", "sh", "sa", "period", "clock", "tname", "detail", "lq"];
+  const mins = (g) => (Date.parse(g.utc) - Date.now()) / 6e4;
+  const reloj = (c) => { const t = String(c == null ? "" : c).trim(); if (!t) return null; if (t.includes(":")) { const [a, b] = t.split(":"); return (parseFloat(a) || 0) * 60 + (parseFloat(b) || 0); } return parseFloat(t) || 0; };
+  const avance = (x) => (x.state === "post" ? 1e6 : x.state === "in" ? (x.period || 1) * 2000 - (reloj(x.clock) ?? 1200) : 0);
+  // Nunca retrocede: solo se acepta un dato que va igual o más adelante en el partido
+  function pon(g, v, t) { if (avance(v) < avance(g) && Date.now() - (g.vT || 0) < 12e4) return; for (const k of LK) if (v[k] != null) g[k] = v[k]; g.vT = t || Date.now(); }
+  async function load() {
+    let n = null;
+    for (let i = 0; i < 3 && !n; i++) { n = await j("data/cbb.json?h=" + Math.floor(Date.now() / 12e4) + (i ? "&r=" + i : "")); if (!n) await new Promise((ok) => setTimeout(ok, 700 * (i + 1))); }
+    if (!n && !D && window.caches) { try { const c = await caches.match("data/cbb.json"); if (c) n = await c.json(); } catch (x) { /* sin copia */ } }
+    if (!n) return !!D;
+    const old = new Map((D ? D.games : []).map((g) => [g.id, g]));
+    for (const g of n.games) { const o = old.get(g.id); if (o && avance(o) > avance(g)) { for (const k of LK.concat("vT")) g[k] = o[k]; } if (o && o.kalshiLive) g.kalshiLive = o.kalshiLive; }
+    if (D && D.half) n.half = Object.assign({}, n.half, D.half);
+    D = n; return true;
+  }
+  async function vivo() {
+    const V = await j(VPS + "?_=" + Date.now()); if (!V || !V.games) return false;
+    if (Date.now() - Date.parse(V.updated) > 12e5) return false;                 // la VPS se quedó atrás: se usa ESPN
+    vivoT = Date.now();
+    for (const g of D.games) { const v = V.games[g.id]; if (!v) continue;
+      if (v.state === "pre" && g.state === "pre") { if (v.lines) g.lines = v.lines; if (v.kalshi) g.kalshi = v.kalshi; }
+      if (v.state && v.state !== "pre") pon(g, v, Date.parse(v.t));
+      if (v.kalshiLive) g.kalshiLive = v.kalshiLive; }
+    D.half = Object.assign(D.half || {}, V.half || {});
+    if (Date.parse(V.kalshiUpdated) > (Date.parse(D.kalshiUpdated) || 0)) D.kalshiUpdated = V.kalshiUpdated;
+    D.vivoUpdated = V.updated; return true;
+  }
+  // Respaldo sin la VPS: solo el partido elegido (el tablero completo pesa casi 2 MB)
+  async function espn(g) {
+    const x = await j(`${ESPN}/scoreboard/${g.id}?_=${Date.now()}`); if (!x) return; espT = Date.now();
+    const ev = x.events ? x.events[0] : x, c = ((ev || {}).competitions || [])[0]; if (!c) return;
+    const s = c.status || ev.status || {}, ty = s.type || {}, S = {}; (c.competitors || []).forEach((k) => { S[k.homeAway] = k; }); if (!S.home || !S.away || !ty.state || ty.state === "pre") return;
+    const lq = (k) => (k.linescores || []).map((q) => +q.value || 0);
+    pon(g, { state: ty.state, done: !!ty.completed, sh: +S.home.score || 0, sa: +S.away.score || 0, period: s.period || 0, clock: s.displayClock || "", tname: ty.name || "", detail: ty.shortDetail || "", lq: { h: lq(S.home), a: lq(S.away) } }, Date.now());
+  }
+  const typing = () => document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  async function tick(force) {
+    if (!on || !D || document.visibilityState !== "visible") return;
+    const act = D.games.some((g) => g.state === "in" || (g.state === "pre" && mins(g) < 20));
+    if (!force && !act && Date.now() - vivoT < 24e4) return;
+    const ok = await vivo(), g = game();
+    if (g && (g.state === "in" || (g.state === "pre" && mins(g) < 0)) && (!ok || Date.now() - (g.vT || 0) > 6e4)) await espn(g);
+    if (on && !typing()) { const y = window.scrollY; render(); window.scrollTo(0, y); }
+  }
+  async function start() {
+    on = true;
+    if (D) { render(); tick(true); return; }
+    if (loading) return loading;
+    $("#cbbView").innerHTML = '<div class="loading">Cargando básquet colegial…</div>';
+    loading = (async () => {
+      if (!(await load())) { loading = null; $("#cbbView").innerHTML = '<div class="err"><b>Todavía no hay datos de básquet colegial.</b><br>Se generan solos en unos minutos; vuelve a intentar.<br><button class="addbtn" id="cbRetry" style="margin-top:12px">Reintentar</button></div>'; $("#cbRetry").onclick = start; return; }
+      await vivo();
+      if (D.games.some((x) => x.state === "in")) st.tab = "live";
+      if (!lista().length) st.big = false;
+      elige(); if (on) render(); tick(true);
+      if (!timers) {
+        timers = true; setInterval(tick, 2e4);
+        setInterval(async () => { if (on && !typing() && document.visibilityState === "visible") { const y = window.scrollY; await load(); await vivo(); render(); window.scrollTo(0, y); } }, 3e5);
+        const wake = () => { if (on && document.visibilityState === "visible") tick(true); };
+        document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
+      }
+    })();
+    return loading;
+  }
+
+  // ---------------------------------------------------------------- piezas
+  const T = (a) => D.teams[a] || {};
+  const nm = (a) => T(a).short || "—", rk = (a) => (T(a).rank ? `<i class="cb-rk">${T(a).rank}</i>` : "");
+  const nmR = (a) => rk(a) + e(nm(a));
+  const crest = (a, cls = "") => `<img class="nf-crest ${cls}" src="https://a.espncdn.com/i/teamlogos/ncaa/500/${e(a)}.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+  const sum = '<span class="nf-crest" style="display:grid;place-items:center;background:#E9ECF1;border-radius:50%;font-weight:700;color:var(--txt2)" aria-hidden="true">Σ</span>';
+  const when = (u) => { const d = new Date(u); return isNaN(d) ? "" : d.toLocaleString("es-MX", { weekday: "short", hour: "numeric", minute: "2-digit" }).replace(".", ""); };
+  const lista = () => D.games.filter((g) => !st.big || g.big);
+  const game = () => D.games.find((g) => g.id === st.gid) || lista()[0] || D.games[0];
+  function elige() { const L = lista(), pick = (f) => L.find(f) || D.games.find(f); const g = (st.tab === "live" && pick((x) => x.state === "in")) || pick((x) => x.state === "pre") || pick((x) => x.state === "in") || L[L.length - 1] || D.games[0]; st.gid = g ? g.id : null; }
+  const chip = (r) => (r ? `<span class="nf-res ${r}">${r === "ok" ? "✓ Acertó" : r === "ko" ? "✕ Falló" : "Empate"}</span>` : "");
+  const pct = (p) => `<div class="nf-pct${p < 0.55 ? " mid" : ""}"><b>${pc(p)}%</b><i><s style="width:${pc(p)}%"></s></i></div>`;
+  const row = (ic, k, v, sub, p, res) => `<div class="nf-row">${ic}<div class="grow"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="nfsub">${sub}</div>` : ""}</div>${res || ""}${pct(p)}</div>`;
+  const empty = (t) => `<div class="nf-empty">${t}</div>`;
+  // Descanso, fin de la primera mitad o prórroga por empezar
+  function pausa(g) { if (g.state !== "in") return null; const n = String(g.tname || "").toUpperCase(), c = reloj(g.clock); if (/HALFTIME/.test(n) || (g.period === 1 && c === 0)) return "Medio tiempo"; if (/END_PERIOD/.test(n) && g.period >= 2) return "Fin del tiempo"; return null; }
+
+  // ---------------------------------------------------------------- cálculo en vivo (igual que cbb_model.py)
+  function kv(t) { const K = LIVE; t = Math.max(K[K.length - 1][0], Math.min(K[0][0], t)); for (let i = 1; i < K.length; i++) if (t >= K[i][0]) { const a = K[i], b = K[i - 1], w = (t - a[0]) / ((b[0] - a[0]) || 1); return a.slice(1).map((x, n) => x + w * (b[n + 1] - x)); } return K[K.length - 1].slice(1); }
+  function calc(seg, sh, sa, L, S) {
+    const c = kv(seg), f = seg / 2400, tot = sh + sa, m = sh - sa;
+    const r = c[0] * f * L + c[1] * (tot - L * (1 - f)) * f + c[2] * Math.abs(S) + c[3] * Math.min(Math.abs(m), 12) + c[4] * Math.abs(m) + c[5], g = Math.min(1, seg / 30);
+    return { T: tot + Math.max(r, 0) * g, sdT: Math.max(c[6] * Math.sqrt(g), 0.6), M: m + (c[7] * -S * f + c[8] * m * f) * g, sdM: Math.max(c[9] * Math.sqrt(g), 0.5) };
+  }
+  const emp = (v) => Phi((0.5 - v.M) / v.sdM) - Phi((-0.5 - v.M) / v.sdM);
+  const gana = (v) => 1 - Phi((0.5 - v.M) / v.sdM) + emp(v) * (0.5 + 0.02 * Math.max(-10, Math.min(10, v.M)));
+  const mas = (v, x) => { const p0 = v.ot ? 0 : emp(v); return (1 - Phi((x - v.T) / v.sdT)) * (1 - p0) + p0 * (1 - Phi((x - v.T - 19) / Math.hypot(v.sdT, 8))); };
+  const por = (v, x) => 1 - Phi((x - v.M) / v.sdM);
+  const base = (m) => [m.total != null ? m.total : m.exp, m.spreadHome != null ? m.spreadHome : -m.margin];
+  function ahora(g) {
+    const m = g.model; if (!m) return null; const [L, S] = base(m), c = reloj(g.clock);
+    if (g.period > 2) { const s = Math.min(300, c ?? 300), f = s / 2400; return { ot: true, seg: s, T: g.sh + g.sa + L * f * 1.15, sdT: Math.max(15 * Math.sqrt(f), 0.6), M: g.sh - g.sa - S * f, sdM: Math.max(11 * Math.sqrt(f), 0.5) }; }
+    const seg = g.period === 2 ? Math.min(1200, c ?? 1200) : 1200 + Math.min(1200, c ?? 1200);
+    return Object.assign(calc(seg, g.sh, g.sa, L, S), { seg });
+  }
+  // Líneas principales de Kalshi (las más cercanas al 50%)
+  function kMain(g, K) {
+    K = K || {}; const o = { spAll: [], totAll: [] }; if (K.win && K.win[g.home] != null) o.winH = K.win[g.home];
+    o.spAll = (K.spread || []).map((r) => (r[0] === g.home ? { x: r[1], p: r[2], v: r[3] } : { x: -r[1], p: 1 - r[2], v: r[3] })); o.totAll = (K.total || []).map((r) => ({ L: r[0], p: r[1], v: r[2] }));
+    const near = (a) => a.reduce((x, y) => (Math.abs(y.p - 0.5) < Math.abs(x.p - 0.5) ? y : x)); if (o.spAll.length) o.sp = near(o.spAll); if (o.totAll.length) o.tot = near(o.totAll); return o;
+  }
+  const pre = (m) => ({ T: m.exp, sdT: SDT, M: m.margin, sdM: SDM, ot: true });
+  // ★ Valor: cuota de 1.7 o más donde la IA da al menos 4 puntos más que la casa
+  function valor(g, v, pH, KM, L, titulo) {
+    let b = null; const add = (tm, txt, p, kp, bk, vol) => { const o = 1 / kp; if ((vol != null && vol < 1000) || !(o >= 1.7 && o <= 3) || p - kp < 0.04 || p - kp > 0.12) return; if (!b || p - kp > b.ev) b = { tm, txt, p, kp, bk, o, ev: p - kp }; };
+    if (KM.winH != null) { add(g.home, `${nm(g.home)} gana`, pH, KM.winH, "Kalshi"); add(g.away, `${nm(g.away)} gana`, 1 - pH, 1 - KM.winH, "Kalshi"); }
+    KM.spAll.forEach((r) => { const q = por(v, r.x); add(g.home, `${nm(g.home)} ${sg(-r.x)}`, q, r.p, "Kalshi", r.v); add(g.away, `${nm(g.away)} ${sg(r.x)}`, 1 - q, 1 - r.p, "Kalshi", r.v); });
+    KM.totAll.forEach((r) => { const q = mas(v, r.L); add(null, `Más de ${r1(r.L)}`, q, r.p, "Kalshi", r.v); add(null, `Menos de ${r1(r.L)}`, 1 - q, 1 - r.p, "Kalshi", r.v); });
+    if (L) {
+      if (L.mlHome) add(g.home, `${nm(g.home)} gana`, pH, 1 / L.mlHome, "DK"); if (L.mlAway) add(g.away, `${nm(g.away)} gana`, 1 - pH, 1 / L.mlAway, "DK");
+      if (L.spreadHome != null) { const q = por(v, -L.spreadHome); if (L.spreadHomeOdds) add(g.home, `${nm(g.home)} ${sg(L.spreadHome)}`, q, 1 / L.spreadHomeOdds, "DK"); if (L.spreadAwayOdds) add(g.away, `${nm(g.away)} ${sg(-L.spreadHome)}`, 1 - q, 1 / L.spreadAwayOdds, "DK"); }
+      if (L.total != null) { const q = mas(v, L.total); if (L.over) add(null, `Más de ${r1(L.total)}`, q, 1 / L.over, "DK"); if (L.under) add(null, `Menos de ${r1(L.total)}`, 1 - q, 1 / L.under, "DK"); }
+    }
+    return b ? `<section class="nf-val">${b.tm ? crest(b.tm) : sum}<div style="flex-grow:1"><div class="t">★ ${titulo} · CUOTA 1.7+</div><b class="v">${e(b.txt)}</b></div><div class="o"><b>${b.o.toFixed(2)}</b><div>IA ${pc(b.p)}% · ${b.bk} ${pc(b.kp)}%</div></div></section>` : "";
+  }
+  const fMar = (g, x) => (g.done ? (g.sh - g.sa === x ? "push" : g.sh - g.sa > x ? "H" : "A") : null);
+  const rMar = (g, x, home) => { const f = fMar(g, x); return chip(!f ? null : f === "push" ? f : (f === "H") === home ? "ok" : "ko"); };
+  const rTot = (g, L, ov) => chip(!g.done ? null : g.sh + g.sa === L ? "push" : (g.sh + g.sa > L) === ov ? "ok" : "ko");
+  const filaG = (g, pH, sub, tit = "Ganador") => { const h = pH >= 0.5; return row(crest(h ? g.home : g.away), tit, `${e(nm(h ? g.home : g.away))} gana`, sub ? sub(h) : "", h ? pH : 1 - pH, rMar(g, 0, h)); };
+  const filaH = (g, q, x, tit, sub) => { const h = q >= 0.5; return row(crest(h ? g.home : g.away), tit, `${e(nm(h ? g.home : g.away))} ${sg(h ? -x : x)}`, sub ? sub(h) : "", h ? q : 1 - q, rMar(g, x, h)); };
+  const filaT = (g, q, L, tit, sub) => { const o = q >= 0.5; return row(sum, tit, `${o ? "Más" : "Menos"} de ${r1(L)}`, sub ? sub(o) : "", o ? q : 1 - q, rTot(g, L, o)); };
+
+  // ---------------------------------------------------------------- Análisis IA
+  function mitades(g, m) {
+    const R = [0, 1].map((i) => { const q = g.lq || {}; return q.h && q.a && q.h.length > i && q.a.length > i && (g.done || g.period > i + 1 || (i === 0 && pausa(g) === "Medio tiempo")) ? [q.a[i], q.h[i]] : null; });
+    const lado = (a, h) => (h > a ? 0 : h < a ? 2 : 1), ab = (k) => (k === 1 ? "Empate" : e(T(k ? g.away : g.home).ab));
+    const box = (i) => { const x = m.mit[i], w = x.w, k = w[2] > w[0] ? 2 : 0, r = R[i], ok = r && lado(...r) === k; return `<div>${i + 1}ª mitad<b>${ab(k)} ${pc(w[k])}%</b><small>${x.a}–${x.h}</small>${r ? `<i class="${ok ? "ok" : "ko"}">${ok ? "✓" : "✕"} ${r[0]}–${r[1]}</i>` : ""}</div>`; };
+    return `<div class="nf-qh"><b>¿Quién gana cada mitad?</b></div><div class="nf-qs cb-mit">${box(0)}${box(1)}</div>`;
+  }
+  function iaView(g) {
+    const m = g.model, L = g.lines || {}, fin = g.done, KM = kMain(g, g.kalshi), hasK = KM.winH != null || KM.sp || KM.tot, k = hasK && st.book === "k";
+    const score = fin ? `<b>${g.sa} – ${g.sh}</b><span>final · esperábamos ${Math.round(m.pts[1])}–${Math.round(m.pts[0])}</span>` : `<b>${Math.round(m.pts[1])} – ${Math.round(m.pts[0])}</b><span>marcador esperado</span>`;
+    const team = (a, l) => `<div class="nf-team">${crest(a, "l")}<b>${nmR(a)}</b><span>${e(T(a).rec || "")} · ${l}</span></div>`;
+    const seg = hasK ? `<div class="nf-seg two" role="group" aria-label="Casa"><button data-book="dk" aria-pressed="${!k}">DraftKings</button><button data-book="k" aria-pressed="${!!k}">Kalshi</button></div>` : "";
+    const v = pre(m), pH = m.pWinHome, esp = `esperamos ${Math.round(m.exp)}`; let rows = "";
+    if (!k) {
+      const ih = L.mlHome && L.mlAway ? (1 / L.mlHome) / (1 / L.mlHome + 1 / L.mlAway) : null;
+      rows = filaG(g, pH, ih != null ? (h) => `DraftKings ${pc(h ? ih : 1 - ih)}%` : null);
+      if (m.pCoverHome != null) rows += filaH(g, m.pCoverHome, -m.spreadHome, "Hándicap · DraftKings");
+      if (m.pOver != null) rows += filaT(g, m.pOver, m.total, `Total · ${esp}`);
+    } else {
+      if (KM.winH != null) rows += filaG(g, pH, (h) => `Kalshi ${pc(h ? KM.winH : 1 - KM.winH)}%`, "Ganador · Kalshi");
+      if (KM.sp) rows += filaH(g, por(v, KM.sp.x), KM.sp.x, "Hándicap · Kalshi", (h) => `Kalshi ${pc(h ? KM.sp.p : 1 - KM.sp.p)}%`);
+      if (KM.tot) rows += filaT(g, mas(v, KM.tot.L), KM.tot.L, `Total · ${esp}`, (o) => `Kalshi ${pc(o ? KM.tot.p : 1 - KM.tot.p)}%`);
+    }
+    const ritmo = m.pace >= 72 ? "ritmo rápido" : m.pace <= 65 ? "ritmo lento" : "ritmo normal";
+    return `<section class="nf-card"><div class="nf-match">${team(g.away, "visita")}<div class="nf-score">${score}</div>${team(g.home, g.neutral ? "sede neutral" : "local")}</div>${seg}${rows}${mitades(g, m)}
+      <div class="nf-note">${ritmo} · ${Math.round(m.pace)} posesiones por equipo${g.venue ? " · " + e(g.venue) : ""}</div></section>${g.state === "pre" ? valor(g, v, pH, KM, L, "VALOR") : ""}
+      <div class="nf-frozen">🔒 ${g.state === "pre" ? "Antes del partido · se congela al iniciar y al final se marca ✓ / ✕" : `Análisis de antes del partido: se congeló al iniciar${fin ? " · ✓ / ✕ ya calificados" : " · se califica al terminar"}.`}</div>`;
+  }
+
+  // ---------------------------------------------------------------- En vivo
+  function colores(g) {
+    const rgb = (h) => { const m = String(h || "").replace("#", ""); return m.length === 6 ? [0, 2, 4].map((i) => parseInt(m.slice(i, i + 2), 16)) : [128, 128, 128]; };
+    const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    let a = T(g.away).color, h = T(g.home).color; if (lum(rgb(a)) < 40) a = T(g.away).alt; if (lum(rgb(a)) > 235) a = "#5B6472";
+    if (dist(rgb(a), rgb(h)) < 120 || lum(rgb(h)) < 40 || lum(rgb(h)) > 235) { const x = T(g.home).alt; h = x && dist(rgb(a), rgb(x)) >= 120 && lum(rgb(x)) < 235 ? x : "#C9CED6"; } return [a, h];
+  }
+  function descanso(g) {
+    const h = (D.half || {})[g.id]; if (!h) return "";
+    const s2 = `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>Final esperado<b>${Math.round((h.T - h.M) / 2)}–${Math.round((h.T + h.M) / 2)}</b></div><div>2ª mitad<b>${Math.round(h.T - h.a - h.h)} pts</b></div></div>`;
+    const pw = h.win[0] === g.home ? h.win[1] : 1 - h.win[1], pt = h.tot[1] === "o" ? h.tot[2] : 1 - h.tot[2], hs = h.sp[0] === g.home, x = hs ? -h.sp[1] : h.sp[1], src = h.k ? "Kalshi" : "línea de antes";
+    return `<section class="nf-card"><div class="nf-h"><b>Análisis IA al descanso</b><small>${h.a}–${h.h}${h.fijo ? " · congelado" : ""}</small></div>${filaG(g, pw)}${filaH(g, hs ? h.sp[2] : 1 - h.sp[2], x, `Hándicap · ${src}`)}${filaT(g, pt, h.tot[0], `Total · ${src}`)}${s2}</section>`;
+  }
+  function liveView(g) {
+    if (g.state === "pre") { const n = D.games.filter((x) => x.state === "in").length; return empty(`${n ? `Hay ${n} partido${n > 1 ? "s" : ""} en vivo: elígelo arriba.<br>` : ""}<b>${e(nm(g.away))} @ ${e(nm(g.home))}</b> empieza ${e(when(g.utc))}.<br>El análisis en vivo aparece al empezar.`); }
+    const fin = g.done || g.state === "post", ps = pausa(g), c = fin ? null : ahora(g), hf = ps === "Medio tiempo" ? (D.half || {})[g.id] : null, pH = c && (hf ? (hf.win[0] === g.home ? hf.win[1] : 1 - hf.win[1]) : gana(c)), col = colores(g), ck = String(g.clock || "").includes(":") ? g.clock : `0:${String(Math.floor(reloj(g.clock) || 0)).padStart(2, "0")}`;
+    const q = fin ? "Final" : ps || (g.period > 2 ? "Tiempo extra · " + ck : `${g.period || 1}ª mitad · ${ck}`), old = Date.now() - (g.vT || Date.parse(D.updated)) > 9e4;
+    const tm = (a) => `<div class="nftm">${crest(a, "l")}<span>${nmR(a)}</span></div>`;
+    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ps ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${e(q)}</span><span style="flex-grow:1"></span><span>${fin ? "" : old ? "⟳ actualizando…" : "act. cada 20 s"}</span></div>
+      <div class="nfsc">${tm(g.away)}<div class="nfbig">${g.sa}<span>–</span>${g.sh}</div>${tm(g.home)}</div>
+      ${c ? `<div class="nfwp"><div><span>Probabilidad de ganar</span><b>${e(T(g.away).ab)} ${pc(1 - pH)}% · ${e(T(g.home).ab)} ${pc(pH)}%</b></div><i style="background:${col[1]}"><s style="width:${pc(1 - pH)}%;background:${col[0]}"></s></i></div>` : ""}</section>`;
+    if (fin) { const m = g.model; return board + `<section class="nf-card"><div class="nf-h"><b>¿Se cumplió el análisis de antes?</b></div>${filaG(g, m.pWinHome)}${m.pCoverHome != null ? filaH(g, m.pCoverHome, -m.spreadHome, "Hándicap") : ""}${m.pOver != null ? filaT(g, m.pOver, m.total, "Total") : ""}</section>` + descanso(g); }
+    if (!c) return board;
+    const L = g.lines || {}, KL = g.kalshiLive && Date.now() - Date.parse(g.kalshiLive.t) < 18e4 ? kMain(g, g.kalshiLive) : kMain(g, null);
+    let rows = filaG(g, pH, (h) => `Final esperado ${Math.round((c.T - c.M) / 2)} – ${Math.round((c.T + c.M) / 2)}${KL.winH != null ? ` · Kalshi ${pc(h ? KL.winH : 1 - KL.winH)}%` : ""}`);
+    if (KL.sp) rows += filaH(g, por(c, KL.sp.x), KL.sp.x, "Hándicap · Kalshi en vivo", (h) => `Kalshi ${pc(h ? KL.sp.p : 1 - KL.sp.p)}%`);
+    else if (L.spreadHome != null) rows += filaH(g, por(c, -L.spreadHome), -L.spreadHome, "Hándicap · línea de antes");
+    if (KL.tot) rows += filaT(g, mas(c, KL.tot.L), KL.tot.L, "Total · Kalshi en vivo", (o) => `Esperamos ${Math.round(c.T)} · Kalshi ${pc(o ? KL.tot.p : 1 - KL.tot.p)}%`);
+    else if (L.total != null) rows += filaT(g, mas(c, L.total), L.total, "Total · línea de antes", () => `Esperamos ${Math.round(c.T)} puntos`);
+    const falta = c.T - g.sh - g.sa, two = (a, b, x, y) => `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>${a}<b>${x}</b></div><div>${b}<b>${y}</b></div></div>`;
+    let cajas = ""; if (!c.ot && g.period <= 1 && !ps) { const s1 = c.seg - 1200, h1 = falta * s1 * 0.473 / (s1 * 0.473 + 1200 * 0.527); cajas = two("Resto de la 1ª mitad", "2ª mitad", `${Math.round(h1)} pts`, `${Math.round(falta - h1)} pts`); } else if (!c.ot && !ps) cajas = two("Faltan por anotar", "Total esperado", `${Math.round(falta)} pts`, `${Math.round(c.T)} pts`);
+    const ana = `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small>se actualiza cada 20 s</small></div>${rows}${cajas}</section>${valor(g, c, pH, KL, null, "VALOR EN VIVO")}`, hd = descanso(g);
+    return board + (ps === "Medio tiempo" && hd ? hd : ana + hd);
+  }
+
+  // ---------------------------------------------------------------- Odds
+  function chart(pts, fmt, col, end) {
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pad = (y1 - y0) * 0.25 || 1, W = 340, H = 140;
+    const X = (x) => 34 + ((x - x0) / Math.max(1, x1 - x0)) * (W - 46), Y = (y) => 10 + (1 - (y - y0 + pad) / (y1 - y0 + 2 * pad)) * (H - 30); let d = `M${X(xs[0]).toFixed(1)} ${Y(ys[0]).toFixed(1)}`;
+    for (let i = 1; i < pts.length; i++) d += ` L${X(xs[i]).toFixed(1)} ${Y(ys[i - 1]).toFixed(1)} L${X(xs[i]).toFixed(1)} ${Y(ys[i]).toFixed(1)}`;
+    return `<svg class="nf-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Movimiento de la línea"><line x1="34" x2="${W - 8}" y1="${Y(ys[0])}" y2="${Y(ys[0])}" stroke="#E3E6EB" stroke-dasharray="4 4"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${X(xs[xs.length - 1])}" cy="${Y(ys[ys.length - 1])}" r="4" fill="${col}"/><text x="2" y="${Y(y1) + 4}" font-size="10" fill="#5B6472">${fmt(y1)}</text>${y1 !== y0 ? `<text x="2" y="${Y(y0) + 4}" font-size="10" fill="#5B6472">${fmt(y0)}</text>` : ""}<text x="34" y="${H - 4}" font-size="10" fill="#5B6472">abrió</text><text x="${W - 8}" y="${H - 4}" font-size="10" fill="#5B6472" text-anchor="end">${end}</text></svg>`;
+  }
+  function serie(rows, f, fin) {
+    let p = rows.map((r) => [r[0] === "open" ? null : Date.parse(r[0]), f(r)]).filter((x) => x[1] != null && isFinite(x[1])); if (!p.length) return null;
+    const t0 = (p.find((x) => x[0]) || [Date.now()])[0] - 36e5; p = p.map((x) => [x[0] || t0, x[1]]); if (p.length === 1 || p[p.length - 1][0] < fin) p.push([fin, p[p.length - 1][1]]); return p;
+  }
+  function oddsView(g) {
+    const kind = st.oKind, seg = `<div class="nf-seg" style="grid-template-columns:repeat(3,minmax(0,1fr))" role="group">${[["total", "Total"], ["sp", "Hándicap"], ["ml", "Ganador"]].map(([k, n]) => `<button data-ok="${k}" aria-pressed="${kind === k}">${n}</button>`).join("")}</div>`;
+    const lados = kind === "total" ? [["o", "Más"], ["u", "Menos"]] : [["a", nm(g.away), g.away], ["h", nm(g.home), g.home]], side = lados.some((x) => x[0] === st.oSide) ? st.oSide : lados[0][0];
+    const sideS = `<div class="nf-seg two" role="group" aria-label="Lado">${lados.map(([k, n, t]) => `<button data-os="${k}" aria-pressed="${k === side}">${t ? crest(t, "s") : ""}${e(n)}</button>`).join("")}</div>`;
+    const H = D.hist || {}, HK = H["k:" + g.id] || [], k = HK.length && st.oBook === "k", rows = k ? HK : H[g.id] || [];
+    const book = HK.length ? `<div class="nf-seg two" role="group" aria-label="Casa"><button data-ob="dk" aria-pressed="${!k}">DraftKings</button><button data-ob="k" aria-pressed="${!!k}">Kalshi</button></div>` : "";
+    if (!rows.length) return seg + sideS + empty("Todavía no hay movimiento guardado para este partido.");
+    const isPre = g.state === "pre", fin = isPre ? Date.now() : Math.max(...rows.filter((r) => r[0] !== "open").map((r) => Date.parse(r[0])), 0) || Date.now(), inv = (x) => (x ? 1 / x : null), h = side === "h";
+    let main, odd = null, fmt = r1, tit, up;                                    // up: subir le conviene a quien apuesta este lado
+    if (kind === "total") { main = serie(rows, (r) => r[1], fin); odd = serie(rows, k ? (r) => (r[2] == null ? null : inv(side === "o" ? r[2] : 1 - r[2])) : (r) => r[side === "o" ? 5 : 6], fin); tit = side === "o" ? "Más de" : "Menos de"; up = side === "u"; }
+    else if (kind === "sp") { const i = k ? 3 : 2; main = serie(rows, (r) => (r[i] == null ? null : h ? r[i] : -r[i]), fin); if (!k) odd = serie(rows, (r) => r[h ? 7 : 8], fin); fmt = sg; tit = nm(h ? g.home : g.away); up = true; }
+    else { main = serie(rows, k ? (r) => inv(r[h ? 4 : 5]) : (r) => r[h ? 3 : 4], fin); fmt = (v) => v.toFixed(2); tit = `${nm(h ? g.home : g.away)} gana`; up = true; }
+    if (!main) return seg + book + sideS + empty("Sin datos de esta línea.");
+    const a = main[0][1], b = main[main.length - 1][1], df = b - a, easy = up ? df > 0 : df < 0, E = e(tit); let txt = "Sin movimiento desde que abrió.";
+    if (df) txt = kind === "total" ? `La línea ${df < 0 ? "bajó" : "subió"}: el dinero entró al <b>${df < 0 ? "Menos" : "Más"}</b>, y este lado quedó más ${easy ? "fácil" : "difícil"}.` : kind === "sp" ? `<b>${E}</b> recibe ${df > 0 ? "más puntos: el dinero está entrando al rival" : "menos puntos: el dinero está entrando a este equipo"}.` : `La cuota de <b>${E}</b> ${df > 0 ? "subió: el dinero va al rival" : "bajó: el dinero entra a este equipo"}.`;
+    let res = ""; if (g.done) { const M = g.sh - g.sa, tt = g.sh + g.sa, z = kind === "total" ? (side === "o" ? tt - b : b - tt) : kind === "sp" ? (h ? M : -M) + b : h ? M : -M; res = `<div class="nf-mv">Terminó ${g.sa}–${g.sh} ${z === 0 ? '<span class="nf-res push">Empate</span>' : z > 0 ? '<span class="nf-res ok">✓ Se dio</span>' : '<span class="nf-res ko">✕ No se dio</span>'}</div>`; }
+    return seg + book + sideS + `<section class="nf-card"><div class="nf-h">${crest(g.away, "s")}${crest(g.home, "s")}<b>${e(nm(g.away))} @ ${e(nm(g.home))}</b><small>${k ? "Kalshi" : "DraftKings"}</small></div>
+      <div class="nf-mv"><span>${E}</span><span style="flex-grow:1"></span><span>Abrió <b>${fmt(a)}</b></span><span>→</span><span>${isPre ? "Ahora" : "Cierre"} <b class="${df ? (easy ? "up" : "dn") : ""}">${fmt(b)}</b></span></div>${chart(main, fmt, !df ? "#5B6472" : easy ? "#15803D" : "#B91C1C", isPre ? "ahora" : "cierre")}
+      ${odd ? `<div class="nf-mv"><span>Cuota</span><span style="flex-grow:1"></span><b>${odd[0][1].toFixed(2)}</b><span>→</span><b>${odd[odd.length - 1][1].toFixed(2)}</b></div>` : ""}<div class="nf-note" style="text-align:left">${txt}</div>${res}</section>`;
+  }
+
+  // ---------------------------------------------------------------- pantalla
+  function render() {
+    const el = $("#cbbView"); if (!el || !D) return; const L = lista(), g = game(), nl = D.games.filter((x) => x.state === "in").length;
+    $("#updatedCbb").textContent = `Básquet · ${D.games.length} partidos${nl ? ` · ${nl} en vivo` : ""}`;
+    const nav = `<div class="nf-nav" role="group" aria-label="Secciones colegial"><button data-nt="live" aria-pressed="${st.tab === "live"}">${nl ? '<i class="nf-dot"></i>' : ""}En vivo</button><button data-nt="ia" aria-pressed="${st.tab === "ia"}">Análisis IA</button><button data-nt="odds" aria-pressed="${st.tab === "odds"}">Odds</button></div>`;
+    const nBig = D.games.filter((x) => x.big).length;
+    const fil = nBig && nBig < D.games.length ? `<div class="nf-seg two" role="group" aria-label="Partidos"><button data-big="1" aria-pressed="${st.big}">Destacados ${nBig}</button><button data-big="0" aria-pressed="${!st.big}">Todos ${D.games.length}</button></div>` : "";
+    const tag = (x) => (x.state === "in" ? `${pausa(x) === "Medio tiempo" ? "Desc." : "Vivo"} ${x.sa}–${x.sh}` : x.state === "post" ? `${x.sa}–${x.sh}` : when(x.utc)), n2 = (a) => (T(a).rank ? `(${T(a).rank}) ` : "") + nm(a);
+    const grp = (t, f) => { const a = L.filter(f); return a.length ? `<optgroup label="${t}">${a.map((x) => `<option value="${x.id}"${g && x.id === g.id ? " selected" : ""}>${e(tag(x))} · ${e(n2(x.away))} @ ${e(n2(x.home))}</option>`).join("")}</optgroup>` : ""; };
+    const extra = g && !L.includes(g) ? `<option value="${g.id}" selected>${e(tag(g))} · ${e(n2(g.away))} @ ${e(n2(g.home))}</option>` : "";
+    const sel = g ? `<label class="sr" for="cbG">Partido</label><div class="nf-gsel"><select id="cbG">${extra}${grp("En vivo", (x) => x.state === "in")}${grp("Próximos", (x) => x.state === "pre")}${grp("Terminados", (x) => x.state === "post")}</select></div>` : "";
+    const hm = (t) => (t ? new Date(t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "—"), src = (n, t) => { const m = t ? (Date.now() - t) / 6e4 : null; return `<div class="src"><span><i class="${m == null ? "na" : m > 60 ? "lo" : m > 30 ? "md" : "ok"}"></i>${n}</span><b>${hm(t)}</b></div>`; };
+    const tD = Math.max(Date.parse(D.updated) || 0, Date.parse(D.vivoUpdated) || 0) || null;
+    const body = !g ? empty("Hoy no hay partidos con línea. Aparecen cuando DraftKings publica sus cuotas.") : st.tab === "ia" ? iaView(g) : st.tab === "live" ? liveView(g) : oddsView(g);
+    el.innerHTML = `<div class="nf"><div class="srcs"><div class="srow">${src("Datos ESPN", tD)}${src("DraftKings", tD)}${src("Kalshi", Date.parse(D.kalshiUpdated) || null)}</div></div>${nav}${fil}${sel}${body}<p class="nf-note">Básquet colegial de hombres (EE. UU.). Son estimaciones, no garantías. Apuesta con responsabilidad.</p></div>`;
+    const each = (q, f) => el.querySelectorAll(q).forEach((b) => b.addEventListener("click", () => { f(b.dataset); render(); }));
+    each("[data-nt]", (d) => { st.tab = d.nt; if (d.nt === "live" && !st.manual && game().state !== "in") elige(); });
+    each("[data-big]", (d) => { st.big = d.big === "1"; if (!lista().includes(game())) elige(); }); each("[data-book]", (d) => { st.book = d.book; });
+    each("[data-ok]", (d) => { st.oKind = d.ok; st.oSide = null; }); each("[data-os]", (d) => { st.oSide = d.os; }); each("[data-ob]", (d) => { st.oBook = d.ob; });
+    const s = $("#cbG", el); if (s) s.addEventListener("change", () => { st.gid = s.value; st.manual = true; s.blur(); render(); tick(true); });
+  }
+  window.CBB = { start, stop: () => { on = false; }, logo: LOGO, _calc: calc, _gana: gana, _mas: mas };
+})();
