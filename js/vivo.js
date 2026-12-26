@@ -37,8 +37,11 @@ function vvKalshi(g) {
 }
 // Reloj: cuarto, segundos por jugar del cuarto y del partido, y si están en descanso
 function vvClock(lb) {
-  const ck = lb.clk || {}, p = ck.p || 1, r = Math.max(0, Math.min(p > 4 ? 300 : 720, Math.round(clkMin(ck.c) * 60))), zero = !!ck.c && r <= 0;
-  const nm = String(lb.tname || ""), brk = /HALFTIME|END_PERIOD/.test(nm) || (zero && lb.state === "in");
+  const ck = lb.clk || {}, nm = String(lb.tname || ""); let p = ck.p || 1;
+  const r = Math.max(0, Math.min(p > 4 ? 300 : 720, Math.round(clkMin(ck.c) * 60))), zero = !!ck.c && r <= 0;
+  // En el descanso ESPN a veces ya pone el cuarto que sigue con el reloj lleno: el que terminó es el anterior
+  if (/HALFTIME/.test(nm)) p = 2; else if (/END_PERIOD/.test(nm) && p > 1 && r >= (p > 4 ? 300 : 720)) p--;
+  const brk = /HALFTIME|END_PERIOD/.test(nm) || (zero && lb.state === "in");
   return { p, r: brk ? 0 : r, brk, half: p === 2 && (brk || /HALFTIME/.test(nm)), seg: p > 4 ? (brk ? 300 : r) : (4 - p) * 720 + (brk ? 0 : r), ot: p > 4,
     txt: brk ? (p === 2 ? "Medio tiempo" : p < 4 ? `Fin del ${p === 1 ? "1er" : "3er"} cuarto` : "Fin del tiempo") : `${p > 4 ? "Tiempo extra" : ["1er", "2º", "3er", "4º"][p - 1] + " cuarto"} · ${esc(clkTxt(ck.c))}` };
 }
