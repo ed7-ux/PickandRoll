@@ -175,6 +175,13 @@ async function start(saved) {
     if (full) { lastFull = Date.now(); refresh(false); }
     else if (anyLive()) refresh(false, true);
   }, 20 * 1000);
+  // Marcador rápido: cada 5 s mientras ves En vivo (menos de 1 KB cada vez)
+  let rapidoOcupado = false;
+  setInterval(async () => {
+    if (rapidoOcupado || document.hidden || st.tab !== "live" || !enNBA() || !anyLive()) return;
+    rapidoOcupado = true;
+    try { if (await marcadorRapido() && st.tab === "live" && !typing()) { const y = window.scrollY; renderVivo(); window.scrollTo(0, y); } } finally { rapidoOcupado = false; }
+  }, 5000);
   const bNBA = document.querySelector('#lgSw [data-lg="nba"]');
   if (bNBA) bNBA.addEventListener("click", () => { if (Date.now() - lastRefresh > 20 * 1000) refresh(true); });
   // Al volver a la app (desde otra app, al desbloquear el celular o al cambiar de pestaña): actualizar ya
@@ -261,10 +268,20 @@ function ponMarcador(id, n) {
   liveBox[id] = { ...prev, ...n, done: !!n.done || !!prev.done, lq: n.lq && (n.lq.h || []).length ? n.lq : prev.lq, t: Date.now() };
   return ch;
 }
-// Marcador que manda la VPS dentro de titulares.json
-function marcadorVPS() {
-  let ch = false; const T = lastLV && Date.now() - lastLV < 5 * 60000;
-  if (T) Object.entries(D.marcador || {}).forEach(([id, m]) => { if (ponMarcador(id, { state: m.s, done: m.s === "post", clk: { p: m.p, c: m.c, h: m.h, a: m.a }, tname: m.n, lq: { h: m.qh || [], a: m.qa || [] } })) ch = true; });
+// Marcador de la VPS: el rápido (nba_marcador.json, cada 5 s) o el que viene dentro de titulares.json
+let rapidoT = 0;
+async function marcadorRapido() {
+  const ac = typeof AbortController !== "undefined" ? new AbortController() : null, to = ac ? setTimeout(() => ac.abort(), 4000) : null;
+  try {
+    const r = await fetch("https://api.cubehero.us/nba_marcador.json?t=" + Date.now(), { cache: "no-store", signal: ac ? ac.signal : undefined });
+    if (!r.ok) return false;
+    const j = await r.json(); if (!j || Date.now() - Date.parse(j.updated) > 90000) return false;
+    rapidoT = Date.now(); return marcadorVPS(j.marcador);
+  } catch (e) { return false; } finally { if (to) clearTimeout(to); }
+}
+function marcadorVPS(M) {
+  let ch = false; const T = M || (lastLV && Date.now() - lastLV < 5 * 60000);
+  if (T) Object.entries(M || D.marcador || {}).forEach(([id, m]) => { if (ponMarcador(id, { state: m.s, done: m.s === "post", clk: { p: m.p, c: m.c, h: m.h, a: m.a }, tname: m.n, lq: { h: m.qh || [], a: m.qa || [] } })) ch = true; });
   return ch;
 }
 // ESPN con tiempo límite y sin copias viejas guardadas en el camino
@@ -274,7 +291,7 @@ async function espn(ruta) {
 }
 // Marcador de toda la jornada: ESPN directo, con la VPS y la página del partido de respaldo
 async function liveScoreboard() {
-  const a = await espnScoreboard(), b = marcadorVPS();
+  const [a, b0] = await Promise.all([espnScoreboard(), marcadorRapido()]), b = marcadorVPS() || b0;
   let c = false;
   const g = st.game && (D.today || []).find((x) => x.home === st.game.home && x.away === st.game.away), lb = g && liveBox[g.id];
   // Ya debió empezar y ninguna fuente lo da en juego: se pregunta a la página del partido

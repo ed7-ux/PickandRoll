@@ -61,6 +61,20 @@ def lanzar_colegial():
         pass
 
 
+def lanzar_marcador_nba():
+    """Arranca (si no corre ya) el marcador rápido de la NBA: scripts/marcador_nba.py deja nba_marcador.json cada ~5 s."""
+    import subprocess
+    try:
+        os.kill(int(open("/tmp/pickroll-nba-marcador.pid").read().strip()), 0); return
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        with open("/tmp/pickroll-nba-marcador.log", "w") as lg:
+            subprocess.Popen([sys.executable, os.path.join(U.ROOT, "scripts", "marcador_nba.py"), OUT_DIR], start_new_session=True, stdout=lg, stderr=lg, cwd="/tmp")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def save(path, data):
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
@@ -363,6 +377,7 @@ def main():
 
 if __name__ == "__main__":
     lanzar_colegial()
+    lanzar_marcador_nba()
     try:
         sys.exit(main())
     except Exception as e:  # noqa: BLE001  (nunca tumbar el ciclo de la NBA)
