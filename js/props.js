@@ -136,7 +136,7 @@ ${tabs.replace(/^        /gm, "    ")}
     const upd = () => { if (mA.value === mH.value) return; setGame({ away: mA.value, home: mH.value }, true); renderAll(); };
     mA.addEventListener("change", upd); mH.addEventListener("change", upd);
   }
-  view.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.tab === "odds" && st.tab !== "odds") st.gOpen = true; st.tocado = true; st.tab = b.dataset.tab; if (["game", "player", "rend"].includes(st.tab)) st.iaTab = st.tab; if (st.tab === "live") st.vvManual = false; renderAll(); }));
+  view.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.tab === "odds" && st.tab !== "odds") st.gOpen = true; st.tocado = true; st.tab = b.dataset.tab; if (["game", "player", "rend"].includes(st.tab)) st.iaTab = st.tab; if (st.tab === "live") st.vvManual = false; renderAll(); abrirTab(); }));
   view.querySelectorAll("[data-gm]").forEach((b) => b.addEventListener("click", () => { if (st.tab === "odds") { st.oMode = b.dataset.gm; st.oGid = null; } else { st.gMode = b.dataset.gm; st.pGid = null; } renderAll(); }));
   if (st.tab === "game") { if (st.gMode === "cal") renderPast(); else renderGame(); return; }
   if (st.tab === "odds") { renderOdds(); return; }

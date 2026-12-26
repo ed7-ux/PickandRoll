@@ -156,7 +156,7 @@ function renderVivo() {
   const grp = (t, s) => { const a = T.filter((x) => vvState(x) === s); return a.length ? `<optgroup label="${t}">${a.map((x) => `<option value="${x.id}"${x === g ? " selected" : ""}>${esc(teamName(x.away))} @ ${esc(teamName(x.home))} · ${esc(tag(x))}</option>`).join("")}</optgroup>` : ""; };
   box.innerHTML = `<div class="nf"><label class="sr" for="vvG">Partido</label><div class="nf-gsel"><select id="vvG">${grp("En vivo", "in")}${grp("Próximos", "pre")}${grp("Terminados", "post")}</select></div>${vivoHTML(g)}</div>`;
   const s = $("#vvG"); s.addEventListener("change", () => { const x = T.find((y) => y.id === s.value); s.blur(); if (!x) return; st.vvManual = true; setGame(x, false); keepScroll(renderAll); liveScoreboard().then((ch) => { if (ch && st.tab === "live") keepScroll(renderAll); }); });
-  const go = (id, tab) => { const b = $(id); if (b) b.addEventListener("click", () => { st.tab = tab; renderAll(); window.scrollTo(0, 0); }); };
+  const go = (id, tab) => { const b = $(id); if (b) b.addEventListener("click", () => { st.tab = tab; st.iaTab = tab; renderAll(); abrirTab(); window.scrollTo(0, 0); }); };
   go("#vvIr", "game"); go("#vvProps", "player");
   box.querySelectorAll("[data-hl]").forEach((inp) => inp.addEventListener("change", () => { st.hl = st.hl || {}; st.hl[g.id] = st.hl[g.id] || {}; st.hl[g.id][inp.dataset.hl] = inp.value.replace("−", "-").replace(",", "."); inp.blur(); keepScroll(renderVivo); }));
 }

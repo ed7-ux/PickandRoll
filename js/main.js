@@ -107,6 +107,7 @@ async function start(saved) {
   if (hot && hot.snapshot) hot.snapshot(() => JSON.parse(JSON.stringify(st)));
   setupSearch();
   renderAll();
+  abrirTab();
   liveStarters();
   liveScoreboard().then((c) => {
     // Con un partido en juego la app abre directo en "En vivo"
@@ -114,7 +115,6 @@ async function start(saved) {
     if (c && st.tab !== "player") { const y = window.scrollY; renderAll(); window.scrollTo(0, y); }
   });
   // Cada minuto mientras haya partidos en juego o por empezar; si no, cada 3 minutos
-  let tick = 0;
   const typing = () => document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
   const rerender = () => { if (typing()) return; const y = window.scrollY; renderAll(); window.scrollTo(0, y); };
   const liveWindow = () => (D.today || []).some((g) => { const t = Date.parse(g.utc), lb = liveBox[g.id]; return t && Date.now() > t - 40 * 6e4 && Date.now() < t + 4 * 36e5 && !(g.done || (lb && lb.done)); });
@@ -162,17 +162,23 @@ async function start(saved) {
       }
     } finally { busy = false; }
   };
-  // Cada 20 s: con partidos en vivo, ESPN (marcador, box score, líderes) se pide directo cada 20 s;
-  // lo de GitHub (cuotas de DraftKings y Kalshi) sigue cada minuto. Sin partidos en vivo, todo cada minuto.
+  // Cada 20 s con partidos en vivo: ESPN y la VPS. Lo demás, cada minuto.
+  // En segundo plano: una vez por minuto y solo si hay partido en juego (Android puede pausarla; al volver se actualiza al momento).
+  // Si estás viendo NFL o Colegial, la NBA no gasta datos.
   const anyLive = () => (D && D.today || []).some((g) => { const t = Date.parse(g.utc); return isFinite(t) && t <= Date.now() && Date.now() - t < 4 * 36e5 && !g.done && !(liveBox[g.id] && liveBox[g.id].done); });
+  const enNBA = () => { try { const l = localStorage.getItem("pr_lg"); return !l || l === "nba"; } catch (e) { return true; } };
+  let lastFull = Date.now();
   setInterval(() => {
-    tick++;
-    if (document.hidden) return;                     // en segundo plano no gasta: al volver se actualiza al momento
-    if (tick % 3 === 0) refresh(false);               // cada minuto: todo
-    else if (anyLive()) refresh(false, true);         // cada 20 s en vivo: solo ESPN
+    const full = Date.now() - lastFull > 55 * 1000;
+    if (document.hidden) { if (enNBA() && anyLive() && Date.now() - lastRefresh > 55 * 1000) refresh(false, true); return; }
+    if (!enNBA()) { if (full) { lastFull = Date.now(); newVersion(); } return; }
+    if (full) { lastFull = Date.now(); refresh(false); }
+    else if (anyLive()) refresh(false, true);
   }, 20 * 1000);
+  const bNBA = document.querySelector('#lgSw [data-lg="nba"]');
+  if (bNBA) bNBA.addEventListener("click", () => { if (Date.now() - lastRefresh > 20 * 1000) refresh(true); });
   // Al volver a la app (desde otra app, al desbloquear el celular o al cambiar de pestaña): actualizar ya
-  const onBack = () => { if (!document.hidden && Date.now() - lastRefresh > 20 * 1000) refresh(true); };
+  const onBack = () => { if (!document.hidden && enNBA() && Date.now() - lastRefresh > 20 * 1000) refresh(true); };
   document.addEventListener("visibilitychange", onBack);
   window.addEventListener("pageshow", onBack);
   window.addEventListener("focus", onBack);
@@ -199,24 +205,29 @@ async function loadVivo() {
 
 // Revisión de GitHub (cada minuto los días de partido): titulares, lesiones, líneas, cuotas e historial
 async function loadLive() {
-  try {
-    const r2 = await fetch("data/titulares.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
-    if (!r2.ok) return false;
-    const LV = await r2.json();
-    // lo de GitHub solo si es más nuevo que lo que ya llegó de la VPS
-    if (!(LV.updated && Date.parse(LV.updated) < lastLV)) { PNCore.mergeLive(D, LV); lastLV = Math.max(lastLV, Date.parse(LV.updated) || 0); }
-    await loadVivo();
+  let ok = await loadVivo();
+  // Con la VPS al día no hace falta bajar la copia de GitHub (son los mismos datos)
+  if (!lastLV || Date.now() - lastLV > 90000) {
     try {
-      const r3 = await fetch("data/odds_hist.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
-      if (r3.ok) D.oddsHist = await r3.json();
-    } catch (e) { /* sin historial todavía */ }
-    try {
-      const r5 = await fetch("data/aciertos.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
-      if (r5.ok) { const j = await r5.json(); if (j && typeof j.games === "object") D.aciertos = j; }
-    } catch (e) { /* todavía sin aciertos guardados */ }
-    return true;
-  } catch (e) { return false; }
+      const r2 = await fetch("data/titulares.json?h=" + Math.floor(Date.now() / 120000), { cache: "no-store" });
+      if (r2.ok) { const LV = await r2.json(); if (!(LV.updated && Date.parse(LV.updated) < lastLV)) { PNCore.mergeLive(D, LV); lastLV = Math.max(lastLV, Date.parse(LV.updated) || 0); } ok = true; }
+    } catch (e) { /* sin conexión: se queda lo que ya había */ }
+  }
+  if (await loadExtra()) ok = true;
+  return ok;
 }
+// Archivos grandes: solo cuando se abre la pestaña que los usa (historial de cuotas: Partido y Odds · aciertos: Partido y Rendimiento)
+const EXTRA = { oddsHist: { f: "data/odds_hist.json", tabs: ["game", "odds"], t: 0 }, aciertos: { f: "data/aciertos.json", tabs: ["game", "rend"], t: 0 } };
+async function loadExtra() {
+  let ch = false;
+  for (const [k, x] of Object.entries(EXTRA)) {
+    if (!x.tabs.includes(st.tab) || Date.now() - x.t < (k === "aciertos" ? 300000 : 55000)) continue;
+    const t0 = x.t; x.t = Date.now();
+    try { const r = await fetch(x.f + "?h=" + Math.floor(Date.now() / 60000), { cache: "no-store" }); if (!r.ok) throw new Error(r.status); const j = await r.json(); if (j && typeof j.games === "object") { D[k] = j; ch = true; } } catch (e) { x.t = t0; }
+  }
+  return ch;
+}
+async function abrirTab() { if (await loadExtra() && !(document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) { const y = window.scrollY; renderAll(); window.scrollTo(0, y); } }
 
 // Estadísticas en vivo que guarda la revisión de GitHub (data/resultados.json)
 async function loadResults() {

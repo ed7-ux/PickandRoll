@@ -113,7 +113,7 @@
       // Al volver a la app (pantalla apagada, otra app): actualiza YA, sin esperar los 20 s, y reintenta pronto si la red aún no despierta
       const wake = () => { if (document.visibilityState !== "visible" || getLg() !== "nfl") return; vivoT = 0; live.sbT = 0; live.sumT = 0; tick(); setTimeout(() => { if (Date.now() - vivoT > 15000) { vivoT = 0; tick(); } }, 4000); };
       document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
-      setInterval(async () => { if (getLg() === "nfl" && !typing()) { const y = window.scrollY; await load(); await loadVivo(); render(); window.scrollTo(0, y); } }, 5 * 60000);
+      setInterval(async () => { if (getLg() === "nfl" && !typing() && !document.hidden) { const y = window.scrollY; await load(); await loadVivo(); render(); window.scrollTo(0, y); } }, 5 * 60000);
     })();
     return loading;
   }
@@ -140,6 +140,7 @@
   // ---------------------------------------------------------------- en vivo (ESPN directo)
   async function tick() {
     if (getLg() !== "nfl" || !D) return;
+    if (document.hidden && (!D.games.some((g) => lvState(g) === "in") || Date.now() - vivoT < 55000)) return;   // segundo plano: una vez por minuto y solo con partido en juego
     const soonV = D.games.some((g) => lvState(g) === "in" || (lvState(g) === "pre" && Date.parse(g.utc) - Date.now() < 150 * 6e4));
     if (Date.now() - vivoT > (D.games.some((g) => lvState(g) === "in") ? 18000 : soonV ? 30000 : 240000)) { if (await loadVivo() && !typing() && st.tab !== "live") { const y = window.scrollY; render(); window.scrollTo(0, y); } }
     const near = D.games.some((g) => { const t = Date.parse(g.utc); return lvState(g) === "in" || (t && Date.now() > t - 15 * 6e4 && Date.now() < t + 5 * 36e5 && lvState(g) !== "post"); });

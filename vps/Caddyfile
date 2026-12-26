@@ -2,6 +2,7 @@
 # Caddy saca y renueva solo el certificado (https) de api.cubehero.us
 api.cubehero.us {
 	root * /var/www/pickroll
+	encode zstd gzip
 	header {
 		Access-Control-Allow-Origin "https://ed7-ux.github.io"
 		Cache-Control "no-store"

@@ -59,7 +59,8 @@
   }
   const typing = () => document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   async function tick(force) {
-    if (!on || !D || document.visibilityState !== "visible") return;
+    if (!on || !D) return;
+    if (document.hidden && (!D.games.some((g) => g.state === "in") || Date.now() - vivoT < 55000)) return;   // segundo plano: una vez por minuto y solo con partido en juego
     const act = D.games.some((g) => g.state === "in" || (g.state === "pre" && mins(g) < 20));
     if (!force && !act && Date.now() - vivoT < 24e4) return;
     const ok = await vivo(), g = game();

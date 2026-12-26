@@ -1661,7 +1661,7 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
 @media (max-width: 420px) { .tabs button { font-size: 14.5px; } }
 .iaseg { margin-bottom: 12px; } .iaseg button { height: 44px; }
-#gview .nf { display: flex; flex-direction: column; gap: 12px; }
+#gview .nf { max-width: none; }
 .vvon { color: #FDBA74; } .nf-qs div.nffin i.vvon { color: #FDBA74; }
 .nf-drvr i.vvq { display: inline; height: auto; background: none; margin: 0 12px 0 0; font-style: normal; font-size: 13px; font-weight: 700; color: var(--muted); overflow: visible; }
 .nf-drvr i.vvq.ok { color: #15803D; } .nf-drvr i.vvq.ko { color: #B91C1C; }
