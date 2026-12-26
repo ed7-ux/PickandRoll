@@ -478,6 +478,23 @@
   // Cuartos que faltan: [cuarto actual, cuarto, peso ventaja esperada, peso ventaja actual, desviación]
   const NBA_QF = [[1,2,0.946,-0.745,8.21],[1,3,1.076,-0.686,8.41],[2,3,1.186,-0.393,8.38],[1,4,0.576,-0.272,7.83],[2,4,0.713,-0.44,7.78],[3,4,0.846,-0.496,7.71]];
   const inv = (p) => { p = Math.max(0.02, Math.min(0.98, p)); let a = -3, b = 3; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (Phi(m) < p) a = m; else b = m; } return (a + b) / 2; };
+  // Marcador final más probable de la NFL en juego: lo que ya llevan + touchdowns y goles de campo posibles en lo que falta.
+  // De los marcadores que sí pueden darse y no se contradicen con ganador, total y hándicap (ok), el más probable cerca del total y la ventaja esperados
+  const NFL_ANOTA = [[3, 0.38], [7, 0.57], [6, 0.03], [8, 0.02]];
+  function nflResto(mu, n) {
+    const med = NFL_ANOTA.reduce((x, r) => x + r[0] * r[1], 0), lam = Math.max(mu, 0.01) / med, P = [Math.exp(-lam)];
+    for (let k = 1; k <= n; k++) P[k] = NFL_ANOTA.reduce((x, [v, w]) => x + (k >= v ? v * w * P[k - v] : 0), 0) * lam / k;     // Poisson compuesta (Panjer)
+    return P;
+  }
+  function nflMarcador({ sa, sh, eA, eH, ok }) {
+    const N = 45, PA = nflResto(eA - sa, N), PH = nflResto(eH - sh, N), T = eA + eH, busca = (cerca, f) => {
+      let b = null;
+      for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) { const p = PA[i] * PH[j]; if (p <= 0 || Math.abs(sa + i + sh + j - T) > cerca || Math.abs(sh + j - sa - i - (eH - eA)) > cerca + 2.5 || (f && !f(sa + i, sh + j))) continue; if (!b || p > b.p) b = { a: sa + i, h: sh + j, p }; }
+      return b;
+    };
+    for (const c of [2, 3.5, 5]) { const b = busca(c, ok); if (b) return b; }
+    const gana = eH >= eA; return busca(7, (a, h) => (gana ? h > a : a > h)) || busca(99, null);
+  }
   const tabla = (K, t) => { t = Math.max(K[K.length - 1][0], Math.min(K[0][0], t)); for (let i = 1; i < K.length; i++) if (t >= K[i][0]) { const a = K[i], b = K[i - 1], w = (t - a[0]) / ((b[0] - a[0]) || 1); return a.slice(1).map((x, n) => x + w * (b[n + 1] - x)); } return K[K.length - 1].slice(1); };
   const NL = {
     // seg: segundos por jugar del tiempo normal · L: total de antes · S: ventaja esperada del local de antes · ot: en prórroga
@@ -586,6 +603,6 @@
     return { cur, mp, pf, onC, remMin, rate, remExp, proj, sdR, ocWhy, pOurs, pK, pAll };
   }
 
-  root.PNCore = { create, mergeLive, prepare, propLive, nbaLive: NL, clkMin, MODEL_VERSION, STATS, MIN_LINE };
+  root.PNCore = { create, mergeLive, prepare, propLive, nbaLive: NL, nflMarcador, clkMin, MODEL_VERSION, STATS, MIN_LINE };
   if (typeof module !== "undefined" && module.exports) module.exports = root.PNCore;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -701,7 +701,7 @@
       const KL = g.kalshiLive && Date.now() - Date.parse(g.kalshiLive.t) < 3 * 6e4 ? kMain(g, g.kalshiLive) : null;
       const sdM = Math.max(13.5 * Math.sqrt(c.f), 0.8);
       const kW = KL && KL.winH != null ? ` · Kalshi ${pc(favH ? KL.winH : 1 - KL.winH)}%` : "";
-      let rows = row(crest(favH ? g.home : g.away), "Ganador", `${e(tShort(favH ? g.home : g.away))} gana`, `Final esperado ${Math.round(exA)} – ${Math.round(exH)}${kW}`, favH ? c.pH : 1 - c.pH);
+      let rows = row(crest(favH ? g.home : g.away), "Ganador", `${e(tShort(favH ? g.home : g.away))} gana`, kW.replace(" · ", ""), favH ? c.pH : 1 - c.pH);
       const pOverL = (x) => 1 - Phi((x - c.T) / c.sdT), pHomeBy = (x) => Phi((c.M - x) / sdM);
       const DL = g.dkLive && Date.now() - Date.parse(g.dkLive.t) < 3 * 6e4 ? g.dkLive : null;
       if (DL && DL.spreadHome != null) { const ph = pHomeBy(-DL.spreadHome), hm = ph >= 0.5; rows += row(crest(hm ? g.home : g.away), "Hándicap · DraftKings en vivo", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? DL.spreadHome : -DL.spreadHome)}`, DL.spreadHomeOdds ? `cuota ${(hm ? DL.spreadHomeOdds : DL.spreadAwayOdds || 0).toFixed(2)}` : "", hm ? ph : 1 - ph); }
@@ -721,9 +721,13 @@
         }
         if (best) liveVal = `<section class="nf-val">${best.tm ? crest(best.tm) : sumIcon}<div style="flex-grow:1"><div class="t">★ VALOR EN VIVO · CUOTA 1.7+</div><b class="v">${e(best.txt)}</b></div><div class="o"><b>${best.odds.toFixed(2)}</b><div>IA ${pc(best.p)}% · ${best.bk === "DK" ? "DK" : "Kalshi"} ${pc(best.kp)}%</div></div></section>`;
       }
+      // Marcador final más probable: uno que sí puede darse y que coincide con el ganador, el total y el hándicap de abajo
+      const xT = KL && KL.tot ? KL.tot.L : L.total, xS = KL && KL.sp ? KL.sp.x : L.spreadHome != null ? -L.spreadHome : null;
+      const oT = xT != null ? pOverL(xT) >= 0.5 : null, oS = xS != null ? pHomeBy(xS) >= 0.5 : null;
+      const mp = PNCore.nflMarcador({ sa: s.sa, sh: s.sh, eA: exA, eH: exH, ok: (a, h) => (favH ? h > a : a > h) && (oT == null || (a + h > xT) === oT) && (oS == null || (h - a > xS) === oS) });
       const qBox = c.half ? `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>3er cuarto<b>${r1(c.q3)} pts</b></div><div>4º cuarto<b>${r1(c.q4)} pts</b></div></div>`
         : c.p <= 4 ? `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>Resto del ${c.p}º cuarto<b>${r1(c.curQ)} pts</b></div><div>${c.p < 4 ? `${c.p + 1}º cuarto<b>${r1(c.nextQ)} pts</b>` : "Último cuarto<b>—</b>"}</div></div>` : "";
-      ana = `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small>se actualiza en cada jugada</small></div>${driveHTML(g, s)}${rows}${qBox}</section>${liveVal}`;
+      ana = `<section class="nf-card"><div class="nf-h"><b style="white-space:nowrap">Análisis IA en vivo</b><small>se actualiza en cada jugada</small></div><div class="nf-mp">Marcador probable <b>${mp.a}–${mp.h} = ${mp.a + mp.h}</b></div>${driveHTML(g, s)}${rows}${qBox}</section>${liveVal}`;
     }
     if (fin) {
       const v = gameView(g);
