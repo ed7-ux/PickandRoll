@@ -258,10 +258,10 @@
     const sel = g ? `<label class="sr" for="cbG">Partido</label><div class="nf-gsel"><select id="cbG">${extra}${grp("En vivo", (x) => x.state === "in")}${grp("Próximos", (x) => x.state === "pre")}${grp("Terminados", (x) => x.state === "post")}</select></div>` : "";
     const hm = (t) => (t ? new Date(t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "—"), src = (n, t) => { const m = t ? (Date.now() - t) / 6e4 : null; return `<div class="src"><span><i class="${m == null ? "na" : m > 60 ? "lo" : m > 30 ? "md" : "ok"}"></i>${n}</span><b>${hm(t)}</b></div>`; };
     const tD = Math.max(Date.parse(D.updated) || 0, Date.parse(D.vivoUpdated) || 0) || null;
-    const body = !g ? empty("Hoy no hay partidos con línea. Aparecen cuando DraftKings publica sus cuotas.") : st.tab === "ia" ? iaView(g) : st.tab === "live" ? liveView(g) : oddsView(g);
+    const body = !g ? empty("<b>No hay partidos con línea por ahora.</b><br>Aparecen solos cuando DraftKings publica sus cuotas, casi siempre un día antes.") : st.tab === "ia" ? iaView(g) : st.tab === "live" ? liveView(g) : oddsView(g);
     el.innerHTML = `<div class="nf"><div class="srcs"><div class="srow">${src("Datos ESPN", tD)}${src("DraftKings", tD)}${src("Kalshi", Date.parse(D.kalshiUpdated) || null)}</div></div>${nav}${fil}${sel}${body}<p class="nf-note">Básquet colegial de hombres (EE. UU.). Son estimaciones, no garantías. Apuesta con responsabilidad.</p></div>`;
     const each = (q, f) => el.querySelectorAll(q).forEach((b) => b.addEventListener("click", () => { f(b.dataset); render(); }));
-    each("[data-nt]", (d) => { st.tab = d.nt; if (d.nt === "live" && !st.manual && game().state !== "in") elige(); });
+    each("[data-nt]", (d) => { st.tab = d.nt; const g = game(); if (d.nt === "live" && g && !st.manual && g.state !== "in") elige(); });
     each("[data-big]", (d) => { st.big = d.big === "1"; if (!lista().includes(game())) elige(); }); each("[data-book]", (d) => { st.book = d.book; });
     each("[data-ok]", (d) => { st.oKind = d.ok; st.oSide = null; }); each("[data-os]", (d) => { st.oSide = d.os; }); each("[data-ob]", (d) => { st.oBook = d.ob; });
     const s = $("#cbG", el); if (s) s.addEventListener("change", () => { st.gid = s.value; st.manual = true; s.blur(); render(); tick(true); });
