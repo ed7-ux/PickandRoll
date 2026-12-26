@@ -1627,7 +1627,7 @@ def lineups_only():
             for gid, v in kd.items():
                 out["kalshiLive"][gid] = {"props": (v or {}).get("props") or {}}
                 if v and (v.get("win") or v.get("total") or v.get("spread")):      # líneas del partido en juego (pestaña En vivo)
-                    out["kalshiLive"][gid].update({k: v[k] for k in ("win", "spread", "total") if v.get(k)}, t=out["updated"])
+                    out["kalshiLive"][gid].update({k: v[k] for k in ("win", "spread", "total", "team") if v.get(k)}, t=out["updated"])
             out["kalshiLiveUpdated"] = out["updated"]
         except Exception as e:  # noqa: BLE001  (429: se reintenta en la siguiente vuelta)
             log(f"   Kalshi en vivo: sin datos esta vez ({e.__class__.__name__})")

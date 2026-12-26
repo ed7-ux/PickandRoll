@@ -243,6 +243,7 @@ function halfCardHTML(c) {
   const Tf = kT ? (1 - W_LIVE) * (h1 + T2s) + W_LIVE * kT[0] : h1 + T2s;
   const Mf = kM ? (1 - W_LIVE) * (m1 + M2s) + W_LIVE * kM[0] : m1 + M2s;
   const T2 = Tf - h1, M2 = Mf - m1;
+  c.calc = { T: Tf, M: Mf, sdT: 13.75, sdM: 10.6, p0: 0 };   // lo usa En vivo (puntos por equipo en el descanso)
   const s3 = 0.514, m3 = 0.514;   // reparto real Q3 / Q4
   const q = (T, M, sh, mh) => [Math.round((T * sh + M * mh) / 2), Math.round((T * sh - M * mh) / 2)];  // [local, visita]
   const Q3 = q(T2, M2, s3, m3), Q4 = q(T2, M2, 1 - s3, 1 - m3);

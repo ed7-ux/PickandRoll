@@ -12,6 +12,7 @@ import urllib.request
 
 API = "https://api.elections.kalshi.com/trade-api/v2"
 GAME = {"win": "KXNBAGAME", "spread": "KXNBASPREAD", "total": "KXNBATOTAL"}
+EQUIPO = {"team": "KXNBATEAMTOTAL"}      # puntos de cada equipo: KXNBATEAMTOTAL-26OCT30HOUDAL-DAL108 = Dallas más de 107.5
 QTR = {f"q{i}t": f"KXNBA{i}QTOTAL" for i in range(1, 5)} | {f"q{i}s": f"KXNBA{i}QSPREAD" for i in range(1, 5)}
 PROPS = {"PTS": "KXNBAPTS", "REB": "KXNBAREB", "AST": "KXNBAAST", "FG3M": "KXNBA3PT", "PRA": "KXNBAPRA"}
 GAP = 1.2
@@ -89,8 +90,8 @@ def fetch(games, players, log=print, only_game=False, only_props=False, vivo=Fal
 
     first = True
     vol = only_game or vivo
-    if vivo:                # partidos en juego: ganador, hándicap y total + props de jugadores (8 consultas)
-        kinds = list(GAME.items()) + [("prop_" + k, v) for k, v in PROPS.items()]
+    if vivo:                # partidos en juego: ganador, hándicap, total y puntos por equipo + props de jugadores (9 consultas)
+        kinds = list(GAME.items()) + list(EQUIPO.items()) + [("prop_" + k, v) for k, v in PROPS.items()]
     elif only_props:          # en vivo: solo las props de los jugadores (5 consultas)
         kinds = [("prop_" + k, v) for k, v in PROPS.items()]
     else:
@@ -113,7 +114,7 @@ def fetch(games, players, log=print, only_game=False, only_props=False, vivo=Fal
             strike = m.get("floor_strike")
             if kind == "win":
                 e.setdefault("win", {})[team] = mid
-            elif kind in ("spread",) or kind.endswith("s") and kind.startswith("q"):
+            elif kind in ("spread", "team") or kind.endswith("s") and kind.startswith("q"):
                 if strike is not None and team in (g["home"], g["away"]):
                     e.setdefault(kind, []).append([team, float(strike), mid] + ([_vol(m)] if vol else []))
             elif kind == "total" or (kind.startswith("q") and kind.endswith("t")):

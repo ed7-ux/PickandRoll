@@ -1668,3 +1668,11 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .rdh { display: flex; align-items: baseline; } .rdh .acti { flex-grow: 1; } .rdh span { font-size: 13px; color: var(--muted); }
 .calh button:disabled { opacity: .3; }
 .pacts { grid-template-columns: 1fr; }
+.vveq { display: flex; flex-direction: column; gap: 9px; padding: 10px 0; border-bottom: 1px solid var(--line); } .vveq:last-child { border-bottom: 0; }
+.vveh, .vvel { display: flex; align-items: center; gap: 10px; } .vveq .grow { flex-grow: 1; min-width: 0; } .vveh b { font-size: 15px; display: block; } .vveh small { font-size: 12px; color: var(--muted); }
+.vvee { text-align: right; } .vvee b { font: 700 22px var(--display); }
+.vvst { display: flex; align-items: center; border: 1px solid var(--line2); border-radius: 12px; } .vvst button { width: 44px; height: 44px; border: 0; background: none; font-size: 20px; } .vvst b { min-width: 52px; text-align: center; font: 700 16px var(--display); }
+.vvel > span { font-size: 14px; font-weight: 600; } .vvep { font: 700 19px var(--display); color: var(--good); } .vvep.mid { color: var(--warn); }
+.vveb { display: block; height: 6px; border-radius: 3px; background: #DDE2E9; overflow: hidden; } .vveb s { display: block; height: 6px; border-radius: 3px; }
+.vvel > span small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); } .vvor { font-size: 12px; color: var(--muted); }
+.vvre { border: 0; background: none; padding: 4px 0; color: var(--brand2); font: 700 12px Inter, sans-serif; }

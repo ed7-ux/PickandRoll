@@ -491,6 +491,9 @@
     },
     gana: (v) => Phi(v.M / v.sdM),                                                    // P(gana el local)
     mas: (v, x) => (1 - Phi((x - v.T) / v.sdT)) * (1 - v.p0) + v.p0 * (1 - Phi((x - v.T - 21) / Math.hypot(v.sdT, 8))),   // P(más de x); la prórroga suma ~21
+    // Puntos finales de un equipo (local: h=true): cuántos esperamos y P(más de x). La prórroga le suma ~10.5
+    equipo: (v, h) => (v.T + (h ? v.M : -v.M)) / 2,
+    equipoMas: (v, h, x) => { const m = NL.equipo(v, h), s = Math.hypot(v.sdT, v.sdM) / 2, p0 = v.p0 || 0; return (1 - Phi((x - m) / s)) * (1 - p0) + p0 * (1 - Phi((x - m - 10.5) / Math.hypot(s, 5))); },
     por: (v, x) => 1 - Phi((x - v.M) / v.sdM),                                        // P(el local gana por más de x)
     // Cuarto q (1-4) en juego con r segundos por jugar: puntos del cuarto qh/qa y ventaja del partido m
     cuarto(q, r, qh, qa, m, L, S) {

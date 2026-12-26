@@ -32,8 +32,10 @@ function vvKalshi(g) {
   const K = D.kalshiLive && D.kalshiLive[g.id]; if (!K || !K.t || Date.now() - Date.parse(K.t) > 18e4) return null;
   const o = { sp: (K.spread || []).filter((r) => r[0] === g.home || r[0] === g.away).map((r) => (r[0] === g.home ? { x: r[1], p: r[2], v: r[3] } : { x: -r[1], p: 1 - r[2], v: r[3] })), tot: (K.total || []).map((r) => ({ x: r[0], p: r[1], v: r[2] })) };
   if (K.win && K.win[g.home] != null) o.win = K.win[g.home];
+  o.eq = {}; (K.team || []).forEach((r) => { (o.eq[r[0]] = o.eq[r[0]] || []).push({ x: r[1], p: r[2], v: r[3] }); });   // puntos por equipo
   const near = (a) => { const b = a.length ? a.reduce((x, y) => (Math.abs(y.p - 0.5) < Math.abs(x.p - 0.5) ? y : x)) : null; return b && Math.abs(b.p - 0.5) <= 0.2 ? b : null; };
-  o.mainS = near(o.sp); o.mainT = near(o.tot); return o.win != null || o.mainS || o.mainT ? o : null;
+  o.mainS = near(o.sp); o.mainT = near(o.tot); o.mainE = {}; Object.keys(o.eq).forEach((t) => { o.mainE[t] = near(o.eq[t]); });
+  return o.win != null || o.mainS || o.mainT || Object.values(o.mainE).some(Boolean) ? o : null;
 }
 // Reloj: cuarto, segundos por jugar del cuarto y del partido, y si están en descanso
 function vvClock(lb) {
@@ -105,7 +107,22 @@ function vvAntes(g, sh, sa) {
 function vvHalf(g) {
   const hf = D.half && D.half[g.id], B = vvBase(g); if (!hf || !B) return "";
   let P = null; try { P = C.gamePredict(g.home, g.away); } catch (e) { /* sin datos de equipo */ }
-  return halfCardHTML({ g, P: { home: g.home, away: g.away, poss: (P && P.poss) || 98 }, QP: { T: B.L, M: B.S }, QM: null, GL: g.lines, H: teamName(g.home), A: teamName(g.away), hf, K0: D.kalshi && D.kalshi[g.id] });
+  const o = { g, P: { home: g.home, away: g.away, poss: (P && P.poss) || 98 }, QP: { T: B.L, M: B.S }, QM: null, GL: g.lines, H: teamName(g.home), A: teamName(g.away), hf, K0: D.kalshi && D.kalshi[g.id] };
+  const html = halfCardHTML(o); g.vvMT = o.calc || null; return html;
+}
+// Puntos de cada equipo: lo que lleva, lo que esperamos al final y el % para la línea de tu casa (− / + la cambian)
+function vvEquipos(g, v, sh, sa) {
+  st.vvEq = st.vvEq || {}; const my = st.vvEq[g.id] = st.vvEq[g.id] || {}, B = vvBase(g), col = vvCols(g), K = vvKalshi(g);
+  const fila = (t, h, ya) => {
+    const e = Math.max(ya, NL.equipo(v, h)), kl = K && K.mainE[t], base = kl ? kl.x : B ? Math.floor((B.L + (h ? B.S : -B.S)) / 2) + 0.5 : Math.floor(e) + 0.5, L = my[t] != null ? my[t] : base, kp = K && (K.eq[t] || []).find((r) => Math.abs(r.x - L) < 0.01);
+    const org = my[t] != null && my[t] !== base ? `tu línea · <button class="vvre" data-eqr="${t}">usar ${kl ? "Kalshi" : "la de antes"} ${r1(base)}</button>` : kl ? "línea de Kalshi en vivo" : "línea de antes del partido";
+    const q = ya > L ? 1 : Math.min(0.99, Math.max(0.01, NL.equipoMas(v, h, L))), mas = q >= 0.5, p = mas ? q : 1 - q, falta = Math.max(0, Math.floor(L) + 1 - ya);
+    return `<div class="vveq"><div class="vveh">${vvCrest(t)}<div class="grow"><b>${esc(teamName(t))}</b><small>lleva ${ya} · ${falta ? `le faltan ${falta} para el Más` : "ya pasó la línea"}</small></div><div class="vvee"><small>Esperamos</small><b>${Math.round(e)}</b></div></div>
+      <div class="vvel"><div class="vvst"><button data-eq="${t}" data-d="-1" aria-label="Bajar la línea de ${esc(teamName(t))}">−</button><b>${r1(L)}</b><button data-eq="${t}" data-d="1" aria-label="Subir la línea de ${esc(teamName(t))}">+</button></div><span class="grow">${ya > L ? "✓ Ya se dio" : mas ? "Más" : "Menos"}${kp && ya <= L ? `<small>Kalshi ${Math.round((mas ? kp.p : 1 - kp.p) * 100)}%</small>` : ""}</span><b class="vvep${p < 0.55 ? " mid" : ""}">${Math.round(p * 100)}%</b></div>
+      <small class="vvor">${org}</small>
+      <i class="vveb"><s style="width:${Math.min(100, ya / Math.max(e, L) * 100).toFixed(1)}%;background:${col[h ? 1 : 0]}"></s></i></div>`;
+  };
+  return `<section class="nf-card"><div class="nf-h"><b>Puntos por equipo</b><small>− / + para tu casa</small></div>${fila(g.away, false, sa)}${fila(g.home, true, sh)}</section>`;
 }
 function vvValor(g, c) {
   if (!c.K) return ""; let b = null;
@@ -137,14 +154,14 @@ function vivoHTML(g) {
   }
   if (!c) return board + `<div class="nf-empty">Este partido no tiene línea guardada; el análisis en vivo necesita la de antes del partido.</div>` + props;
   const Q = vvCuartos(g, B, ck, false), qc = vvQCard(g, Q, ck), hd = ck.half ? vvHalf(g) : "";
-  if (hd) return board + hd + qc + props;                                   // en el descanso manda el análisis de medio tiempo (tiros, triples y ritmo)
+  if (hd) return board + vvEquipos(g, g.vvMT || c.v, sh, sa) + hd + qc + props;                                   // en el descanso manda el análisis de medio tiempo (tiros, triples y ritmo)
   const K = c.K, f = c.pH >= 0.5, P = (x) => Math.round(x * 100);
   let rows = vvRow(vvCrest(f ? g.home : g.away), "Ganador (ML)", `${esc(f ? H : A)} gana`, K && K.win != null ? `Kalshi ${P(f ? K.win : 1 - K.win)}%` : "", f ? c.pH : 1 - c.pH);
   { const x = K && K.mainS ? K.mainS.x : B.S, q = NL.por(c.v, x), h = q >= 0.5; rows += vvRow(vvCrest(h ? g.home : g.away), `Hándicap · ${K && K.mainS ? "Kalshi en vivo" : "línea de antes"}`, `${esc(h ? H : A)} ${vvSg(h ? -x : x)}`, K && K.mainS ? `Kalshi ${P(h ? K.mainS.p : 1 - K.mainS.p)}%` : "", h ? q : 1 - q); }
   { const x = K && K.mainT ? K.mainT.x : B.L, q = NL.mas(c.v, x), o = q >= 0.5; rows += vvRow(vvSum, `Total · ${K && K.mainT ? "Kalshi en vivo" : "línea de antes"}`, `${o ? "Más" : "Menos"} de ${r1(x)}`, `Esperamos ${Math.round(c.v.T)}${K && K.mainT ? ` · Kalshi ${P(o ? K.mainT.p : 1 - K.mainT.p)}%` : ""}`, o ? q : 1 - q); }
   let fa = Math.max(sa, Math.round((c.v.T - c.v.M) / 2)), fh = Math.max(sh, Math.round((c.v.T + c.v.M) / 2));
   if (f && fh <= fa) fh = fa + 1; else if (!f && fa <= fh) fa = fh + 1;     // el marcador esperado siempre coincide con el ganador
-  return board + `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small>final esperado ${fa}–${fh}</small></div>${rows}</section>` + qc + vvValor(g, c) + props
+  return board + `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small>final esperado ${fa}–${fh}</small></div>${rows}</section>` + vvEquipos(g, c.v, sh, sa) + qc + vvValor(g, c) + props
     + (D.half && D.half[g.id] && (ck.p > 2) ? vvHalf(g) : "");
 }
 function renderVivo() {
@@ -157,6 +174,10 @@ function renderVivo() {
   box.innerHTML = `<div class="nf"><label class="sr" for="vvG">Partido</label><div class="nf-gsel"><select id="vvG">${grp("En vivo", "in")}${grp("Próximos", "pre")}${grp("Terminados", "post")}</select></div>${vivoHTML(g)}</div>`;
   const s = $("#vvG"); s.addEventListener("change", () => { const x = T.find((y) => y.id === s.value); s.blur(); if (!x) return; st.vvManual = true; setGame(x, false); keepScroll(renderAll); liveScoreboard().then((ch) => { if (ch && st.tab === "live") keepScroll(renderAll); }); });
   const go = (id, tab) => { const b = $(id); if (b) b.addEventListener("click", () => { st.tab = tab; st.iaTab = tab; renderAll(); abrirTab(); window.scrollTo(0, 0); }); };
+  box.querySelectorAll("[data-eq]").forEach((b) => b.addEventListener("click", () => {
+    const t = b.dataset.eq, E = st.vvEq[g.id], v = parseFloat(b.parentElement.querySelector("b").textContent); E[t] = v + +b.dataset.d; keepScroll(renderVivo);
+  }));
+  box.querySelectorAll("[data-eqr]").forEach((b) => b.addEventListener("click", () => { delete st.vvEq[g.id][b.dataset.eqr]; keepScroll(renderVivo); }));
   go("#vvIr", "game"); go("#vvProps", "player");
   box.querySelectorAll("[data-hl]").forEach((inp) => inp.addEventListener("change", () => { st.hl = st.hl || {}; st.hl[g.id] = st.hl[g.id] || {}; st.hl[g.id][inp.dataset.hl] = inp.value.replace("−", "-").replace(",", "."); inp.blur(); keepScroll(renderVivo); }));
 }
