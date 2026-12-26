@@ -262,23 +262,25 @@ function halfCardHTML(c) {
   const pOverT = (x) => 1 - Phi((x - Tf) / sdT2), pHomeBy = (x) => 1 - Phi((x - Mf) / sdM2);
   const sgn = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v));
   const rows = [];
+  // Fuerte: nuestro cálculo se separa de la línea en vivo de Kalshi (medido 22-25 dic 2026: hándicap 12 de 16, total 15 de 22)
+  const fuT = !!kT && !has(my.t) && Math.abs(h1 + T2s - kT[0]) >= 2.5, fuM = !!kM && !has(my.s) && Math.abs(m1 + M2s - kM[0]) >= 1;
   if (tLine != null) {
     const po = pOverT(tLine), ov = po >= 0.5, p = ov ? po : 1 - po;
-    rows.push({ k: `TOTAL ${src(has(my.t))} · ${r1(tLine)}`, crest: "", v: `${ov ? "Más" : "Menos"} de ${r1(tLine)}`, sub: `Esperamos ${Math.round(Tf)}`, p, chk: (T) => (T === tLine ? "push" : (T > tLine) === ov ? "ok" : "ko") });
+    rows.push({ k: `TOTAL ${src(has(my.t))} · ${r1(tLine)}`, crest: "", v: `${ov ? "Más" : "Menos"} de ${r1(tLine)}`, sub: `Esperamos ${Math.round(Tf)}`, fu: fuT, p, chk: (T) => (T === tLine ? "push" : (T > tLine) === ov ? "ok" : "ko") });
   }
   if (mLine != null) {
     const ph = pHomeBy(mLine), homeSide = ph >= 0.5, p = homeSide ? ph : 1 - ph;
     const tm = homeSide ? P.home : P.away, hc = homeSide ? -mLine : mLine;  // hándicap del equipo elegido
     const nm = homeSide ? H : A, need = Math.floor(Math.abs(hc)) + 1;
     const expl = hc < 0 ? `Gana por ${need} o más` : hc > 0 ? (need > 1 ? `Gana, o pierde por ${need - 1} o menos` : "Gana") : "Gana";
-    rows.push({ k: `HÁNDICAP ${src(has(my.s))} · ${sgn(hc)}`, crest: photoTeam(tm), v: `${esc(nm)} ${sgn(hc)}`, sub: expl, p, chk: (T, M) => (M === mLine ? "push" : (M > mLine) === homeSide ? "ok" : "ko") });
+    rows.push({ k: `HÁNDICAP ${src(has(my.s))} · ${sgn(hc)}`, crest: photoTeam(tm), v: `${esc(nm)} ${sgn(hc)}`, sub: expl, fu: fuM, p, chk: (T, M) => (M === mLine ? "push" : (M > mLine) === homeSide ? "ok" : "ko") });
   }
   const pH = Phi(Mf / sdM2), favH = pH >= 0.5;
   rows.push({ k: "GANADOR", crest: photoTeam(favH ? P.home : P.away), v: `${esc(favH ? H : A)} gana`, sub: "", p: favH ? pH : 1 - pH, chk: (T, M) => ((M > 0) === favH ? "ok" : "ko") });
-  // Valor con cuota de 1.7 o más en todas las líneas de Kalshi en vivo (también las alternas)
+  // Valor con cuota de 1.7 a 2.2 en todas las líneas de Kalshi en vivo (las que pagan más casi siempre fallaron)
   let best = null;
   // Valor creíble: diferencia de 3 a 12 puntos (más grande casi siempre es que el mercado sabe algo) y línea con volumen en Kalshi
-  const tryV = (o) => { if (o.vol != null && o.vol < 2000) return; if (o.odds >= 1.7 && o.odds <= 3 && o.p - o.kp >= 0.03 && o.p - o.kp <= 0.12) { o.ev = o.p - o.kp; if (!best || o.ev > best.ev) best = o; } };
+  const tryV = (o) => { if (o.vol != null && o.vol < 2000) return; if (o.odds >= 1.7 && o.odds <= 2.2 && o.p - o.kp >= 0.03 && o.p - o.kp <= 0.12) { o.ev = o.p - o.kp; if (!best || o.ev > best.ev) best = o; } };
   if (kal) {
     (kal.total || []).forEach(([x, kp, vol]) => {
       const po = pOverT(x);
@@ -302,9 +304,9 @@ function halfCardHTML(c) {
   const graded = fin ? [...rows, ...(best ? [best] : [])].map((o) => o.chk(fin.T, fin.M)).filter((r) => r !== "push") : [];
   const nOk = graded.filter((r) => r === "ok").length;
   const valHTML = !kal ? "" : best ? `<div class="hval${fin ? " r-" + best.chk(fin.T, fin.M) : ""}">
-      <div class="hvh"><span>★ VALOR · CUOTA 1.7 O MÁS</span><span>+${Math.round((best.p - best.kp) * 100)} pts</span></div>${fin ? `<div class="hvr">${mark(best)}</div>` : ""}
+      <div class="hvh"><span>★ VALOR · CUOTA 1.7 A 2.2</span><span>+${Math.round((best.p - best.kp) * 100)} pts</span></div>${fin ? `<div class="hvr">${mark(best)}</div>` : ""}
       <div class="hvb"><div><small>${best.k} · KALSHI</small><b>${best.crest}${best.v}</b><small>Paga <b>${fmtDec(best.odds)}</b> · Kalshi da ${Math.round(best.kp * 100)}% · nosotros ${Math.round(best.p * 100)}%</small></div><span>${Math.round(best.p * 100)}%</span></div>
-    </div>` : `<div class="hval none"><div class="hvh"><span>VALOR · CUOTA 1.7 O MÁS</span></div><div class="hvb"><small>Sin valor por ahora: ninguna línea de Kalshi con volumen paga 1.7 o más con una ventaja creíble.</small></div></div>`;
+    </div>` : `<div class="hval none"><div class="hvh"><span>VALOR · CUOTA 1.7 A 2.2</span></div><div class="hvb"><small>Sin valor por ahora: ninguna línea de Kalshi con volumen paga entre 1.7 y 2.2 con una ventaja creíble.</small></div></div>`;
   // Barras de movimiento: desde antes del partido hasta ahora
   const bar = (lbl, a, b, fmt, why, inv) => {
     if (a == null || b == null) return "";
@@ -341,8 +343,8 @@ function halfCardHTML(c) {
         <small>Hándicap del local (${esc(H)}).</small></details>`}
     </div>
     ${valHTML}
-    ${rows.map((c) => `<div class="hrow"><div><small>${c.k}</small><b>${c.crest}${c.v}</b><small>${c.sub ? c.sub + " · " : ""}valor desde cuota <b class="vok">${fmtDec(1 / c.p)}</b></small></div><span class="${c.p >= 0.6 ? "hi" : c.p >= 0.52 ? "md" : "lo"}">${Math.round(c.p * 100)}%${mark(c)}</span></div>`).join("")}
-    ${info(`Q3, Q4 y Final salen de tres cosas: las estadísticas de antes del partido, el ritmo y los puntos del 1er tiempo${rPace ? ` (${r1(poss1)} posesiones; esperábamos ${r1(P.poss / 2)})` : ""} y la línea en vivo de Kalshi (70% Kalshi, 30% nuestro cálculo). Nuestro cálculo está medido con 1,404 partidos: lo anotado en el 1er tiempo casi no se arrastra, y el que va perdiendo suele recuperar parte de la desventaja. "Valor desde cuota" es lo mínimo que debe pagar para que convenga según nuestra probabilidad. Se congela al empezar el 3er cuarto.`, "¿Cómo se calcula?")}
+    ${rows.map((c) => `<div class="hrow"><div><small>${c.k}</small><b>${c.crest}${c.v}${c.fu ? '<i class="hfu">Fuerte</i>' : ""}</b><small>${c.sub ? c.sub + " · " : ""}valor desde cuota <b class="vok">${fmtDec(1 / c.p)}</b></small></div><span class="${c.p >= 0.6 ? "hi" : c.p >= 0.52 ? "md" : "lo"}">${Math.round(c.p * 100)}%${mark(c)}</span></div>`).join("")}
+    ${info(`Q3, Q4 y Final salen de tres cosas: las estadísticas de antes del partido, el ritmo y los puntos del 1er tiempo${rPace ? ` (${r1(poss1)} posesiones; esperábamos ${r1(P.poss / 2)})` : ""} y la línea en vivo de Kalshi (70% Kalshi, 30% nuestro cálculo). Nuestro cálculo está medido con 1,404 partidos: lo anotado en el 1er tiempo casi no se arrastra, y el que va perdiendo suele recuperar parte de la desventaja. "Fuerte" sale cuando nuestro cálculo se separa bastante de la línea de Kalshi. "Valor desde cuota" es lo mínimo que debe pagar para que convenga según nuestra probabilidad. Se congela al empezar el 3er cuarto.`, "¿Cómo se calcula?")}
   </section>`;
 }
 
