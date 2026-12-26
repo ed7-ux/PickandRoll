@@ -146,11 +146,19 @@ def model_for(games, season, week, prev):
     import numpy as np
     import nfl_model as M
     import nfl_quarters as NQ
-    try:
-        g = M.load_games()
-    except Exception as e:  # noqa: BLE001
-        log("   nflverse no respondió:", e)
-        return
+    # Nunca publicar un partido sin su análisis: primero se deja el último que había y luego se actualiza si se puede
+    old = {x["id"]: x.get("model") for x in (prev.get("games") or []) if x.get("model")}
+    for x in games:
+        if old.get(x["id"]):
+            x["model"] = old[x["id"]]
+    g = None
+    for i in range(3):
+        try:
+            g = M.load_games(); break
+        except Exception as e:  # noqa: BLE001
+            log("   nflverse no respondió:", e); time.sleep(5 + 10 * i)
+    if g is None:
+        log("   se conserva el análisis anterior"); return
     # Líneas de DraftKings más recientes en lugar de las de nflverse (que se actualizan menos)
     for x in games:
         h, a = ESPN2NV.get(x["home"], x["home"]), ESPN2NV.get(x["away"], x["away"])
@@ -178,7 +186,6 @@ def model_for(games, season, week, prev):
     from math import erf, sqrt
     from statistics import NormalDist
     Phi = lambda z: 0.5 * (1 + erf(z / sqrt(2)))  # noqa: E731
-    old = {x["id"]: x.get("model") for x in (prev.get("games") or []) if x.get("model")}
     for x in games:
         if x["state"] != "pre" and old.get(x["id"]):           # congelado al empezar el partido
             x["model"] = old[x["id"]]

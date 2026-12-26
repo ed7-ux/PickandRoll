@@ -24,3 +24,13 @@ def juego(i, qb):
 f = M.features(pd.DataFrame([juego(i + 1, q) for i, q in enumerate(["x", "x", "y", "y", "y", "x"])]))
 assert list(f.qbs) == [0, 0, 1, 1, 0, 1], list(f.qbs)
 print("QB empatado: OK")
+
+# Si nflverse no responde, cada partido conserva su análisis anterior
+import update_nfl as U
+def _falla(*a, **k): raise OSError("sin red")
+_lg, _sl, M.load_games, U.time.sleep = M.load_games, U.time.sleep, _falla, lambda s: None
+G = [{"id": "1", "state": "pre", "home": "KC", "away": "SF", "lines": None}, {"id": "2", "state": "post", "home": "SEA", "away": "LAR"}]
+U.model_for(G, 2026, 16, {"games": [{"id": "1", "model": {"pOver": .55}}, {"id": "2", "model": {"pOver": .49}}]})
+M.load_games, U.time.sleep = _lg, _sl
+assert G[0]["model"]["pOver"] == .55 and G[1]["model"]["pOver"] == .49
+print("sin nflverse se conserva el análisis: OK")
