@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v203";
+const APP_VER = "propsnba-v204";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -255,3 +255,6 @@ const escribiendo = () => {
   if (lista) { if (lista.sel.isConnected && Date.now() - lista.t < 30000) return true; cerrarLista(); }
   const a = document.activeElement; return !!a && /INPUT|TEXTAREA/.test(a.tagName);
 };
+// Siempre en vertical en el celular (app instalada). La computadora no se toca; donde el teléfono no lo permite, no pasa nada
+const enVertical = () => { try { if (matchMedia("(display-mode: standalone)").matches && matchMedia("(pointer: coarse)").matches && screen.orientation && screen.orientation.lock) screen.orientation.lock("portrait").catch(() => {}); } catch (e) { /* no se puede en este teléfono */ } };
+enVertical(); document.addEventListener("visibilitychange", () => { if (!document.hidden) enVertical(); });
