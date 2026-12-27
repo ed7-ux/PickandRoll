@@ -99,6 +99,9 @@ def run(datos, cajas_vivo, get, site, now=None, log=print, data=None, guardar=Tr
         for i, rows in (R.get("vivo") or {}).items():
             if rows:
                 G[i]["v"] = [r[:5] + [None, None, None, r[5]] for r in rows]
+                dk, quien = (cajas_vivo[i].get("dk") or {}), {str(r[0]) for r in rows}
+                if dk:      # las líneas en vivo de DraftKings al descanso, para medir después contra ellas
+                    G[i]["dk"] = {p: v for p, v in dk.items() if p in quien}
                 log(f"   rendimiento NFL: {len(rows)} props en vivo de {G[i]['away']} @ {G[i]['home']}")
     # 3) al terminar se califican
     for i, x in G.items():

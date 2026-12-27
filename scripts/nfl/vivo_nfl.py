@@ -8,7 +8,7 @@ Lo llama vps/vivo.sh en cada vuelta; este script decide qué toca leer según la
 Guarda su propio historial de líneas (más fino que el de GitHub) y la app lo junta con el de GitHub.
 Sale con código 0 si hay partido de la NFL en juego o por empezar (vivo.sh entonces va rápido).
 """
-import json, os, sys, time
+import json, os, re, sys, time
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -261,6 +261,42 @@ def fila_registro(g, gg, t):
             mt[0], mt[1], ms[0], ms[1], (K.get("win") or {}).get(g["home"]), L.get("total"), L.get("spreadHome")]
 
 
+def leer_props_vivo(j):
+    """{jugador: {prop: línea}} de DraftKings EN VIVO (casa 200). ESPN no manda la cuota, solo la línea.
+    Se descartan las que llevan más de 20 min sin moverse respecto a la más nueva: suelen ser mercados que la casa ya quitó."""
+    filas = []
+    for it in (j or {}).get("items") or []:
+        name = re.sub(r"\s*\(incl\. overtime\)", "", (it.get("type") or {}).get("name") or "").strip()
+        k, m = U.PROP_MAP.get(name), re.search(r"/athletes/(\d+)", (it.get("athlete") or {}).get("$ref") or "")
+        try:
+            v = float(((it.get("current") or {}).get("target") or {}).get("value"))
+            t = datetime.strptime(it["lastUpdated"], "%Y-%m-%dT%H:%MZ").timestamp()
+        except (TypeError, ValueError, KeyError):
+            continue
+        if k and m:
+            filas.append((t, m.group(1), k, v))
+    tope, out = max((f[0] for f in filas), default=0), {}
+    for t, pid, k, v in sorted(filas):
+        if tope - t <= 1200:
+            out.setdefault(pid, {})[k] = v
+    return out
+
+
+def props_vivo(live):
+    """{partido: {t, ps}} a la vez y sin reintentos: si ESPN tarda, se queda la anterior con su hora (la app ignora las viejas)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def una(g):
+        try:
+            r = leer_props_vivo(U.get(f"{U.CORE}/events/{g['id']}/competitions/{g['id']}/odds/200/propBets?limit=1000", tries=1, timeout=8))
+            return g["id"], {"t": U.now_iso(), "ps": r} if r else None
+        except Exception as ex:  # noqa: BLE001
+            print("props en vivo:", ex, flush=True)
+            return g["id"], None
+    with ThreadPoolExecutor(4) as ex:
+        return {k: v for k, v in ex.map(una, live) if v}
+
+
 def main():
     now = time.time()
     S = load(STATE, {})
@@ -293,6 +329,11 @@ def main():
         lanzar_marcador()
         for gid, L in dk_vivo(live).items():
             out["games"][gid]["linesLive"] = L
+    # Líneas de jugadores en vivo (DraftKings), cada 40 s
+    out["propsLive"] = {k: v for k, v in (V.get("propsLive") or {}).items() if any(g["id"] == k for g in live)}
+    if live and due("pv", 38):
+        S["pv"] = now
+        out["propsLive"].update(props_vivo(live))
     # Kalshi
     if due("k", 30 if live else 240):
         S["k"] = now
@@ -347,7 +388,7 @@ def main():
                 import aciertos_nfl
                 ps = aciertos_nfl.caja(U.get, U.SITE, g["id"])
                 if len(ps) >= 8:
-                    out["cajas"][g["id"]] = {"sh": g["sh"], "sa": g["sa"], "ps": ps}
+                    out["cajas"][g["id"]] = {"sh": g["sh"], "sa": g["sa"], "ps": ps, "dk": (out["propsLive"].get(g["id"]) or {}).get("ps") or {}}
             except Exception as ex:  # noqa: BLE001
                 print("caja al descanso:", ex, flush=True)
     HF = {k: v for k, v in HF.items() if k in out["games"]}

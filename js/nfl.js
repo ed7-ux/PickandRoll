@@ -75,6 +75,7 @@
         if (v.kalshi && v.state === "pre") g.kalshi = v.kalshi;
         if (v.kalshiLive) g.kalshiLive = v.kalshiLive;
         if (v.state && v.state !== "pre") { for (const k of ["state", "done", "sh", "sa", "period", "clock", "tname", "detail", "poss", "possText", "dd", "red", "last", "homeId", "awayId", "lq"]) if (v[k] != null) g[k] = v[k]; g.vT = Date.parse(v.sbT || V.updated) || Date.now(); }
+        g.pvLive = (V.propsLive || {})[g.id] || null;      // líneas de jugadores en vivo (DraftKings)
         g.dkLive = v.linesLive || null;      // DraftKings en vivo (casa "Live Odds" de ESPN)
       }
       const T = (x) => Date.parse(x) || 0;
@@ -751,7 +752,8 @@
   const PASS = { PY: 1, PC: 1, PTD: 1, INT: 1, REC: 1, RECY: 1 }, RUSH = { RY: 1, CAR: 1 };
   const USE = { PY: "ATT", PC: "ATT", PTD: "ATT", INT: "ATT", RY: "CAR", CAR: "CAR", REC: "TGT", RECY: "TGT" };
   const USE_IX = { ATT: IX.att, CAR: IX.car, TGT: IX.tgt }, USE_ES = { ATT: "pases", CAR: "acarreos", TGT: "veces buscado" };
-  function calcLive(p, k, line, { home, s, box, f, fin }) {
+  // casa: línea en vivo de la casa. Manda ella (70%) y lo nuestro pesa 30%, igual que con Kalshi al medio tiempo: la casa ve lesiones y rotaciones
+  function calcLive(p, k, line, { home, s, box, f, fin, casa }) {
     const el = 1 - f;
     const ev = propEval(p, k, line); if (!ev) return null;
     const b = box[String(p.id)] || {}; const cur = b[k] || 0;
@@ -761,13 +763,13 @@
     const rateObs = el > 0.2 ? cur / el : null;                        // ritmo de este partido (por partido completo)
     const wObs = Math.min(0.45, 0.5 * el);                           // el ritmo del partido pesa más conforme avanza
     const perGame = rateObs != null ? (1 - wObs) * ev.ex + wObs * rateObs : ev.ex;
-    const rem = Math.max(0, perGame * f * gs);
+    const rem0 = Math.max(0, perGame * f * gs), dkv = casa ? casa(p, k) : null, rem = dkv != null && dkv > cur ? 0.3 * rem0 + 0.7 * (dkv - cur) : rem0;
     const exp = cur + rem;
     const sdR = Math.max(Math.sqrt(Math.max(f, 0.02)) * Math.max(0.45 * ev.ex, 3), 0.5);
     const pOver = (L) => { const need = L - cur; if (need < 0) return 1; if (fin) return 0; return SD[k].d === "p" ? poisOver(rem, need) : 1 - Phi((need - rem) / sdR); };
     // uso hasta ahora vs su promedio a esta altura
     const u = USE[k], uNow = b[u], uAvg = statVals(p, k).length ? p.g.slice(-8).reduce((a, r) => a + r[USE_IX[u]], 0) / Math.min(8, p.g.length) : null;
-    return { p, k, line, cur, exp, rem, pOver, d, gs, uNow, uExp: uAvg != null ? uAvg * el : null, u };
+    return { p, k, line, dkv: dkv != null && dkv > cur ? dkv : null, cur, exp, rem, pOver, d, gs, uNow, uExp: uAvg != null ? uAvg * el : null, u };
   }
   function liveView(g) {
     const s = sbOf(g);
@@ -834,8 +836,15 @@
     const lT = st.lT && [g.home, g.away].includes(st.lT) ? st.lT : g.away;
     const box = live.box[g.id] || {};
     const f = c ? c.f : fin ? 0 : 1;
-    const lvCtx = { home: g.home, s, box, f, fin };
+    const PV = !fin && g.pvLive && Date.now() - Date.parse(g.pvLive.t) < 3 * 6e4 ? g.pvLive.ps : {};
+    const lvCtx = { home: g.home, s, box, f, fin, casa: (p, k) => { const v = (PV[String(p.id)] || {})[k]; return v == null ? null : v; } };
     const liveProp = (p, k, line) => calcLive(p, k, line, lvCtx);
+    // Línea para apostar ahora, calculada con lo que lleva: la más probable que todavía paga 1.7 o más (cuota aprox. de una casa)
+    const lineaViva = (r) => {
+      if (r.dkv != null) { const q = r.pOver(r.dkv), ov = q >= 0.5; return { ov, L: r.dkv, p: ov ? q : 1 - q, dk: true }; }      // la de la casa, si la hay
+      for (const ov of [true, false]) for (let L = Math.floor(r.cur) + 0.5; L <= r.exp * 2 + 30; L++) { const q = ov ? r.pOver(L) : 1 - r.pOver(L); if (q <= 0.563 && q >= 0.45) return { ov, L, p: q }; }
+      return null;                                                  // ya no queda una línea que pague 1.7
+    };
     // Los mejores jugadores del equipo (los mismos de Análisis IA) con su prop principal
     st.lpk = st.lpk || {};
     const lineFor = (p, k) => { const dk = dkLine(p, k); if (dk != null) return { line: dk, dk: true }; const v = statVals(p, k); return { line: v.length ? Math.floor([...v.slice(-8)].sort((a, b) => a - b)[Math.floor(Math.min(8, v.length) / 2)]) + 0.5 : 0.5, dk: false }; };
@@ -845,7 +854,7 @@
       const lp = liveProp(t.p, k, LF.line); if (!lp) return null; lp.opts = opts; lp.dkLine = LF.dk;
       const pO = lp.pOver(lp.line), ov = pO >= 0.5, prob = ov ? pO : 1 - pO;
       const dec = lp.cur > lp.line ? (ov ? "ok" : "ko") : null;
-      return Object.assign(lp, { ov, prob, dec });
+      return Object.assign(lp, { ov, prob, dec, sg: fin ? null : lineaViva(lp) });
     }).filter(Boolean);
     const sel = `<select class="nf-sel" id="nfLT" aria-label="Equipo">${[g.away, g.home].map((a) => `<option value="${a}"${a === lT ? " selected" : ""}>${e(tShort(a))}</option>`).join("")}</select>`;
     const sel1 = pr.find((r) => String(r.p.id) === String(st.lvp)) || null;
@@ -897,7 +906,7 @@
         ${safe == null && val == null ? '<div class="nf-note">Sin una línea clara ahora; revisa en unos minutos.</div>' : ""}
         <div class="nf-note" style="text-align:left">Líneas calculadas por la IA con lo que lleva y cómo va el partido. Cuota aprox. = lo que pagaría una casa por ese %; verifica la de tu casa.</div>${campo(r.p.t)}</section>`;
     }
-    const props = pr.length ? `<section class="nf-card"><div class="nf-h">${crest(lT, "s")}<b>Props en vivo</b>${sel}</div>${pr.map((r) => `<div class="nf-prw"><button class="nf-pr tl" data-lvp="${r.p.id}" aria-pressed="${sel1 === r}">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)}</b><small>lleva <b style="color:var(--txt)">${r1(r.cur)}</b> · esperamos ${r1(r.exp)}${r.dkLine ? "" : " · línea IA"}</small></span>${fin ? resChip(r.cur > r.line === r.ov ? "ok" : "ko") : r.dec ? resChip(r.dec) : `<span style="text-align:right">${pctBox(r.prob)}<small style="display:block;font-size:11px;color:var(--muted)">${r.ov ? "Más" : "Menos"} ${r1(r.line)}</small></span>`}<span aria-hidden="true" style="color:var(--faint)">›</span></button><div class="nf-prbar"><select class="nf-statsel" data-lpk="${r.p.id}" aria-label="Estadística de ${e(r.p.n)}">${r.opts.map((k) => `<option value="${k}"${k === r.k ? " selected" : ""}>${STAT_FULL[k] || SD[k].n}</option>`).join("")}</select>${fin ? "" : `<button class="nf-tlmini${String(st.tl) === String(r.p.id) ? " on" : ""}" data-tlopen="${r.p.id}" aria-label="Poner mi línea y cuota para ${e(r.p.n)}">✎ Tu línea</button>`}</div></div>`).join("")}${!fin ? '<div class="nf-note" style="text-align:left">Toca un jugador para ver sus líneas sugeridas</div>' : ""}</section>${card}` : "";
+    const props = pr.length ? `<section class="nf-card"><div class="nf-h">${crest(lT, "s")}<b>Props en vivo</b>${sel}</div>${pr.map((r) => `<div class="nf-prw"><button class="nf-pr tl" data-lvp="${r.p.id}" aria-pressed="${sel1 === r}">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)}</b><small>lleva <b style="color:var(--txt)">${r1(r.cur)}</b><br>esperamos ${r1(r.exp)}</small></span>${fin ? resChip(r.cur > r.line === r.ov ? "ok" : "ko") : r.sg ? `<span class="nf-lv"><small>${r.sg.dk ? "DraftKings" : "línea IA"}</small><b>${r.sg.ov ? "Más" : "Menos"} ${r1(r.sg.L)}</b><small><i class="${r.sg.p < 0.55 ? "mid" : ""}">${pc(r.sg.p)}%</i>${r.sg.dk ? " en vivo" : ` · cuota ≈${odds(r.sg.p).toFixed(2)}`}</small></span>` : `<span class="nf-lv"><small>sin línea<br>de 1.7+</small></span>`}<span aria-hidden="true" style="color:var(--faint)">›</span></button><div class="nf-prbar"><select class="nf-statsel" data-lpk="${r.p.id}" aria-label="Estadística de ${e(r.p.n)}">${r.opts.map((k) => `<option value="${k}"${k === r.k ? " selected" : ""}>${STAT_FULL[k] || SD[k].n}</option>`).join("")}</select>${fin ? "" : `<button class="nf-tlmini${String(st.tl) === String(r.p.id) ? " on" : ""}" data-tlopen="${r.p.id}" aria-label="Poner mi línea y cuota para ${e(r.p.n)}">✎ Tu línea</button>`}</div></div>`).join("")}${!fin ? '<div class="nf-note" style="text-align:left">Toca un jugador para ver sus líneas sugeridas</div>' : ""}</section>${card}` : "";
     const last = !fin && s.last ? `<div class="nf-last"><b>Última jugada:</b> ${e(s.last)}</div>` : "";
     const hc = halfCard(g, s);
     return board + (pause(s) === "Medio tiempo" && hc ? hc : ana + hc) + props + last;
