@@ -611,17 +611,42 @@
     else { add(6, 6, p.td); add(3, 3, p.fg); sigue(0, 0, p.no); }
     return [...o.values()];
   }
-  // Marcadores finales posibles del partido en la prórroga: [{a, h, p}]
+  // ---- Últimos 5 minutos del 4º cuarto: finales posibles serie por serie (el empate sigue en la prórroga). Tabla de 2016-2022 y probado en 2023-2026 ----
+  // Por resultado de la serie y quién va ganando: [se acaba el partido, parte del reloj que queda, yarda de la siguiente serie], con 15, 45, 90, 150, 240 y 390 s
+  const Q4T = { "td-1": [[0.35,0.51,65.0],[0.12,0.53,64.0],[0.07,0.54,63.0],[0.02,0.58,62.0],[0.0,0.62,66.0],[0.0,0.68,70.0]], "td0": [[0.35,0.51,65.0],[0.11,0.54,65.0],[0.06,0.56,63.0],[0.01,0.61,64.0],[0.0,0.71,72.0],[0.0,0.69,74.0]], "td1": [[0.35,0.51,65.0],[0.11,0.54,65.0],[0.02,0.71,70.0],[0.0,0.78,72.0],[0.0,0.74,74.0],[0.0,0.71,74.0]], "fg-1": [[0.53,0.49,64.0],[0.27,0.47,62.0],[0.21,0.49,62.0],[0.08,0.58,64.0],[0.05,0.66,69.0],[0.02,0.74,74.0]], "fg0": [[0.83,0.56,72.0],[0.67,0.38,72.0],[0.49,0.58,74.0],[0.24,0.64,74.0],[0.14,0.59,75.0],[0.05,0.55,76.0]], "fg1": [[0.64,0.52,66.0],[0.4,0.47,64.0],[0.03,0.64,73.0],[0.01,0.71,74.0],[0.0,0.69,74.0],[0.0,0.65,75.0]], "no-1": [[0.75,0.46,65.0],[0.45,0.51,64.0],[0.24,0.58,62.0],[0.08,0.65,62.0],[0.02,0.71,65.0],[0.0,0.78,67.0]], "no0": [[0.73,0.44,69.0],[0.39,0.5,67.0],[0.12,0.62,70.0],[0.06,0.7,70.0],[0.02,0.71,71.0],[0.0,0.78,73.0]], "no1": [[0.85,0.57,78.0],[0.88,0.66,76.0],[0.58,0.6,76.0],[0.34,0.67,76.0],[0.18,0.7,76.0],[0.04,0.76,75.0]] }, Q4M = [15, 45, 90, 150, 240, 390];
+  const q4Fila = (res, sd, t) => { const F = Q4T[res + Math.sign(sd)]; if (t <= Q4M[0]) return F[0]; for (let i = 1; i < 6; i++) if (t <= Q4M[i]) { const w = (t - Q4M[i - 1]) / (Q4M[i] - Q4M[i - 1]); return F[i].map((x, k) => x * w + F[i - 1][k] * (1 - w)); } return F[5]; };
+  let q4OT = null;
+  const q4Prorr = () => { if (!q4OT) { const o = {}; for (const [m, x, p] of otFin(OT_Y0, 1, 10, 600, 0, true)) for (const s of [1, -1]) { const k = m * s + "|" + x; (o[k] = o[k] || [m * s, x, 0])[2] += p / 2; } q4OT = Object.values(o); } return q4OT; };
+  function q4Fin(yl, dn, tg, t, sd, memo = {}, n = 0) {
+    const key = n ? [Math.round(yl / 4), Math.round(t / 6), sd].join() : null; if (key && memo[key]) return memo[key];
+    const o = new Map(), add = (m, x, p) => { const k = m * 1000 + x, r = o.get(k); if (r) r[2] += p; else o.set(k, [m, x, p]); };
+    const cierra = (m, x, p) => { if (m) add(m, x, p); else for (const [a, b, q] of q4Prorr()) add(a, x + b, p * q); };
+    const listo = () => { const v = [...o.values()]; if (key) memo[key] = v; return v; };
+    if (t < 4 || n > 7) { cierra(sd, 0, 1); return listo(); }
+    const p = driveProb(yl, dn, tg, t, t, sd), d = sd + 6;
+    const sigue = (res, m, x, w) => {
+      if (w < 1e-5) return; const [e0, r, y] = q4Fila(res, sd, t); cierra(m, x, w * e0); if (e0 >= 1) return;
+      const y0 = res === "no" && !n ? Math.max(20, Math.min(90, y + 22 - 0.33 * yl)) : y;
+      for (const [a, b, q] of q4Fin(y0, 1, 10, t * r, -m, memo, n + 1)) add(-a, x + b, w * (1 - e0) * q);
+    };
+    if ([-2, 1, 5, -5].includes(d)) { sigue("td", d + 2, 8, p.td * 0.48); sigue("td", d, 6, p.td * 0.52); } else { sigue("td", d + 1, 7, p.td * 0.95); sigue("td", d, 6, p.td * 0.05); }
+    sigue("fg", sd + 3, 3, p.fg); sigue("no", sd, 0, p.no);
+    return listo();
+  }
+  let finC = { k: "", v: null };     // el último cálculo: la pantalla se redibuja muchas veces con la misma jugada
+  // Marcadores finales posibles del partido (últimos 5 minutos y prórroga): [{a, h, p}]
   function otCalc(g, s) {
-    const p = s.period || 1, ini = p === 4;             // terminó el 4º empatado: todavía no se sabe quién recibe
+    const kc = [g.id, s.period, s.clock, s.sh, s.sa, s.poss, s.possText, s.dd, s.last, s.el].join("|"); if (finC.k === kc) return finC.v;
+    const p = s.period || 1, q4 = p === 4 && clkMin(s.clock, p) > 0, ini = p === 4 && !q4;             // terminó el 4º empatado: todavía no se sabe quién recibe
     const t = ini ? 600 : clkMin(s.clock, p) * 60, D0 = ini ? null : driveNow(g, s), M = s.sh - s.sa;
     let home = s.poss ? s.poss === s.homeId : null; if (ini) home = null;
-    if (!D0 && home != null && (home ? M : -M) > 0) home = !home;     // acaba de anotar: el balón es del otro
+    // acaba de anotar (o de intentar el gol de campo): el balón es del otro
+    if (!D0 && home != null && ((p > 4 && (home ? M : -M) > 0) || /extra point|field goal|touchdown|conversion|kick\)/i.test(s.last || ""))) home = !home;
     const abre = ini || otAbre(s, t), out = {};
-    for (const hm of home == null ? [true, false] : [home]) for (const [m, x, q] of otFin(D0 ? D0.yl : OT_Y0, D0 ? D0.dn : 1, D0 ? Math.max(1, D0.tg) : 10, t, hm ? M : -M, abre)) {
+    for (const hm of home == null ? [true, false] : [home]) for (const [m, x, q] of (q4 ? q4Fin : otFin)(D0 ? D0.yl : q4 ? 72 : OT_Y0, D0 ? D0.dn : 1, D0 ? Math.max(1, D0.tg) : 10, t, hm ? M : -M, q4 ? {} : abre)) {
       const mg = hm ? m : -m, tot = s.sh + s.sa + x, k = mg + "|" + tot; (out[k] = out[k] || { a: (tot - mg) / 2, h: (tot + mg) / 2, p: 0 }).p += q / (home == null ? 2 : 1);
     }
-    return Object.values(out);
+    finC = { k: kc, v: Object.values(out) }; return finC.v;
   }
   function driveNow(g, s) {
     const yl = toGoalOf(g, s), m = String(s.dd || "").match(/^(\d)\w\w\s*&\s*(\d+|goal|inches)/i), p = s.period || 1;
@@ -659,10 +684,12 @@
     const qi = Math.min(p, 4) - 1; const endQ = (4 - Math.min(p, 4)) * 15;
     const curQ = p <= 4 ? m.exp * (remR(rem) - remR(endQ)) : 0; const nextQ = p < 4 ? m.exp * (remR(endQ) - remR(endQ - 15)) : 0;
     const half = ps === "Medio tiempo";
-    if (p > 4 || (p === 4 && qLeft <= 0 && s.sh === s.sa)) {     // tiempo extra: finales posibles, no una curva
-      const F = otCalc(g, s), P = (f2) => F.reduce((x, r) => x + (f2(r) ? r.p : 0), 0), E = (f2) => F.reduce((x, r) => x + f2(r) * r.p, 0);
-      return { ot: F, M: E((r) => r.h - r.a), T: E((r) => r.h + r.a), pH: P((r) => r.h > r.a), pA: P((r) => r.a > r.h), sdT, f, curQ: 0, nextQ: 0, p: 5, half: false,
-        por: (x) => P((r) => r.h - r.a > x), mas: (x) => P((r) => r.h + r.a > x) };
+    const ot = p > 4 || (p === 4 && qLeft <= 0 && s.sh === s.sa);
+    if (ot || (p === 4 && qLeft > 0 && qLeft <= 5)) {     // final del partido y tiempo extra: finales posibles, no una curva
+      const F = otCalc(g, s), tope = (x) => (x > 1 - 1e-9 ? 1 : x < 1e-9 ? 0 : Math.max(0.01, Math.min(0.99, x))), P = (f2) => F.reduce((x, r) => x + (f2(r) ? r.p : 0), 0), E = (f2) => F.reduce((x, r) => x + f2(r) * r.p, 0);
+      const pH1 = P((r) => r.h > r.a), pA1 = P((r) => r.a > r.h), z = ot ? 1 : pH1 + pA1 || 1;
+      return { ot, F, M: E((r) => r.h - r.a), T: E((r) => r.h + r.a), pH: pH1 / z, pA: pA1 / z, sdT, f, curQ: E((r) => r.h + r.a) - s.sh - s.sa, nextQ: 0, p: ot ? 5 : 4, half: false,
+        por: (x) => tope(P((r) => r.h - r.a > x)), mas: (x) => tope(P((r) => r.h + r.a > x)) };
     }
     return { M, pH, pA: 1 - pH, T, sdT, f, curQ, nextQ, p, half, q3: m.exp * SH[2], q4: m.exp * SH[3] };
   }
@@ -768,10 +795,10 @@
       const DV = g.dkLive && Date.now() - Date.parse(g.dkLive.t) < 3 * 6e4 ? g.dkLive : null;
       const cuo = (o) => (o && o > 1 && o < 100 ? `<span class="nf-cuo"><small>Cuota</small><b>${o.toFixed(2)}</b></span>` : ""), cuoK = (p) => cuo(p > 0 ? 1 / p : null);
       let rows = row(crest(favH ? g.home : g.away), "Ganador", `${e(tShort(favH ? g.home : g.away))} gana`, kW.replace(" · ", ""), favH ? c.pH : c.pA, KL && KL.winH != null ? cuoK(favH ? KL.winH : 1 - KL.winH) : cuo(DV && (favH ? DV.mlHome : DV.mlAway)));
-      const pOverL = (x) => c.ot ? c.mas(x) : 1 - Phi((x - c.T) / c.sdT), pHomeBy = (x) => c.ot ? c.por(x) : Phi((c.M - x) / sdM);
+      const pOverL = (x) => c.F ? c.mas(x) : 1 - Phi((x - c.T) / c.sdT), pHomeBy = (x) => c.F ? c.por(x) : Phi((c.M - x) / sdM);
       // Una sola línea por mercado: Kalshi en vivo; si no hay, DraftKings en vivo; si tampoco, la de antes del partido
       const DL = DV;
-      const cub = (hm) => c.ot && hm !== favH ? "también si empatan · " : "";
+      const cub = (hm) => { const x = KL.sp.x * (hm ? -1 : 1); return c.F && hm !== favH && x > 0 ? (c.ot && x < 3 ? "también si empatan · " : `gana o pierde por ${Math.floor(x)} o menos · `) : ""; };
       if (KL && KL.sp) { const ph = pHomeBy(KL.sp.x), hm = ph >= 0.5; rows += row(crest(hm ? g.home : g.away), "Hándicap · Kalshi", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? -KL.sp.x : KL.sp.x)}`, `${cub(hm)}Kalshi ${pc(hm ? KL.sp.p : 1 - KL.sp.p)}%`, hm ? ph : 1 - ph, cuoK(hm ? KL.sp.p : 1 - KL.sp.p)); }
       else if (DL && DL.spreadHome != null) { const ph = pHomeBy(-DL.spreadHome), hm = ph >= 0.5, o = hm ? DL.spreadHomeOdds : DL.spreadAwayOdds; rows += row(crest(hm ? g.home : g.away), "Hándicap · DraftKings", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? DL.spreadHome : -DL.spreadHome)}`, "", hm ? ph : 1 - ph, cuo(o)); }
       else if (L.spreadHome != null) { const pc0 = pHomeBy(-L.spreadHome); const hm = pc0 >= 0.5; rows += row(crest(hm ? g.home : g.away), "Hándicap · línea de antes", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? L.spreadHome : -L.spreadHome)}`, "", hm ? pc0 : 1 - pc0); }
@@ -789,10 +816,11 @@
       const xT = KL && KL.tot ? KL.tot.L : DL && DL.total != null ? DL.total : L.total, xS = KL && KL.sp ? KL.sp.x : DL && DL.spreadHome != null ? -DL.spreadHome : L.spreadHome != null ? -L.spreadHome : null;
       const oT = xT != null ? pOverL(xT) >= 0.5 : null, oS = xS != null ? pHomeBy(xS) >= 0.5 : null;
       const okOT = (r, todo) => (favH ? r.h > r.a : r.a > r.h) && (!todo || ((oT == null || (r.a + r.h > xT) === oT) && (oS == null || (r.h - r.a > xS) === oS)));
-      const mpOT = c.ot && [true, false].map((k) => c.ot.filter((r) => okOT(r, k) && r.p >= (k ? 0.05 : 0)).sort((x, y) => y.p - x.p)[0]).find(Boolean);
-      const mp = c.ot ? mpOT || { a: s.sa, h: s.sh } : PNCore.nflMarcador({ sa: s.sa, sh: s.sh, eA: exA, eH: exH, ok: (a, h) => (favH ? h > a : a > h) && (oT == null || (a + h > xT) === oT) && (oS == null || (h - a > xS) === oS) });
+      // El final más probable con ese ganador; si contradice el total o el hándicap, el siguiente que cumpla y que no sea mucho más raro
+      const mejor = (k) => c.F.filter((r) => okOT(r, k)).sort((x, y) => y.p - x.p)[0], m1 = c.F && mejor(false), m2 = c.F && mejor(true), mpOT = m2 && m2.p >= 0.35 * m1.p ? m2 : m1;
+      const mp = c.F ? mpOT || { a: s.sa, h: s.sh } : PNCore.nflMarcador({ sa: s.sa, sh: s.sh, eA: exA, eH: exH, ok: (a, h) => (favH ? h > a : a > h) && (oT == null || (a + h > xT) === oT) && (oS == null || (h - a > xS) === oS) });
       const qBox = c.half ? `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>3er cuarto<b>${r1(c.q3)} pts</b></div><div>4º cuarto<b>${r1(c.q4)} pts</b></div></div>`
-        : c.p <= 4 ? `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>Resto del ${c.p}º cuarto<b>${r1(c.curQ)} pts</b></div><div>${c.p < 4 ? `${c.p + 1}º cuarto<b>${r1(c.nextQ)} pts</b>` : "Último cuarto<b>—</b>"}</div></div>` : "";
+        : c.p <= 4 ? `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>Resto del ${c.F ? "partido" : c.p + "º cuarto"}<b>${r1(c.curQ)} pts</b></div><div>${c.p < 4 ? `${c.p + 1}º cuarto<b>${r1(c.nextQ)} pts</b>` : "Último cuarto<b>—</b>"}</div></div>` : "";
       ana = `<section class="nf-card"><div class="nf-h"><b style="white-space:nowrap">Análisis IA en vivo</b><small>se actualiza en cada jugada</small></div><div class="nf-mp">Marcador probable <b>${mp.a}–${mp.h} = ${mp.a + mp.h}</b></div>${driveHTML(g, s)}${rows}${qBox}</section>${liveVal}`;
     }
     if (fin) {
