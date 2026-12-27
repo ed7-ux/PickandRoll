@@ -1713,3 +1713,5 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .lpj + .lpj { border-top: 1px solid var(--line); } .lpj .nf-pr { border: 0; }
 .nfwp b em { font-style: normal; }
 .nfwp s.emp { box-shadow: -2px 0 0 #0F1318, 2px 0 0 #0F1318; }
+.nf-cuo { flex: none; min-width: 50px; text-align: center; padding: 5px 8px; border-radius: 10px; background: #F1F3F5; line-height: 1.2; } .nf-cuo small { display: block; font-size: 11px; color: var(--muted); } .nf-cuo b { font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.nf-cuo + .nf-pct { flex: none; }

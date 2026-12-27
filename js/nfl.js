@@ -764,16 +764,19 @@
       const KL = g.kalshiLive && Date.now() - Date.parse(g.kalshiLive.t) < 3 * 6e4 ? kMain(g, g.kalshiLive) : null;
       const sdM = Math.max(13.5 * Math.sqrt(c.f), 0.8);
       const kW = KL && KL.winH != null ? ` · Kalshi ${pc(favH ? KL.winH : 1 - KL.winH)}%` : "";
-      let rows = row(crest(favH ? g.home : g.away), "Ganador", `${e(tShort(favH ? g.home : g.away))} gana`, kW.replace(" · ", ""), favH ? c.pH : c.pA);
+      // Cuota de cada selección: la de Kalshi (1 entre su precio) o la de DraftKings, de la misma línea que se muestra
+      const DV = g.dkLive && Date.now() - Date.parse(g.dkLive.t) < 3 * 6e4 ? g.dkLive : null;
+      const cuo = (o) => (o && o > 1 && o < 100 ? `<span class="nf-cuo"><small>Cuota</small><b>${o.toFixed(2)}</b></span>` : ""), cuoK = (p) => cuo(p > 0 ? 1 / p : null);
+      let rows = row(crest(favH ? g.home : g.away), "Ganador", `${e(tShort(favH ? g.home : g.away))} gana`, kW.replace(" · ", ""), favH ? c.pH : c.pA, KL && KL.winH != null ? cuoK(favH ? KL.winH : 1 - KL.winH) : cuo(DV && (favH ? DV.mlHome : DV.mlAway)));
       const pOverL = (x) => c.ot ? c.mas(x) : 1 - Phi((x - c.T) / c.sdT), pHomeBy = (x) => c.ot ? c.por(x) : Phi((c.M - x) / sdM);
       // Una sola línea por mercado: Kalshi en vivo; si no hay, DraftKings en vivo; si tampoco, la de antes del partido
-      const DL = g.dkLive && Date.now() - Date.parse(g.dkLive.t) < 3 * 6e4 ? g.dkLive : null;
+      const DL = DV;
       const cub = (hm) => c.ot && hm !== favH ? "también si empatan · " : "";
-      if (KL && KL.sp) { const ph = pHomeBy(KL.sp.x), hm = ph >= 0.5; rows += row(crest(hm ? g.home : g.away), "Hándicap · Kalshi en vivo", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? -KL.sp.x : KL.sp.x)}`, `${cub(hm)}Kalshi ${pc(hm ? KL.sp.p : 1 - KL.sp.p)}%`, hm ? ph : 1 - ph); }
-      else if (DL && DL.spreadHome != null) { const ph = pHomeBy(-DL.spreadHome), hm = ph >= 0.5, o = hm ? DL.spreadHomeOdds : DL.spreadAwayOdds; rows += row(crest(hm ? g.home : g.away), "Hándicap · DraftKings en vivo", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? DL.spreadHome : -DL.spreadHome)}`, o ? `cuota ${o.toFixed(2)}` : "", hm ? ph : 1 - ph); }
+      if (KL && KL.sp) { const ph = pHomeBy(KL.sp.x), hm = ph >= 0.5; rows += row(crest(hm ? g.home : g.away), "Hándicap · Kalshi", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? -KL.sp.x : KL.sp.x)}`, `${cub(hm)}Kalshi ${pc(hm ? KL.sp.p : 1 - KL.sp.p)}%`, hm ? ph : 1 - ph, cuoK(hm ? KL.sp.p : 1 - KL.sp.p)); }
+      else if (DL && DL.spreadHome != null) { const ph = pHomeBy(-DL.spreadHome), hm = ph >= 0.5, o = hm ? DL.spreadHomeOdds : DL.spreadAwayOdds; rows += row(crest(hm ? g.home : g.away), "Hándicap · DraftKings", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? DL.spreadHome : -DL.spreadHome)}`, "", hm ? ph : 1 - ph, cuo(o)); }
       else if (L.spreadHome != null) { const pc0 = pHomeBy(-L.spreadHome); const hm = pc0 >= 0.5; rows += row(crest(hm ? g.home : g.away), "Hándicap · línea de antes", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? L.spreadHome : -L.spreadHome)}`, "", hm ? pc0 : 1 - pc0); }
-      if (KL && KL.tot) { const po = pOverL(KL.tot.L); rows += row(sumIcon, "Total · Kalshi en vivo", `${po >= 0.5 ? "Más" : "Menos"} de ${r1(KL.tot.L)}`, `Esperamos ${Math.round(c.T)} · Kalshi ${pc(po >= 0.5 ? KL.tot.p : 1 - KL.tot.p)}%`, po >= 0.5 ? po : 1 - po); }
-      else if (DL && DL.total != null) { const po = pOverL(DL.total), o = po >= 0.5 ? DL.over : DL.under; rows += row(sumIcon, "Total · DraftKings en vivo", `${po >= 0.5 ? "Más" : "Menos"} de ${r1(DL.total)}`, `Esperamos ${Math.round(c.T)}${o ? ` · cuota ${o.toFixed(2)}` : ""}`, po >= 0.5 ? po : 1 - po); }
+      if (KL && KL.tot) { const po = pOverL(KL.tot.L); rows += row(sumIcon, "Total · Kalshi", `${po >= 0.5 ? "Más" : "Menos"} de ${r1(KL.tot.L)}`, `Esperamos ${Math.round(c.T)}<br>Kalshi ${pc(po >= 0.5 ? KL.tot.p : 1 - KL.tot.p)}%`, po >= 0.5 ? po : 1 - po, cuoK(po >= 0.5 ? KL.tot.p : 1 - KL.tot.p)); }
+      else if (DL && DL.total != null) { const po = pOverL(DL.total), o = po >= 0.5 ? DL.over : DL.under; rows += row(sumIcon, "Total · DraftKings", `${po >= 0.5 ? "Más" : "Menos"} de ${r1(DL.total)}`, `Esperamos ${Math.round(c.T)}`, po >= 0.5 ? po : 1 - po, cuo(o)); }
       else if (L.total != null) { const po = pOverL(L.total); rows += row(sumIcon, "Total · línea de antes", `${po >= 0.5 ? "Más" : "Menos"} de ${r1(L.total)}`, `Esperamos ${Math.round(c.T)} puntos`, po >= 0.5 ? po : 1 - po); }
       // ★ Valor en vivo contra Kalshi (cuota 1.7+)
       if (KL) {
