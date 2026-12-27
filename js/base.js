@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v202";
+const APP_VER = "propsnba-v203";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -210,8 +210,48 @@ const started = (gm) => !!(gm && gm.utc && Date.parse(gm.utc) <= Date.now());
 const ymdNear = (a, b) => Math.abs(Date.UTC(a / 1e4 | 0, (a / 100 | 0) % 100 - 1, a % 100) - Date.UTC(b / 1e4 | 0, (b / 100 | 0) % 100 - 1, b % 100)) <= 864e5;
 // Ícono de Rendimiento (aro de avance), el mismo en toda la app
 const RD_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" class="rdt" stroke-width="4"/><circle cx="12" cy="12" r="9" fill="none" stroke="#16A34A" stroke-width="4" stroke-linecap="round" stroke-dasharray="41 57" transform="rotate(-90 12 12)"/></svg>';
-// ¿Está escribiendo o eligiendo en una lista? Mientras tanto no se redibuja la pantalla. Una lista solo cuenta 10 s desde que se toca:
-// en Android, al cerrarla sin elegir se queda marcada y antes detenía el marcador en vivo
-let listaT = 0;
-["pointerdown", "keydown", "focusin"].forEach((ev) => document.addEventListener(ev, (x) => { if (x.target && x.target.tagName === "SELECT") listaT = Date.now(); }, true));
-const escribiendo = () => { const a = document.activeElement; return !!a && (/INPUT|TEXTAREA/.test(a.tagName) || (a.tagName === "SELECT" && Date.now() - listaT < 10000)); };
+// ---- Menús desplegables: en vez de la ventana del teléfono se abre una lista de la app (el <select> sigue ahí y recibe su "change" de siempre) ----
+let lista = null;                                   // { sel, box, t } de la lista abierta
+function cerrarLista() { if (!lista) return; const l = lista; lista = null; l.box.remove(); l.sel.removeAttribute("aria-expanded"); const w = l.sel.closest(".nf-gsel"); if (w) w.classList.remove("ab"); }
+function abrirLista(sel, teclado) {
+  cerrarLista();
+  const box = document.createElement("div"), fila = sel.closest(".nf-gsel"); box.className = "lst" + (fila ? "" : " flot"); box.setAttribute("role", "listbox");
+  const una = (o) => {
+    const b = document.createElement("button"), i = o.text.lastIndexOf(" · "), der = o.dataset.t || (i > 0 ? o.text.slice(i + 3) : ""), n = document.createElement("span");
+    b.type = "button"; b.setAttribute("role", "option"); b.setAttribute("aria-selected", String(o.selected)); b.disabled = o.disabled;
+    n.textContent = i > 0 ? o.text.slice(0, i) : o.text; b.append(n);
+    if (der) { const d = document.createElement("small"); d.textContent = der; if (/^(vivo|en vivo|desc|medio)/i.test(der)) d.className = "vv"; b.append(d); }
+    b.addEventListener("click", (e) => { e.stopPropagation(); const cambia = sel.value !== o.value; cerrarLista(); if (cambia) { sel.value = o.value; sel.dispatchEvent(new Event("change", { bubbles: true })); } });
+    return b;
+  };
+  [...sel.children].forEach((c) => { if (c.tagName === "OPTGROUP") { if (!c.children.length) return; const h = document.createElement("div"); h.className = "lsth"; h.textContent = c.label; box.append(h, ...[...c.children].map(una)); } else box.append(una(c)); });
+  if (fila) { (fila.closest(".vvtop") || fila).after(box); fila.classList.add("ab"); }                 // lista de partidos: a todo lo ancho, debajo
+  else {                                                                                            // menús chicos: flotando junto al botón
+    const r = sel.getBoundingClientRect(), an = document.documentElement.clientWidth; document.body.append(box);
+    box.style.minWidth = Math.min(Math.max(r.width, 170), an - 24) + "px";
+    box.style.left = Math.max(12, Math.min(r.left, an - 12 - box.offsetWidth)) + window.scrollX + "px";
+    const abajo = window.innerHeight - r.bottom, sube = abajo < Math.min(box.offsetHeight, 260) && r.top > abajo;
+    box.style.maxHeight = Math.max(160, (sube ? r.top : abajo) - 20) + "px"; box.style.top = (sube ? r.top - 6 - box.offsetHeight : r.bottom + 6) + window.scrollY + "px";
+  }
+  sel.setAttribute("aria-expanded", "true"); lista = { sel, box, t: Date.now() };
+  const act = box.querySelector('[aria-selected="true"]') || box.querySelector("button"); if (act && !fila) box.scrollTop = act.offsetTop - 60; if (act && teclado) act.focus();
+}
+document.documentElement.classList.add("lstok");    // con esto el <select> no recibe el toque: lo recibe lo que lo rodea
+document.addEventListener("click", (e) => {
+  if (lista && lista.box.contains(e.target)) return;
+  const abierta = lista && lista.sel, lb = e.target.closest && e.target.closest("label");
+  const s = [...document.querySelectorAll("select")].find((x) => { if (x === e.target) return true; if (!e.target.contains(x)) return false; if (lb && lb.contains(x)) return true; const r = x.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })
+    || (lb && lb.querySelector("select"));
+  cerrarLista(); if (!s || s.disabled) return;
+  e.preventDefault(); e.stopPropagation(); if (s !== abierta) abrirLista(s);
+}, true);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && lista) { const s = lista.sel; cerrarLista(); s.focus(); return; }
+  if (e.target.tagName === "SELECT" && (e.key === "Enter" || e.key === " " || (e.altKey && e.key === "ArrowDown"))) { e.preventDefault(); abrirLista(e.target, true); }
+  else if (lista && lista.box.contains(e.target) && /^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); const b = [...lista.box.querySelectorAll("button")], i = b.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1); if (b[i]) b[i].focus(); }
+}, true);
+// ¿Está escribiendo o eligiendo en una lista? Mientras tanto no se redibuja la pantalla (con la lista abierta, 30 s como máximo: el marcador en vivo no puede quedarse detenido)
+const escribiendo = () => {
+  if (lista) { if (lista.sel.isConnected && Date.now() - lista.t < 30000) return true; cerrarLista(); }
+  const a = document.activeElement; return !!a && /INPUT|TEXTAREA/.test(a.tagName);
+};

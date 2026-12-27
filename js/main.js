@@ -236,7 +236,7 @@ async function loadExtra() {
   }
   return ch;
 }
-async function abrirTab() { if (await loadExtra() && !(document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) { const y = window.scrollY; renderAll(); window.scrollTo(0, y); } }
+async function abrirTab() { if (await loadExtra() && !escribiendo()) { const y = window.scrollY; renderAll(); window.scrollTo(0, y); } }
 
 // Estadísticas en vivo que guarda la revisión de GitHub (data/resultados.json)
 async function loadResults() {
@@ -411,7 +411,7 @@ async function liveStarters() {
   if (changed) {
     D.liveUpdated = new Date().toISOString();
     const y = window.scrollY;
-    if (!document.activeElement || !/INPUT|SELECT/.test(document.activeElement.tagName)) { renderAll(); window.scrollTo(0, y); }
+    if (!escribiendo()) { renderAll(); window.scrollTo(0, y); }
   }
 }
 

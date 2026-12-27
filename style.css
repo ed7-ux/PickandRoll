@@ -1683,9 +1683,18 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .rvh { display: flex; align-items: center; gap: 7px; font-size: 14.5px; } .rvh .nf-crest { width: 24px; height: 24px; } .rvh span { margin-left: auto; font-size: 12.5px; color: var(--muted); }
 .rvr { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 13.5px; } .rvr small { width: 74px; flex: none; color: var(--muted); font-size: 12px; } .rvr span { flex-grow: 1; } .rvr em { font-style: normal; color: var(--muted); font-size: 12px; margin-left: 6px; white-space: nowrap; }
 .rvr b { width: 22px; text-align: center; } .rvr b.ok { color: #15803D; } .rvr b.no { color: #B91C1C; }
-.vvtop { display: flex; gap: 8px; align-items: stretch; } .vvtop .nf-gsel { flex: 1 1 0; min-width: 0; } .vvtop select { text-overflow: ellipsis; }
+.vvtop { display: flex; gap: 8px; align-items: stretch; } .vvtop .nf-gsel { flex: 1 1 0; min-width: 0; } .nf-gsel select { text-overflow: ellipsis; }
 .vvic { flex: none; width: 56px; min-height: 52px; display: grid; place-items: center; border-radius: 16px; border: 1px solid var(--line); background: var(--card); color: var(--txt); } .vvic svg { width: 28px; height: 28px; }
 .rdt { stroke: #DDE1E7; } [aria-pressed="true"] .rdt { stroke: #4B5563; }
 .vvtop .nf-seg { flex: 1 1 0; min-width: 0; } .vvic[aria-pressed="true"] { background: var(--txt); border-color: var(--txt); }
 /* NFL en vivo: marcador final más probable */
 .nf-mp { text-align: right; font-size: 14px; color: var(--muted); margin: -2px 0 10px; } .nf-mp b { color: var(--txt); font-size: 16px; margin-left: 4px; white-space: nowrap; }
+/* Menús desplegables con el diseño de la app */
+.lstok select { pointer-events: none; } .lstok .nf-gsel, .lstok label:has(select) { cursor: pointer; }
+.nf-gsel::after { transition: transform .2s; } .nf-gsel.ab::after { transform: rotate(180deg); }
+.lst { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.lst .lsth { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 8px 4px 0; } .lst .lsth:first-child { margin-top: 0; }
+.lst button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 50px; padding: 10px 14px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 14px; font-size: 15px; font-weight: 600; color: var(--txt); cursor: pointer; }
+.lst button small { font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; flex: none; } .lst button small.vv { color: #DC2626; }
+.lst button[aria-selected="true"] { border: 2px solid var(--brand); background: var(--bg); padding: 9px 13px; } .lst button[aria-selected="true"] small:not(.vv) { color: var(--brand2); }
+.lst.flot { position: absolute; z-index: 60; margin: 0; gap: 6px; padding: 8px; overflow-y: auto; background: var(--card); border: 1px solid var(--line2); border-radius: 16px; box-shadow: 0 10px 30px rgba(14, 17, 22, .18); } .lst.flot button { min-height: 44px; }

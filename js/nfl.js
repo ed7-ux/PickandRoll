@@ -330,7 +330,7 @@
       <button data-nt="odds" aria-pressed="${st.tab === "odds"}">Odds</button></div>`;
     const opts = D.games.map((x) => {
       const s = live.sb[x.id] || {}; const stt = lvState(x);
-      const tag = stt === "in" ? `${pause(s) === "Medio tiempo" ? "MEDIO TIEMPO" : "EN VIVO"} ${s.sa ?? x.sa}–${s.sh ?? x.sh}` : stt === "post" ? `Final ${s.done ? s.sa : x.sa}–${s.done ? s.sh : x.sh}` : when(x.utc);
+      const tag = stt === "in" ? `${pause(s) === "Medio tiempo" ? "Desc." : "Vivo"} ${s.sa ?? x.sa}–${s.sh ?? x.sh}` : stt === "post" ? `Final ${s.done ? s.sa : x.sa}–${s.done ? s.sh : x.sh}` : when(x.utc);
       return `<option value="${x.id}"${x.id === g.id ? " selected" : ""}>${e(tShort(x.away))} @ ${e(tShort(x.home))} · ${e(tag)}</option>`;
     }).join("");
     const gsel = `<label class="sr" for="nfG">Partido</label><div class="nf-gsel"><select id="nfG">${opts}</select></div>`;

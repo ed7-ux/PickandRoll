@@ -254,8 +254,8 @@
     const nBig = D.games.filter((x) => x.big).length;
     const fil = nBig && nBig < D.games.length ? `<div class="nf-seg two" role="group" aria-label="Partidos"><button data-big="1" aria-pressed="${st.big}">Destacados ${nBig}</button><button data-big="0" aria-pressed="${!st.big}">Todos ${D.games.length}</button></div>` : "";
     const tag = (x) => (x.state === "in" ? `${pausa(x) === "Medio tiempo" ? "Desc." : "Vivo"} ${x.sa}–${x.sh}` : x.state === "post" ? `${x.sa}–${x.sh}` : when(x.utc)), n2 = (a) => (T(a).rank ? `(${T(a).rank}) ` : "") + nm(a);
-    const grp = (t, f) => { const a = L.filter(f); return a.length ? `<optgroup label="${t}">${a.map((x) => `<option value="${x.id}"${g && x.id === g.id ? " selected" : ""}>${e(tag(x))} · ${e(n2(x.away))} @ ${e(n2(x.home))}</option>`).join("")}</optgroup>` : ""; };
-    const extra = g && !L.includes(g) ? `<option value="${g.id}" selected>${e(tag(g))} · ${e(n2(g.away))} @ ${e(n2(g.home))}</option>` : "";
+    const grp = (t, f) => { const a = L.filter(f); return a.length ? `<optgroup label="${t}">${a.map((x) => `<option value="${x.id}" data-t="${e(tag(x))}"${g && x.id === g.id ? " selected" : ""}>${e(n2(x.away))} @ ${e(n2(x.home))}${g && x.id === g.id ? "" : ` · ${e(tag(x))}`}</option>`).join("")}</optgroup>` : ""; };
+    const extra = g && !L.includes(g) ? `<option value="${g.id}" selected>${e(n2(g.away))} @ ${e(n2(g.home))} · ${e(tag(g))}</option>` : "";
     const sel = g ? `<label class="sr" for="cbG">Partido</label><div class="nf-gsel"><select id="cbG">${extra}${grp("En vivo", (x) => x.state === "in")}${grp("Próximos", (x) => x.state === "pre")}${grp("Terminados", (x) => x.state === "post")}</select></div>` : "";
     const hm = (t) => (t ? new Date(t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "—"), src = (n, t) => { const m = t ? (Date.now() - t) / 6e4 : null; return `<div class="src"><span><i class="${m == null ? "na" : m > 60 ? "lo" : m > 30 ? "md" : "ok"}"></i>${n}</span><b>${hm(t)}</b></div>`; };
     const tD = Math.max(Date.parse(D.updated) || 0, Date.parse(D.vivoUpdated) || 0) || null;
