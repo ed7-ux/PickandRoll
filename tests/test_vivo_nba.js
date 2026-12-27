@@ -20,4 +20,13 @@ const p = { g: Array.from({ length: 12 }, (_, i) => [20261200 + i, "BOS", 1, 34,
 const x = P.propLive({ p, sd, line: 24.5, proj0: 24, ps: [0, "", 0, 17, 12, 3, 2, 1, 0, 0, 2], done: false, E: 24, Ttot: 48, P0: 2, ck: { h: 55, a: 50 }, brk: true, oc: null, kl: null });
 ok(x.proj > 20 && x.proj < 28 && x.pAll > 0.3 && x.pAll < 0.6, `prop a medio tiempo ${x.proj} ${x.pAll}`);
 if (mal) { console.error(`${mal} fallas`); process.exit(1); }
+{ // Marcador esperado: siempre del mismo lado que lo que se marca (Pelicans @ Nets, 26 dic: decía "Más de 211.5" y "Esperamos 211")
+  const N = require("../core.js").nbaLive, ok = require("assert"); let s = 11, lejos = 0; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 3000; k++) {
+    const seg = 5 + r() * 2800, sa = Math.round((2880 - seg) / 2880 * (95 + r() * 30)), sh = Math.round((2880 - seg) / 2880 * (95 + r() * 30)), v = N.calc({ seg, sh, sa, L: 205 + r() * 40, S: (r() - .5) * 20, ot: false });
+    const xT = Math.floor(v.T + (r() - .5) * 6) + .5, xS = Math.floor(v.M + (r() - .5) * 6) + .5, hw = N.gana(v) >= .5, o = N.mas(v, xT) >= .5, c = N.por(v, xS) >= .5, x = N.esperado({ T: v.T, M: v.M, sa, sh, hw, xS, s: c, xT, o });
+    ok(x.a >= sa && x.h >= sh && (hw ? x.h > x.a : x.a > x.h)); if ((x.a + x.h > xT) !== o || (x.h - x.a > xS) !== c) lejos++;
+  }
+  ok(lejos < 90, "se contradice en " + lejos); global._lejos = lejos;
+}
 console.log("✓ NBA en vivo: total, hándicap, ganador, cuartos y props");

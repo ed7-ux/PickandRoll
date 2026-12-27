@@ -548,6 +548,21 @@
       const M2 = l3d != null ? 0.22 + 0.492 * preMar - 0.133 * m1 - 0.081 * l3d : 0.215 + 0.504 * preMar - 0.175 * m1, W = 0.7;
       return { poss, T2, M2, T: kT != null ? (1 - W) * (h1 + T2) + W * kT : h1 + T2, M: kM != null ? (1 - W) * (m1 + M2) + W * kM : m1 + M2, sdT: 13.75, sdM: 10.6, p0: 0 };
     },
+    // Marcador esperado en enteros, el más cercano al cálculo que no contradice lo que marca la app:
+    // hw: gana el local · xS/s: hándicap (ventaja del local) y si lo cubre · xT/o: total y si es Más · eA/eH: [línea, es Más] de cada equipo
+    esperado({ T, M, sa, sh, hw, xS, s, xT, o, eA, eH }) {
+      const a0 = (T - M) / 2, h0 = (T + M) / 2, lado = (v, x, mas) => x == null || (mas ? v > x : v < x);
+      for (const nivel of [3, 2, 1, 0]) {
+        let b = null;
+        for (let a = Math.max(sa, Math.floor(a0) - 6); a <= Math.max(sa, a0) + 7; a++) for (let h = Math.max(sh, Math.floor(h0) - 6); h <= Math.max(sh, h0) + 7; h++) {
+          if ((hw ? h <= a : a <= h) || (nivel > 0 && !lado(a + h, xT, o)) || (nivel > 1 && !lado(h - a, xS, s))) continue;
+          if (nivel > 2 && ((eA && !lado(a, eA[0], eA[1])) || (eH && !lado(h, eH[0], eH[1])))) continue;
+          const d = Math.abs(a + h - T) + Math.abs(h - a - M); if (!b || d < b.d) b = { a, h, d };
+        }
+        if (b && (b.d <= 5 || nivel === 0)) return b;
+      }
+      const a = Math.max(sa, Math.round(a0)), h = Math.max(sh, Math.round(h0)); return hw ? { a, h: Math.max(h, a + 1) } : { a: Math.max(a, h + 1), h };
+    },
     // Lo que dice la app en un momento del partido: [mercado, lado, línea, prob, prob de Kalshi]
     // G ganador · H hándicap (línea del lado elegido) · T total · E puntos por equipo (lado "POR+" = Más, "POR-" = Menos). Sin Kalshi se usa la línea de antes
     picks(v, pH, K, L, S, home, away) {
