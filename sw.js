@@ -1,6 +1,6 @@
 // Props NBA — funciona sin internet con la última copia guardada.
-const CACHE = "propsnba-v205";
-const SHELL = ["./", "index.html", "style.css", "core.js", "js/base.js", "js/props.js", "js/analisis.js", "js/vivo.js", "js/odds.js", "js/aciertos.js", "js/main.js", "js/nfl.js", "js/cbb.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png"];
+const CACHE = "propsnba-v206";
+const SHELL = ["./", "index.html", "style.css", "core.js", "js/base.js", "js/lectura.js", "js/props.js", "js/analisis.js", "js/vivo.js", "js/odds.js", "js/aciertos.js", "js/main.js", "js/nfl.js", "js/cbb.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));

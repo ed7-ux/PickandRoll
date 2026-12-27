@@ -7,7 +7,9 @@
   const $ = (s, el = document) => el.querySelector(s);
   const e = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const r1 = (x) => (Math.round(x * 10) / 10).toFixed(1).replace(/\.0$/, "");
-  const pc = (p) => Math.round(p * 100);
+  const pc = (p) => Math.max(1, Math.min(99, Math.round(p * 100)));      // nada es 100% seguro
+  // Marcador esperado en enteros que coincide con el ganador, el hándicap y el total que se marcan (el mismo cálculo de la NBA)
+  const marc = (T, M, pH, xS, pS, xT, pT, sa = 0, sh = 0) => PNCore.nbaLive.esperado({ T, M, sa, sh, hw: pH >= 0.5, xS, s: pS >= 0.5, xT, o: pT >= 0.5 });
   const erf = (x) => { const s = Math.sign(x); x = Math.abs(x); const t = 1 / (1 + 0.3275911 * x); return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x)); };
   const Phi = (z) => 0.5 * (1 + erf(z / Math.SQRT2));
   const sg = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v));
@@ -159,10 +161,12 @@
   }
   function iaView(g) {
     const m = g.model, L = g.lines || {}, fin = g.done, KM = kMain(g, g.kalshi), hasK = KM.winH != null || KM.sp || KM.tot, k = hasK && st.book === "k";
-    const score = fin ? `<b>${g.sa} – ${g.sh}</b><span>final · esperábamos ${Math.round(m.pts[1])}–${Math.round(m.pts[0])}</span>` : `<b>${Math.round(m.pts[1])} – ${Math.round(m.pts[0])}</b><span>marcador esperado</span>`;
+    const v = pre(m), xS = k && KM.sp ? KM.sp.x : m.spreadHome != null ? -m.spreadHome : null, xT = k && KM.tot ? KM.tot.L : m.total;
+    const mc = marc(m.exp, m.margin, m.pWinHome, xS, xS == null ? 0 : k && KM.sp ? por(v, xS) : m.pCoverHome, xT, xT == null ? 0 : k && KM.tot ? mas(v, xT) : m.pOver);
+    const score = fin ? `<b>${g.sa} – ${g.sh}</b><span>final · esperábamos ${mc.a}–${mc.h}</span>` : `<b>${mc.a} – ${mc.h}</b><span>marcador esperado</span>`;
     const team = (a, l) => `<div class="nf-team">${crest(a, "l")}<b>${nmR(a)}</b><span>${e(T(a).rec || "")} · ${l}</span></div>`;
     const seg = hasK ? `<div class="nf-seg two" role="group" aria-label="Casa"><button data-book="dk" aria-pressed="${!k}">DraftKings</button><button data-book="k" aria-pressed="${!!k}">Kalshi</button></div>` : "";
-    const v = pre(m), pH = m.pWinHome, esp = `esperamos ${Math.round(m.exp)}`; let rows = "";
+    const pH = m.pWinHome, esp = `esperamos ${mc.a + mc.h}`; let rows = "";
     if (!k) {
       const ih = L.mlHome && L.mlAway ? (1 / L.mlHome) / (1 / L.mlHome + 1 / L.mlAway) : null;
       rows = filaG(g, pH, ih != null ? (h) => `DraftKings ${pc(h ? ih : 1 - ih)}%` : null);
@@ -203,11 +207,13 @@
     if (fin) { const m = g.model; return board + `<section class="nf-card"><div class="nf-h"><b>¿Se cumplió el análisis de antes?</b></div>${filaG(g, m.pWinHome)}${m.pCoverHome != null ? filaH(g, m.pCoverHome, -m.spreadHome, "Hándicap") : ""}${m.pOver != null ? filaT(g, m.pOver, m.total, "Total") : ""}</section>` + descanso(g); }
     if (!c) return board;
     const L = g.lines || {}, KL = g.kalshiLive && Date.now() - Date.parse(g.kalshiLive.t) < 18e4 ? kMain(g, g.kalshiLive) : kMain(g, null);
-    let rows = filaG(g, pH, (h) => `Final esperado ${Math.round((c.T - c.M) / 2)} – ${Math.round((c.T + c.M) / 2)}${KL.winH != null ? ` · Kalshi ${pc(h ? KL.winH : 1 - KL.winH)}%` : ""}`);
+    const xS = KL.sp ? KL.sp.x : L.spreadHome != null ? -L.spreadHome : null, xT = KL.tot ? KL.tot.L : L.total != null ? L.total : null;
+    const mc = marc(c.T, c.M, pH, xS, xS == null ? 0 : por(c, xS), xT, xT == null ? 0 : mas(c, xT), g.sa || 0, g.sh || 0);
+    let rows = filaG(g, pH, (h) => `Final esperado ${mc.a} – ${mc.h}${KL.winH != null ? ` · Kalshi ${pc(h ? KL.winH : 1 - KL.winH)}%` : ""}`);
     if (KL.sp) rows += filaH(g, por(c, KL.sp.x), KL.sp.x, "Hándicap · Kalshi en vivo", (h) => `Kalshi ${pc(h ? KL.sp.p : 1 - KL.sp.p)}%`);
     else if (L.spreadHome != null) rows += filaH(g, por(c, -L.spreadHome), -L.spreadHome, "Hándicap · línea de antes");
-    if (KL.tot) rows += filaT(g, mas(c, KL.tot.L), KL.tot.L, "Total · Kalshi en vivo", (o) => `Esperamos ${Math.round(c.T)} · Kalshi ${pc(o ? KL.tot.p : 1 - KL.tot.p)}%`);
-    else if (L.total != null) rows += filaT(g, mas(c, L.total), L.total, "Total · línea de antes", () => `Esperamos ${Math.round(c.T)} puntos`);
+    if (KL.tot) rows += filaT(g, mas(c, KL.tot.L), KL.tot.L, "Total · Kalshi en vivo", (o) => `Esperamos ${mc.a + mc.h} · Kalshi ${pc(o ? KL.tot.p : 1 - KL.tot.p)}%`);
+    else if (L.total != null) rows += filaT(g, mas(c, L.total), L.total, "Total · línea de antes", () => `Esperamos ${mc.a + mc.h} puntos`);
     const falta = c.T - g.sh - g.sa, two = (a, b, x, y) => `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>${a}<b>${x}</b></div><div>${b}<b>${y}</b></div></div>`;
     let cajas = ""; if (!c.ot && g.period <= 1 && !ps) { const s1 = c.seg - 1200, h1 = falta * s1 * 0.473 / (s1 * 0.473 + 1200 * 0.527); cajas = two("Resto de la 1ª mitad", "2ª mitad", `${Math.round(h1)} pts`, `${Math.round(falta - h1)} pts`); } else if (!c.ot && !ps) cajas = two("Faltan por anotar", "Total esperado", `${Math.round(falta)} pts`, `${Math.round(c.T)} pts`);
     const ana = `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small>se actualiza cada 20 s</small></div>${rows}${cajas}</section>${valor(g, c, pH, KL, null, "VALOR EN VIVO")}`, hd = descanso(g);
@@ -231,17 +237,18 @@
     const sideS = `<div class="nf-seg two" role="group" aria-label="Lado">${lados.map(([k, n, t]) => `<button data-os="${k}" aria-pressed="${k === side}">${t ? crest(t, "s") : ""}${e(n)}</button>`).join("")}</div>`;
     const H = D.hist || {}, HK = H["k:" + g.id] || [], k = HK.length && st.oBook === "k", rows = k ? HK : H[g.id] || [];
     const book = HK.length ? `<div class="nf-seg two" role="group" aria-label="Casa"><button data-ob="dk" aria-pressed="${!k}">DraftKings</button><button data-ob="k" aria-pressed="${!!k}">Kalshi</button></div>` : "";
-    if (!rows.length) return seg + sideS + empty("Todavía no hay movimiento guardado para este partido.");
+    const lect = LECT.html({ lg: "cbb", filas: H[g.id] || [], home: nm(g.home), away: nm(g.away), crest: (z) => crest(z === "h" ? g.home : g.away, "s"), pT: g.model && g.model.pOver, pH: g.model && g.model.pCoverHome, pre: g.state === "pre" });
+    if (!rows.length) return lect + seg + sideS + empty("Todavía no hay movimiento guardado para este partido.");
     const isPre = g.state === "pre", fin = isPre ? Date.now() : Math.max(...rows.filter((r) => r[0] !== "open").map((r) => Date.parse(r[0])), 0) || Date.now(), inv = (x) => (x ? 1 / x : null), h = side === "h";
     let main, odd = null, fmt = r1, tit, up;                                    // up: subir le conviene a quien apuesta este lado
     if (kind === "total") { main = serie(rows, (r) => r[1], fin); odd = serie(rows, k ? (r) => (r[2] == null ? null : inv(side === "o" ? r[2] : 1 - r[2])) : (r) => r[side === "o" ? 5 : 6], fin); tit = side === "o" ? "Más de" : "Menos de"; up = side === "u"; }
     else if (kind === "sp") { const i = k ? 3 : 2; main = serie(rows, (r) => (r[i] == null ? null : h ? r[i] : -r[i]), fin); if (!k) odd = serie(rows, (r) => r[h ? 7 : 8], fin); fmt = sg; tit = nm(h ? g.home : g.away); up = true; }
     else { main = serie(rows, k ? (r) => inv(r[h ? 4 : 5]) : (r) => r[h ? 3 : 4], fin); fmt = (v) => v.toFixed(2); tit = `${nm(h ? g.home : g.away)} gana`; up = true; }
-    if (!main) return seg + book + sideS + empty("Sin datos de esta línea.");
+    if (!main) return lect + seg + book + sideS + empty("Sin datos de esta línea.");
     const a = main[0][1], b = main[main.length - 1][1], df = b - a, easy = up ? df > 0 : df < 0, E = e(tit); let txt = "Sin movimiento desde que abrió.";
     if (df) txt = kind === "total" ? `La línea ${df < 0 ? "bajó" : "subió"}: el dinero entró al <b>${df < 0 ? "Menos" : "Más"}</b>, y este lado quedó más ${easy ? "fácil" : "difícil"}.` : kind === "sp" ? `<b>${E}</b> recibe ${df > 0 ? "más puntos: el dinero está entrando al rival" : "menos puntos: el dinero está entrando a este equipo"}.` : `La cuota de <b>${E}</b> ${df > 0 ? "subió: el dinero va al rival" : "bajó: el dinero entra a este equipo"}.`;
     let res = ""; if (g.done) { const M = g.sh - g.sa, tt = g.sh + g.sa, z = kind === "total" ? (side === "o" ? tt - b : b - tt) : kind === "sp" ? (h ? M : -M) + b : h ? M : -M; res = `<div class="nf-mv">Terminó ${g.sa}–${g.sh} ${z === 0 ? '<span class="nf-res push">Empate</span>' : z > 0 ? '<span class="nf-res ok">✓ Se dio</span>' : '<span class="nf-res ko">✕ No se dio</span>'}</div>`; }
-    return seg + book + sideS + `<section class="nf-card"><div class="nf-h">${crest(g.away, "s")}${crest(g.home, "s")}<b>${e(nm(g.away))} @ ${e(nm(g.home))}</b><small>${k ? "Kalshi" : "DraftKings"}</small></div>
+    return lect + seg + book + sideS + `<section class="nf-card"><div class="nf-h">${crest(g.away, "s")}${crest(g.home, "s")}<b>${e(nm(g.away))} @ ${e(nm(g.home))}</b><small>${k ? "Kalshi" : "DraftKings"}</small></div>
       <div class="nf-mv"><span>${E}</span><span style="flex-grow:1"></span><span>Abrió <b>${fmt(a)}</b></span><span>→</span><span>${isPre ? "Ahora" : "Cierre"} <b class="${df ? (easy ? "up" : "dn") : ""}">${fmt(b)}</b></span></div>${chart(main, fmt, !df ? "#5B6472" : easy ? "#15803D" : "#B91C1C", isPre ? "ahora" : "cierre")}
       ${odd ? `<div class="nf-mv"><span>Cuota</span><span style="flex-grow:1"></span><b>${odd[0][1].toFixed(2)}</b><span>→</span><b>${odd[odd.length - 1][1].toFixed(2)}</b></div>` : ""}<div class="nf-note" style="text-align:left">${txt}</div>${res}</section>`;
   }

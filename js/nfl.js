@@ -848,6 +848,9 @@
     const kinds = { total: "Total", sp: "Hándicap", ml: "Ganador", props: "Props" };
     const seg = `<div class="nf-seg" style="grid-template-columns:repeat(4,minmax(0,1fr))" role="group">${Object.entries(kinds).map(([k, n]) => `<button data-ok="${k}" aria-pressed="${st.oKind === k}">${n}</button>`).join("")}</div>`;
     if (st.oKind === "props") return seg + propsMoves(g);
+    // Jugadores que pesan (40+ yardas por partido) y que quedaron fuera en los últimos 6 días
+    const fuera = (t) => (D.inj || []).filter((i) => i.t === t && /out|reserve|doubt|susp/i.test(i.s) && Date.parse(g.utc) - Date.parse(i.d) < 6 * 864e5 && Date.parse(i.d) < Date.parse(g.utc)).map((i) => { const p = D.byId.get(String(i.id)), v = p ? p.g.slice(-6) : []; return { n: i.n, y: v.length ? v.reduce((a, r) => a + r[IX.py] + r[IX.ry] + r[IX.recy], 0) / v.length : 0 }; }).filter((x) => x.y >= 40).sort((a, b) => b.y - a.y).map((x) => x.n);
+    const lect = LECT.html({ lg: "nfl", filas: H, home: tShort(g.home), away: tShort(g.away), crest: (k) => crest(k === "h" ? g.home : g.away, "s"), fueraH: fuera(g.home), fueraA: fuera(g.away), viento: g.wind, techo: g.indoor, pT: g.model && g.model.total === H.reduce((x, r) => (r[1] != null ? r[1] : x), null) ? g.model.pOver : null, pH: g.model && g.model.spreadHome === H.reduce((x, r) => (r[2] != null ? r[2] : x), null) ? g.model.pCoverHome : null, pre });
     // Lado (contraparte)
     const sides = st.oKind === "total" ? [["o", "Más"], ["u", "Menos"]] : [["a", tShort(g.away), g.away], ["h", tShort(g.home), g.home]];
     let side = st.oSide && sides.some((x) => x[0] === st.oSide) ? st.oSide : sides[0][0];
@@ -856,7 +859,7 @@
     const ob = HK.length && st.oBook === "k" ? "k" : "dk";
     const bookSeg = HK.length ? `<div class="nf-seg two" role="group" aria-label="Casa"><button data-ob="dk" aria-pressed="${ob === "dk"}">DraftKings</button><button data-ob="k" aria-pressed="${ob === "k"}">Kalshi</button></div>` : "";
     const HH = ob === "k" ? HK : H;
-    if (!HH.length) return seg + sideSeg + `<div class="nf-empty">Todavía no hay movimiento guardado para este partido. Se registra cada vez que DraftKings cambia algo.</div>`;
+    if (!HH.length) return lect + seg + sideSeg + `<div class="nf-empty">Todavía no hay movimiento guardado para este partido. Se registra cada vez que DraftKings cambia algo.</div>`;
     const endT = pre ? Date.now() : Math.max(...HH.filter((r) => r[0] !== "open").map((r) => Date.parse(r[0])), 0) || Date.now();
     const inv = (x) => (x ? 1 / x : null);
     let lineS = null, oddS = null, fmt, goodUp, title, meaning = "";
@@ -871,7 +874,7 @@
       oddS = ob === "k" ? series(HH, (r) => inv(side === "h" ? r[4] : r[5]), endT) : series(HH, (r) => (side === "h" ? r[3] : r[4]), endT); fmt = (v) => v.toFixed(2); goodUp = true; title = `${tShort(side === "h" ? g.home : g.away)} gana`;
     }
     const main = lineS || oddS;
-    if (!main) return seg + bookSeg + sideSeg + `<div class="nf-empty">Sin datos de esta línea.</div>`;
+    if (!main) return lect + seg + bookSeg + sideSeg + `<div class="nf-empty">Sin datos de esta línea.</div>`;
     const first = main[0][1], last = main[main.length - 1][1], diff = last - first;
     const easier = st.oKind === "ml" ? diff > 0 : goodUp ? diff > 0 : diff < 0;    // la apuesta paga más o es más fácil
     if (!diff) meaning = "Sin movimiento desde que abrió.";
@@ -889,31 +892,29 @@
       else ok = side === "h" ? sh > sa : sa > sh;
       res = `<div class="nf-mv">Terminó ${sa}–${sh} · <b>${e(title)} ${st.oKind === "ml" ? "" : fmt(last)}</b> ${ok == null ? '<span class="nf-res push">Empate</span>' : ok ? '<span class="nf-res ok">✓ Se dio</span>' : '<span class="nf-res ko">✕ No se dio</span>'}</div>`;
     }
-    return seg + bookSeg + sideSeg + `<section class="nf-card"><div class="nf-h">${crest(g.away, "s")}${crest(g.home, "s")}<b>${e(tShort(g.away))} @ ${e(tShort(g.home))}</b><small>${ob === "k" ? "Kalshi" : "DraftKings"}</small></div>
+    return lect + seg + bookSeg + sideSeg + `<section class="nf-card"><div class="nf-h">${crest(g.away, "s")}${crest(g.home, "s")}<b>${e(tShort(g.away))} @ ${e(tShort(g.home))}</b><small>${ob === "k" ? "Kalshi" : "DraftKings"}</small></div>
       <div class="nf-mv"><span>${e(title)}</span><span style="flex-grow:1"></span><span>Abrió <b>${fmt(first)}</b></span><span>→</span><span>${pre ? "Ahora" : "Cierre"} <b class="${diff ? (easier ? "up" : "dn") : ""}">${fmt(last)}</b></span></div>
       ${stepChart(main, fmt, st.oKind === "ml" ? true : goodUp, endLbl)}${oddTxt}<div class="nf-note" style="text-align:left">${meaning}</div>${res}</section>`;
   }
   // Movimiento de las líneas de props (DraftKings): mejores jugadores primero y los que más se movieron
   function propsMoves(g) {
-    const side = st.oSide === "u" ? "u" : "o";
-    const sideSeg = `<div class="nf-seg two" role="group" aria-label="Lado"><button data-os="o" aria-pressed="${side === "o"}">Más</button><button data-os="u" aria-pressed="${side === "u"}">Menos</button></div>`;
-    const fin = (live.sb[g.id] || {}).done || g.done;
+    const fin = (live.sb[g.id] || {}).done || g.done, pre = lvState(g) === "pre";
     const block = (team) => {
       const rows = topPlayers(team).filter((r) => r.dk).map((r) => {
         const pr = (D.props || {})[String(r.p.id)][r.k]; const cur = pr[0]; const H = (D.hist || {})[`p:${r.p.id}:${r.k}`] || [];
-        const first = pr[1] != null ? pr[1] : H.length ? H[0][1] : cur; const diff = cur - first;
-        const easier = side === "o" ? diff < 0 : diff > 0;
-        const box = live.box[g.id] && live.box[g.id][String(r.p.id)]; const v = box ? box[r.k] || 0 : null;
-        const res = fin && v != null ? resChip(v === cur ? "push" : (v > cur) === (side === "o") ? "ok" : "ko") : "";
-        const spark = H.length >= 2 ? (() => { const ys = H.map((x) => x[1]); const y0 = Math.min(...ys), y1 = Math.max(...ys); return `<svg width="56" height="22" viewBox="0 0 56 22" aria-hidden="true"><polyline fill="none" stroke="${diff ? (easier ? "#15803D" : "#B91C1C") : "#8A93A1"}" stroke-width="2" points="${ys.map((y, i) => `${(i / (ys.length - 1)) * 54 + 1},${20 - ((y - y0) / Math.max(0.5, y1 - y0)) * 18}`).join(" ")}"/></svg>`; })() : "";
-        return `<div class="nf-pr">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)}</b><small>${side === "o" ? "Más" : "Menos"} de · ${SD[r.k].n}</small></span>${spark}<span style="text-align:right;white-space:nowrap"><small>${r1(first)} → </small><b style="font:700 16px var(--display);color:${diff ? (easier ? "var(--good)" : "var(--bad)") : "var(--txt)"}">${r1(cur)}</b><br><small style="color:${diff ? (easier ? "var(--good)" : "var(--bad)") : "var(--muted)"}">${diff ? (easier ? "más fácil" : "más difícil") : "sin cambio"}</small></span>${res}</div>`;
+        const first = pr[1] != null ? pr[1] : H.length ? H[0][1] : cur, ys = [first, ...H.map((x) => x[1]), cur], y0 = Math.min(...ys), y1 = Math.max(...ys);
+        const box = live.box[g.id] && live.box[g.id][String(r.p.id)], v = box ? box[r.k] || 0 : null, ev = propEval(r.p, r.k, cur), s = ev && ev.pOver >= 0.5;
+        const res = fin && v != null && ev ? `<div class="nf-mv">Hizo <b>${v}</b> · ${s ? "Más" : "Menos"} de ${r1(cur)} ${resChip(v === cur ? "push" : (v > cur) === s ? "ok" : "ko")}</div>` : "";
+        const spark = y1 > y0 ? `<svg width="56" height="22" viewBox="0 0 56 22" aria-hidden="true"><polyline fill="none" stroke="#5B6472" stroke-width="2" points="${ys.map((y, i) => `${(i / (ys.length - 1)) * 54 + 1},${20 - ((y - y0) / (y1 - y0)) * 18}`).join(" ")}"/></svg>` : "";
+        const L = LECT.jugador({ sec: [["open", first], ...H.map((x) => [x[0], x[1]]), ["ahora", cur]], vals: fin ? [] : statVals(r.p, r.k), pOver: pre && ev ? ev.pOver : null, fin });
+        return `<div class="lpj"><div class="nf-pr">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)}</b><small>${STAT_FULL[r.k]}</small></span>${spark}<span style="white-space:nowrap"><small>${r1(first)} → </small><b style="font:700 17px var(--display)">${r1(cur)}</b></span></div>${L.html}${res}</div>`;
       }).join("");
       return rows || '<div class="nf-note" style="text-align:left">DraftKings todavía no publica sus props.</div>';
     };
     const pmT = st.pmT && [g.home, g.away].includes(st.pmT) ? st.pmT : g.away;
     const tSeg = `<div class="nf-seg two" role="group" aria-label="Equipo">${[g.away, g.home].map((a) => `<button data-pmt="${a}" aria-pressed="${a === pmT}">${crest(a, "s")}${e(tShort(a))}</button>`).join("")}</div>`;
-    return sideSeg + `<section class="nf-card"><div class="nf-h"><b>Mejores jugadores probables</b><small>DraftKings</small></div>${tSeg}${block(pmT)}
-      <div class="nf-note" style="text-align:left">Verde = la línea se movió a favor de ${side === "o" ? "Más" : "Menos"}; rojo = en contra.</div></section>`;
+    return `<section class="nf-card"><div class="nf-h"><b>Movimiento de jugadores</b><small>DraftKings</small></div>${tSeg}${block(pmT)}
+      <div class="nf-note" style="text-align:left">El movimiento explica el precio; el resultado sale de sus estadísticas y es el mismo de Props.</div></section>`;
   }
 
   // ---------------------------------------------------------------- eventos

@@ -15,7 +15,7 @@ function renderOddsPast() {
   const arc = pastArc[sel];
   if (arc === undefined) { box.innerHTML = `<p class="note">Cargando…</p>`; loadDay(sel).then(() => { if (st.tab === "odds" && st.oMode === "cal") renderOddsPast(); }); return; }
   // ¿acertó el lado al que entró el dinero? (misma regla que la pestaña Odds)
-  const money = (seq) => oddsRead(seq).side;
+  const money = (seq) => LECT.sentido(seq).lado;
   const read = (a) => { let ok = 0, n = 0; if (!a || !a.p) return null;
     // los 4 de cada equipo con la línea más alta, igual que en la vista del partido
     const rows = Object.entries(a.p).map(([pid, seq]) => ({ pid, seq, t: (a.team || {})[pid] })).filter((r) => r.seq.length);
@@ -71,8 +71,15 @@ function renderOdds(pc) {
   }).filter(Boolean);
   const oT = st.oT === g.home || st.oT === g.away ? st.oT : g.away;
   const top = [g.away, g.home].flatMap((t) => rows.filter((r) => r.t === t).sort((a, b) => b.last[1] - a.last[1]).slice(0, 4));
+  // Partido completo: total, hándicap y ganador (qué significa el movimiento)
+  let lect = "";
+  if (!pc && HG.l && HG.l.length) {
+    const op = (D.linesOpen || {})[g.id], h0 = D.hist && D.hist[g.id], sp = h0 && h0.pred ? shownPred(h0) : null;
+    const fuera = (t) => (D.injuries || []).filter((i) => i.t === t && injInfo(i).lvl === "out" && Date.parse(g.utc) - Date.parse(i.d) < 4 * 864e5 && Date.parse(i.d) < Date.parse(g.utc)).map((i) => { const p = byId.get(i.id), v = p ? p.g.slice(-10) : []; return { n: i.n, y: v.length ? v.reduce((a, r) => a + val(r, STATS[0]), 0) / v.length : 0 }; }).filter((x) => x.y >= 14).sort((a, b) => b.y - a.y).map((x) => x.n);
+    lect = LECT.html({ lg: "nba", casa: book, filas: [op ? ["open", op.total, op.spreadHome] : null, ...HG.l.map((r) => [r[0], r[1], r[4], r[7], r[8], r[2], r[3], r[5], r[6]])], home: teamName(g.home), away: teamName(g.away), crest: (k) => vvCrest(k === "h" ? g.home : g.away), fueraH: fuera(g.home), fueraA: fuera(g.away), pT: sp ? 1 - Phi((HG.l[HG.l.length - 1][1] - sp.ph - sp.pa) / (sp.sdT || 17)) : null, pH: sp ? 1 - Phi((-HG.l[HG.l.length - 1][4] - (sp.ph - sp.pa)) / (sp.sdM || 13)) : null, pre: !started });
+  }
   if (!top.length) {
-    box.innerHTML = `<section class="card"><h2>Movimiento de líneas</h2><p class="note">${esc(book)} todavía no publica las líneas de puntos de este partido. El movimiento empieza a guardarse en cuanto salgan.</p></section>`;
+    box.innerHTML = `${lect}<section class="card"><h2>Movimiento de líneas</h2><p class="note">${esc(book)} todavía no publica las líneas de puntos de este partido. El movimiento empieza a guardarse en cuanto salgan.</p></section>`;
     return;
   }
   const tm = (iso) => new Date(iso).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
@@ -96,7 +103,7 @@ function renderOdds(pc) {
     const day = ymdET(g.utc), opp = pl.t === g.home ? g.away : g.home, gg = pl.g.find((y) => y[1] === opp && ymdNear(y[0], day));
     return gg ? (gg[3] > 0 ? val(gg, STATS[0]) : null) : null;
   };
-  const moneyOf = (r) => oddsRead(r.seq).side;
+  const moneyOf = (r) => LECT.sentido(r.seq).lado;
   let nOk = 0, nRead = 0;
   if (gDone) top.forEach((r) => {
     r.made = madeOf(r.pl); r.money = moneyOf(r);
@@ -148,21 +155,9 @@ function renderOdds(pc) {
       <div class="pills osides">${chg("Más", ov[0], ov[ov.length - 1]).replace('<span class="pill">', '<span class="pill"><i class="ok2 b"></i>')}${chg("Menos", un[0], un[un.length - 1]).replace('<span class="pill">', '<span class="pill"><i class="ok2 r"></i>')}</div>
       ${(() => { const st2 = [lines[0]]; lines.forEach((v) => { if (v !== st2[st2.length - 1]) st2.push(v); }); return st2.length > 1 ? `<div class="olsteps">Línea durante el día: ${st2.map((v) => `<b>${r1(v)}</b>`).join(" <i>→</i> ")}</div>` : ""; })()}
       ${(() => {
-        // Qué significa: la línea dice cuántos puntos espera la casa; la cuota que baja es el lado al que le está entrando dinero
-        const o0 = ov[0], o1 = ov[ov.length - 1], u0 = un[0], u1 = un[un.length - 1], dO = o1 - o0, dU = u1 - u0;
-        const parts = [];
-        if (tr === "up") parts.push(`La casa ahora espera <b>más puntos</b> (${r1(r.first[1])} → ${r1(r.last[1])}).`);
-        else if (tr === "down") parts.push(`La casa ahora espera <b>menos puntos</b> (${r1(r.first[1])} → ${r1(r.last[1])}).`);
-        if (o0 != null && u0 != null && (Math.abs(dO) >= 0.03 || Math.abs(dU) >= 0.03)) {
-          if (dU < 0 && dO >= 0) parts.push(`Está entrando dinero al <b class="dn">Menos</b>: su cuota bajó y la del Más subió.`);
-          else if (dO < 0 && dU >= 0) parts.push(`Está entrando dinero al <b class="up">Más</b>: su cuota bajó y la del Menos subió.`);
-          else if (dO < 0 && dU < 0) parts.push("Bajaron las dos cuotas: la casa subió su margen.");
-          else parts.push("Subieron las dos cuotas: la casa bajó su margen.");
-        }
-        if (!parts.length) parts.push("Sin movimiento importante: la casa no ha cambiado de opinión.");
-        { const rd = oddsRead(r.seq); if (rd.lineSide && rd.oddsSide && rd.lineSide !== rd.oddsSide) parts.push(`La línea manda: la lectura es <b class="${rd.lineSide === "o" ? "up" : "dn"}">${rd.lineSide === "o" ? "Más" : "Menos"}</b>.`); }
-        if (gDone) parts.forEach((x, i) => (parts[i] = x.replace("Está entrando", "Entraba").replace("ahora espera", "esperaba")));
-        return `<p class="omean"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg><span>${parts.join(" ")}</span></p>`;
+        // Movimiento + estadísticas + resultado: el mismo lado y % que sale en Props
+        const L = r.last[1], home = r.t === g.home, mm = pc || started || L == null ? null : model(r.pl, STATS[0], home ? g.away : g.home, home, L);
+        return LECT.jugador({ sec: r.seq, vals: pc || gDone ? [] : r.pl.g.map((x) => val(x, STATS[0])), pOver: mm && isFinite(mm.pOver) ? mm.pOver : null, fin: gDone }).html;
       })()}
       ${gDone && r.made != null ? (() => {
         const L = r1(r.last[1]), push = !r.res, ok = r.res === "o";
@@ -174,14 +169,14 @@ function renderOdds(pc) {
       })() : gDone ? `<div class="ores na"><div class="ores2 na"><span>Esperando el resultado de ESPN…</span></div></div>` : ""}
     </article>`;
   }).join("");
-  box.innerHTML = `<section class="card">
-      <div class="ch"><h2>Movimiento de líneas</h2><small>${esc(book)}${gDone ? " · final" : started ? " · congelado" : ""}</small></div>
+  box.innerHTML = `${lect}<section class="card">
+      <div class="ch"><h2>Movimiento de jugadores</h2><small>${esc(book)}${gDone ? " · final" : started ? " · congelado" : ""}</small></div>
       ${gDone && nRead ? `<div class="oacc"><div><b class="${nOk / nRead >= 0.5 ? "up" : "dn"}">${nOk}/${nRead}</b><small>${Math.round((nOk / nRead) * 100)}%</small></div><p>La lectura del movimiento <b>acertó ${nOk} de ${nRead}</b> veces en este partido.</p></div>` : ""}
       <div class="osum"><div class="up"><b>▲ ${nUp}</b><small>Subieron</small></div><div class="down"><b>▼ ${nDn}</b><small>Bajaron</small></div><div class="flat"><b>= ${nEq}</b><small>Igual</small></div></div>
       <div class="lteams" role="group" aria-label="Equipo">${[g.away, g.home].map((t) => `<button data-ot="${t}" aria-pressed="${t === oT}">${photoTeam(t)}${esc(teamName(t))}</button>`).join("")}</div>
     </section>
     ${cards}
-    ${info("La línea se revisa cada ~4 minutos desde que sale hasta que empieza el partido. Si sube, la casa espera más puntos; si baja, menos. Si la cuota de Más o Menos baja, está entrando más dinero a ese lado.", "¿Qué significa que suba o baje?")}`;
+    ${info("La línea se revisa cada ~4 minutos hasta que empieza el partido. <b>Movimiento</b> junta la línea y la cuota en un solo sentido, para que no se contradigan. <b>Estadísticas</b> son sus últimos 10 partidos contra la línea de ahora. <b>Resultado</b> es nuestro cálculo, el mismo que sale en Props: el movimiento explica el precio, pero por sí solo no acierta más (49 de cada 100).", "¿Qué significa que suba o baje?")}`;
   box.querySelectorAll("[data-ot]").forEach((b) => b.addEventListener("click", () => { st.oT = b.dataset.ot; keepScroll(() => renderOdds(pc)); }));
   box.querySelectorAll("[data-osd]").forEach((b) => b.addEventListener("click", () => { const [id, sd] = b.dataset.osd.split(":"); st.oSd = st.oSd || {}; st.oSd[id] = sd; keepScroll(() => renderOdds(pc)); }));
   if (pc) {
