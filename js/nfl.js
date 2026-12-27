@@ -115,7 +115,7 @@
     })();
     return loading;
   }
-  const typing = escribiendo;
+  const typing = () => escribiendo();      // está en base.js (en GitHub este archivo corre solo, sin pantalla)
   const game = () => (D.games || []).find((g) => g.id === st.gid) || D.games[0];
   const tShort = (a) => (D.teams[a] && D.teams[a].short) || a;
   const crest = (a, cls = "") => `<img class="nf-crest ${cls}" src="https://a.espncdn.com/i/teamlogos/nfl/500/${String(a).toLowerCase()}.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
@@ -276,19 +276,39 @@
   }
   function lgam(z) { const g = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let x = z, y = z, t = x + 5.5; t -= (x + 0.5) * Math.log(t); let ser = 1.000000000190015; for (const c of g) ser += c / ++y; return -t + Math.log(2.5066282746310005 * ser / x); }
   const gammaOver = (ex, sd, line) => { if (ex <= 0) return 0; const k = (ex / sd) ** 2, th = sd * sd / ex; return gammaQ(k, line / th); };
+  // Fórmula de props v2 (dic 2026). Medida con 24,216 props reales de DraftKings y ESPN BET 2024-2026: la línea de la casa predice mejor que el promedio
+  // del jugador, así que se parte de la línea y sus números solo la mueven lo que de verdad ha servido. Probada semana a semana en la 2026 sin verla antes.
+  const PW = { b: -0.0664, ex: 0.1349, m6: -0.1957, med: 0.0271, h10: 0.2384, h12: 0.1913, k: { PY: [0.0967, 0.0106], PC: [0.0134, 0.0082], PTD: [0.3899, -0.4272], RY: [-0.1647, 0.0232], CAR: [-0.2048, 0.0537], REC: [0.0517, -0.086], RECY: [0.0178, -0.0057] } };
+  const PCV = { PY: [3.6, 0.45], PC: [1.7, 0.6], RY: [3.5, 0.45], CAR: [1, 0.4], REC: [1.1, 0.5], RECY: [3.8, 0.45] };      // qué tanto varía cada estadística según su línea
+  const mitad = (f, lo, hi) => { for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (f(m)) lo = m; else hi = m; } return (lo + hi) / 2; };
+  function propBase(v, ex, k, L) {      // prob. de Más en la línea de la casa
+    const c = (x) => Math.max(-1.2, Math.min(1.2, Math.log((x + 0.6) / (L + 0.6)))), av = (a) => a.reduce((x, y) => x + y, 0) / a.length, h = v.slice(-12), h10 = v.slice(-10), so = [...h10].sort((a, b) => a - b), n = so.length;
+    const med = n % 2 ? so[(n - 1) / 2] : (so[n / 2 - 1] + so[n / 2]) / 2, K = PW.k[k] || [0, 0], over = (a) => a.filter((x) => x > L).length / a.length - 0.5;
+    const z = PW.b + PW.ex * c(ex) + PW.m6 * c(av(v.slice(-6))) + PW.med * c(med) + PW.h10 * over(h10) + PW.h12 * over(h) + K[0] + K[1] * Math.log(L + 1);
+    return 1 / (1 + Math.exp(-z));
+  }
   function propEval(p, k, line) {
     const v = statVals(p, k); if (v.length < 2) return null;
     const h = v.slice(-12); let ws = 0, s = 0; h.forEach((x, i) => { const w = Math.pow(0.9, h.length - 1 - i); ws += w; s += w * x; });
     const mu = s / ws; const opp = oppOf(p); const df = (opp && D.def[opp] && D.def[opp][k]) || 1;
-    const ex = mu * (0.7 + 0.3 * df);
-    let pOver;
-    if (SD[k].d === "p") pOver = poisOver(ex, line);
-    else { const h16 = v.slice(-16), m16 = h16.reduce((a, b) => a + b, 0) / h16.length; const sd = Math.max(Math.sqrt(h16.reduce((a, b) => a + (b - m16) ** 2, 0) / h16.length), 0.35 * ex + 1); pOver = gammaOver(ex, sd, line); }
-    // DraftKings pone su línea cerca del 50%: si es su línea, la estadística pesa 55% y el mercado 45%
-    const dk = dkLine(p, k); const w = dk != null && Math.abs(dk - line) < 0.01 ? 0.55 : 0.85;
-    pOver = 0.5 + (pOver - 0.5) * w; pOver = Math.max(0.05, Math.min(0.95, pOver));
-    const hits = (n) => { const x = v.slice(-n); return [x.filter((y) => y > line).length, x.length]; };
-    return { pOver, ex, mu, n: v.length, h3: hits(3), h5: hits(5), h8: hits(8), opp, df, rk: opp && D.def[opp] ? D.def[opp][k + "_rk"] : null };
+    const own = mu * (0.7 + 0.3 * df), dk = dkLine(p, k); let ex = own, med = own, pOver;
+    if (dk != null) {
+      // Con línea de la casa: se calcula ahí y la curva lo lleva a cualquier otra línea. "Esperamos" es el punto medio (mitad de las veces arriba, mitad abajo)
+      const pd = propBase(v, own, k, dk), cv = PCV[k];
+      if (cv) {
+        const c = Math.max(0.12, Math.min(2.2, cv[0] * Math.pow(dk, -cv[1])));
+        ex = mitad((m) => gammaOver(m, c * m, dk) < pd, 0.01, dk * 8 + 5); med = mitad((x) => gammaOver(ex, c * ex, x) > 0.5, 0, dk * 4 + 5); pOver = Math.abs(line - dk) < 0.01 ? pd : gammaOver(ex, c * ex, line);
+      } else { ex = mitad((m) => poisOver(m, dk) < pd, 0.01, dk * 4 + 5); med = ex; pOver = Math.abs(line - dk) < 0.01 ? pd : poisOver(ex, line); }
+    } else {
+      if (SD[k].d === "p") pOver = poisOver(own, line);
+      else { const h16 = v.slice(-16), m16 = h16.reduce((a, b) => a + b, 0) / h16.length; const sd = Math.max(Math.sqrt(h16.reduce((a, b) => a + (b - m16) ** 2, 0) / h16.length), 0.35 * own + 1); pOver = gammaOver(own, sd, line); }
+      pOver = 0.5 + (pOver - 0.5) * 0.85;
+    }
+    pOver = Math.max(0.05, Math.min(0.95, pOver));
+    // "Esperamos" nunca contradice el lado que se marca (se muestra con un decimal)
+    const m1 = Math.round(med * 10) / 10, esp = pOver >= 0.5 ? Math.max(m1, Math.round((line + 0.1) * 10) / 10) : Math.min(m1, Math.round((line - 0.1) * 10) / 10);
+    const hits = (n) => { const x = v.slice(-n); return [x.filter((y) => (pOver >= 0.5 ? y > line : y < line)).length, x.length]; };      // veces que se cumplió el lado que se marca
+    return { pOver, ex, med: esp, own, mu, dk, n: v.length, h3: hits(3), h5: hits(5), h8: hits(8), opp, df, rk: opp && D.def[opp] ? D.def[opp][k + "_rk"] : null };
   }
   const dkLine = (p, k) => { const x = (D.props || {})[String(p.id)]; return x && x[k] ? x[k][0] : null; };
   const injOf = (p) => D.injById.get(String(p.id)) || null;
@@ -447,7 +467,7 @@
     const rows = topPlayers(tT).map((r) => {
       if (!r.ev) return "";
       const over = r.ev.pOver >= 0.5, prob = over ? r.ev.pOver : 1 - r.ev.pOver;
-      return `<button class="nf-pr" data-pid="${r.p.id}" data-k="${r.k}">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)} <small>${e(r.p.pos)}</small></b><small>Esperamos <b style="color:var(--txt)">${r1(r.ev.ex)}</b> ${e(SD[r.k].s)} · ${over ? "Más" : "Menos"} de ${r1(r.line)}${r.dk ? " DK" : ""} · últ. 5: ${r.ev.h5[0]}/${r.ev.h5[1]}</small></span>${r.inj ? injChip(r.inj) : ""}${pctBox(prob)}</button>`;
+      return `<button class="nf-pr" data-pid="${r.p.id}" data-k="${r.k}">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)} <small>${e(r.p.pos)}</small></b><small>Esperamos <b style="color:var(--txt)">${r1(r.ev.med)}</b> ${e(SD[r.k].s)} · ${over ? "Más" : "Menos"} de ${r1(r.line)}${r.dk ? " DK" : ""} · últ. 5: ${r.ev.h5[0]}/${r.ev.h5[1]}</small></span>${r.inj ? injChip(r.inj) : ""}${pctBox(prob)}</button>`;
     }).join("");
     return `<section class="nf-card"><div class="nf-h"><b>Mejores jugadores probables</b></div>
       <div class="nf-seg two" role="group">${[g.away, g.home].map((a) => `<button data-top="${a}" aria-pressed="${a === tT}">${crest(a, "s")}${e(tShort(a))}</button>`).join("")}</div>${rows || '<div class="nf-note">Sin datos suficientes.</div>'}</section>`;
@@ -462,7 +482,7 @@
     }
     const pT = st.pT && [g.home, g.away].includes(st.pT) ? st.pT : g.away;
     const top = bestProps([pT], st.more === "props" ? 12 : 3);
-    const rows = top.map((r) => `<button class="nf-pr" data-pid="${r.p.id}" data-k="${r.k}">${photo(r.p)}<span class="grow"><b class="n">${e(lastName(r.p.n))} · ${r.over ? "Más" : "Menos"} de ${r1(r.line)} ${e(SD[r.k].s)}</b><small>esperamos ${r1(r.ev.ex)} · últ. 5: ${r.ev.h5[0]}/${r.ev.h5[1]}</small></span>${pctBox(r.prob)}</button>`).join("");
+    const rows = top.map((r) => `<button class="nf-pr" data-pid="${r.p.id}" data-k="${r.k}">${photo(r.p)}<span class="grow"><b class="n">${e(lastName(r.p.n))} · ${r.over ? "Más" : "Menos"} de ${r1(r.line)} ${e(SD[r.k].s)}</b><small>esperamos ${r1(r.ev.med)} · últ. 5: ${r.ev.h5[0]}/${r.ev.h5[1]}</small></span>${pctBox(r.prob)}</button>`).join("");
     const sel = `<select class="nf-sel" id="nfPT" aria-label="Equipo">${[g.away, g.home].map((a) => `<option value="${a}"${a === pT ? " selected" : ""}>${e(tShort(a))}</option>`).join("")}</select>`;
     const more = !st.more || st.more !== "props" ? `<button class="nf-more" data-more="props">Ver más jugadores ⌄</button>` : "";
     return `${srch}<p class="nf-note" style="text-align:left;margin:-4px 2px 0">Busca a cualquier jugador para ver sus stats, líneas y % · al tocar uno se abre su análisis completo</p>${res}
@@ -489,7 +509,7 @@
       const W = g && g.weather;
       const clima = g ? (g.indoor ? "Techado" : W ? [W.t != null ? Math.round((W.t - 32) * 5 / 9) + " °C" : "", /[a-z]/i.test(W.txt || "") ? climaEs(W.txt) : ""].filter(Boolean).join(" · ") || "—" : "—") : "—";
       card = `<section class="nf-card" style="gap:12px">
-        <div style="display:flex;gap:12px;align-items:flex-start"><div style="flex-grow:1"><div class="nf-note" style="text-align:left">${e(p.n)} · ${SD[k].n}</div><div style="font:700 22px var(--display)">${over ? "Más" : "Menos"} de ${r1(st.line)}</div><div class="nf-note" style="text-align:left">Esperamos <b style="color:var(--txt)">${r1(ev.ex)}</b> · cuota aprox. 1.87</div></div>
+        <div style="display:flex;gap:12px;align-items:flex-start"><div style="flex-grow:1"><div class="nf-note" style="text-align:left">${e(p.n)} · ${SD[k].n}</div><div style="font:700 22px var(--display)">${over ? "Más" : "Menos"} de ${r1(st.line)}</div><div class="nf-note" style="text-align:left">Esperamos <b style="color:var(--txt)">${r1(ev.med)}</b> · cuota aprox. 1.87</div></div>
         <div style="text-align:right"><div style="font:700 40px var(--display);color:${prob >= 0.55 ? "var(--good)" : "var(--warn)"};line-height:1">${pc(prob)}%</div><div class="nf-note">probabilidad</div></div></div>
         <div style="height:8px;border-radius:4px;background:var(--chip);overflow:hidden"><div style="width:${pc(prob)}%;height:8px;background:var(--good2)"></div></div>
         <div class="nf-res3"><div><span>Últ. 3</span><b style="color:${col(ev.h3)}">${hc(ev.h3)}</b></div><div><span>Últ. 5</span><b style="color:${col(ev.h5)}">${hc(ev.h5)}</b></div><div><span>Últ. 8</span><b style="color:${col(ev.h8)}">${hc(ev.h8)}</b></div></div>
@@ -497,7 +517,7 @@
         <div class="nf-fac"><span aria-hidden="true">🌬️</span><span class="g">Clima</span><b>${e(clima)}</b></div>
         <div class="nf-fac"><span aria-hidden="true">🩹</span><span class="g">Lesión</span><b style="color:${i ? "var(--bad)" : "var(--good)"}">${i ? e(ST_ES(i.s)) + (i.part ? " · " + e(partEs(i.part)) : "") : "Sin reporte"}</b></div>
         <div class="nf-btns" style="grid-template-columns:1fr"><button id="nfWhy">¿Por qué?</button></div>
-        <div id="nfWhyT" hidden class="nf-note" style="text-align:left">Promedio de sus últimos 8 partidos (con más peso a los recientes): ${r1(ev.mu)}. Ajuste por la defensa rival (${ev.df >= 1 ? "permite" : "permite menos"} ${Math.round(Math.abs(ev.df - 1) * 100)}% ${ev.df >= 1 ? "más" : ""} que el promedio). Ranking: #1 = la defensa que menos permite.</div>
+        <div id="nfWhyT" hidden class="nf-note" style="text-align:left">${ev.dk != null ? `Partimos de la línea de DraftKings (${r1(ev.dk)}), que es lo que más acierta, y la movemos según sus partidos. ` : ""}Promedio de sus últimos 12 partidos (con más peso a los recientes): ${r1(ev.mu)}. Ajuste por la defensa rival (${ev.df >= 1 ? "permite" : "permite menos"} ${Math.round(Math.abs(ev.df - 1) * 100)}% ${ev.df >= 1 ? "más" : ""} que el promedio). Ranking: #1 = la defensa que menos permite.</div>
       </section>`;
     } else card = `<div class="nf-empty">Sin suficientes partidos para calcular este tipo de apuesta.</div>`;
     return `<button class="nf-back" id="nfBack">← Volver</button>
@@ -971,6 +991,6 @@
     });
     return out;
   }
-  window.PRNFL = { _props: propsRegistro, setLg, state: st, live, get data() { return D; } };
+  window.PRNFL = { _props: propsRegistro, _base: propBase, _eval: (d, id, k, L) => { if (D !== d) prep(d); return propEval(D.byId.get(String(id)), k, L); }, setLg, state: st, live, get data() { return D; } };
   init();
 })();

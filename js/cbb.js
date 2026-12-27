@@ -57,7 +57,7 @@
     const lq = (k) => (k.linescores || []).map((q) => +q.value || 0);
     pon(g, { state: ty.state, done: !!ty.completed, sh: +S.home.score || 0, sa: +S.away.score || 0, period: s.period || 0, clock: s.displayClock || "", tname: ty.name || "", detail: ty.shortDetail || "", lq: { h: lq(S.home), a: lq(S.away) } }, Date.now());
   }
-  const typing = escribiendo;
+  const typing = () => escribiendo();      // está en base.js (en GitHub este archivo corre solo, sin pantalla)
   async function tick(force) {
     if (!on || !D) return;
     if (document.hidden && (!D.games.some((g) => g.state === "in") || Date.now() - vivoT < 55000)) return;   // segundo plano: una vez por minuto y solo con partido en juego
