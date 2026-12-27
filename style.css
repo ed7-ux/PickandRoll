@@ -1660,7 +1660,7 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
 @media (max-width: 420px) { .tabs button { font-size: 14.5px; } }
-.iaseg { margin-bottom: 12px; } .iaseg button { height: 44px; }
+.iaseg { margin-bottom: 12px; } .iaseg .nf-seg button { height: 44px; }
 #gview .nf { max-width: none; }
 .vvon { color: #FDBA74; } .nf-qs div.nffin i.vvon { color: #FDBA74; }
 .nf-drvr i.vvq { display: inline; height: auto; background: none; margin: 0 12px 0 0; font-style: normal; font-size: 13px; font-weight: 700; color: var(--muted); overflow: visible; }
@@ -1686,6 +1686,6 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .vvtop { display: flex; gap: 8px; align-items: stretch; } .vvtop .nf-gsel { flex: 1 1 0; min-width: 0; } .vvtop select { text-overflow: ellipsis; }
 .vvic { flex: none; width: 56px; min-height: 52px; display: grid; place-items: center; border-radius: 16px; border: 1px solid var(--line); background: var(--card); color: var(--txt); } .vvic svg { width: 28px; height: 28px; }
 .rdt { stroke: #DDE1E7; } [aria-pressed="true"] .rdt { stroke: #4B5563; }
-.nf-seg.rdseg { grid-template-columns: 1fr 1fr 56px; } .rdseg svg { width: 24px; height: 24px; }
+.vvtop .nf-seg { flex: 1 1 0; min-width: 0; } .vvic[aria-pressed="true"] { background: var(--txt); border-color: var(--txt); }
 /* NFL en vivo: marcador final más probable */
 .nf-mp { text-align: right; font-size: 14px; color: var(--muted); margin: -2px 0 10px; } .nf-mp b { color: var(--txt); font-size: 16px; margin-left: 4px; white-space: nowrap; }

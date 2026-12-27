@@ -353,7 +353,7 @@
   }
 
   function iaView(g) {
-    const seg = `<div class="nf-seg rdseg" role="group" aria-label="Qué ver">${["partido", "props", "rend"].map((k) => `<button data-sec="${k}" aria-pressed="${st.sec === k}"${k === "rend" ? ' aria-label="Rendimiento" title="Rendimiento"' : ""}>${{ partido: "Partido", props: "Props", rend: RD_ICO }[k]}</button>`).join("")}</div>`;
+    const seg = `<div class="vvtop"><div class="nf-seg two" role="group" aria-label="Qué ver">${[["partido", "Partido"], ["props", "Props"]].map(([k, l]) => `<button data-sec="${k}" aria-pressed="${st.sec === k}">${l}</button>`).join("")}</div><button class="vvic" data-sec="rend" aria-pressed="${st.sec === "rend"}" aria-label="Rendimiento" title="Rendimiento">${RD_ICO}</button></div>`;
     const frozen = lvState(g) !== "pre" ? `<div class="nf-frozen">🔒 Análisis de antes del partido: se congeló al iniciar${(g.done || (live.sb[g.id] || {}).done) ? " · ✓ / ✕ ya calificados" : " · se califica al terminar"}.</div>` : `<div class="nf-frozen">🔒 Antes del partido · se congela al iniciar y al final se marca ✓ / ✕</div>`;
     let sec = "";
     if (st.sec === "partido") sec = partidoView(g);
