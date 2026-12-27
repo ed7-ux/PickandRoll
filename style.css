@@ -1711,3 +1711,5 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .lct p { margin: 9px 0 0; font-size: 14.5px; line-height: 1.45; } .lcd { margin-top: 10px; font-size: 13px; color: var(--muted); } .lcd summary { cursor: pointer; font-weight: 600; padding: 6px 0; } .lcd p { margin: 4px 0 8px; line-height: 1.45; } .lcd b { color: var(--txt); }
 .ljg { background: #F6F7F9; border-radius: 12px; padding: 4px 12px; margin: 8px 0 4px; } .ljg > div { padding: 8px 0; } .ljg > div + div { border-top: 1px solid var(--line); } .ljg small { font-size: 12px; font-weight: 700; color: var(--muted); } .ljg p { margin: 2px 0 0; font-size: 14.5px; line-height: 1.4; } .ljg .up { color: #15803D; }
 .lpj + .lpj { border-top: 1px solid var(--line); } .lpj .nf-pr { border: 0; }
+.nfwp b em { font-style: normal; }
+.nfwp s.emp { box-shadow: -2px 0 0 #0F1318, 2px 0 0 #0F1318; }

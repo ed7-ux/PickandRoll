@@ -130,7 +130,7 @@
   const prog = (x) => x.state === "post" ? 1e6 : x.state === "in" ? (x.period || 1) * 1000 + ((x.period > 4 ? 10 : 15) - clkMin(x.clock, x.period || 1)) * 10 : 0;
   const sbOf = (g) => { const L = live.sb[g.id];
     const V = { state: g.state, done: g.done, sh: g.sh || 0, sa: g.sa || 0, period: g.period || 0, clock: g.clock || "", tname: g.tname || "", detail: g.detail || "",
-      poss: g.poss || null, possText: g.possText || "", dd: g.dd || "", red: !!g.red, last: g.last || "", homeId: g.homeId || (L || {}).homeId, awayId: g.awayId || (L || {}).awayId, lq: g.lq || (L || {}).lq, t: g.vT || 0 };
+      poss: g.poss || null, possText: g.possText || "", dd: g.dd || "", red: !!g.red, last: g.last || "", el: null, homeId: g.homeId || (L || {}).homeId, awayId: g.awayId || (L || {}).awayId, lq: g.lq || (L || {}).lq, t: g.vT || 0 };
     const useV = !L || (g.vT && g.state && (prog(V) > prog(L) || (prog(V) === prog(L) && (V.sh + V.sa) > (L.sh + L.sa)) || (Date.now() - (L.t || 0) > 60000 && g.vT > (L.t || 0))));
     let s = useV ? Object.assign({}, L || {}, V) : L;
     return s.state === "in" && !s.period ? Object.assign({}, s, { period: 1, clock: s.clock && s.clock !== "0:00" ? s.clock : "15:00" }) : s; };
@@ -153,7 +153,7 @@
         const sit = c.situation || {};
         live.sb[ev.id] = { t: Date.now(), state: ty.state, done: !!ty.completed, detail: ty.shortDetail, tname: ty.name || "", period: (c.status || {}).period || 0, clock: (c.status || {}).displayClock || "",
           sh: +((side.home || {}).score || 0), sa: +((side.away || {}).score || 0), poss: sit.possession, possText: sit.possessionText || "", dd: sit.downDistanceText || sit.shortDownDistanceText || "",
-          red: !!sit.isRedZone, last: (sit.lastPlay || {}).text || "", homeId: ((side.home || {}).team || {}).id, awayId: ((side.away || {}).team || {}).id,
+          red: !!sit.isRedZone, last: (sit.lastPlay || {}).text || "", el: clkSec((((sit.lastPlay || {}).drive || {}).timeElapsed || {}).displayValue), homeId: ((side.home || {}).team || {}).id, awayId: ((side.away || {}).team || {}).id,
           lq: { h: ((side.home || {}).linescores || []).map((q) => +q.value || 0), a: ((side.away || {}).linescores || []).map((q) => +q.value || 0) } };
       }
       if (!st.manual) { const lv = D.games.find((x) => lvState(x) === "in"); if (lv && lvState(game()) !== "in") st.gid = lv.id; }
@@ -550,6 +550,7 @@
     return isFinite(v) ? Math.max(0, Math.min(full, v)) : full;
   }
   const clkTxt = (c) => { const t = String(c == null ? "" : c).trim(); if (!t || t.includes(":")) return t || "0:00"; const sec = Math.round(parseFloat(t) || 0); return `0:${String(sec).padStart(2, "0")}`; };
+  const clkSec = (t) => { const m = String(t || "").match(/^(\d+):(\d+)$/); return m ? +m[1] * 60 + +m[2] : null; };
   // Medio tiempo y fin de cuarto
   function pause(s) {
     const n = String(s.tname || "").toUpperCase(), q = s.period || 0, zero = clkMin(s.clock, q) <= 0;
@@ -588,24 +589,58 @@
     const x = driveFeats(yl, dn, tg, hs, gs, sd), z = (w) => Math.exp(x.reduce((a, v, i) => a + v * w[i + 1], w[0])), a = z(DRV_TD), b = z(DRV_FG);
     return { td: a / (1 + a + b), fg: b / (1 + a + b), no: 1 / (1 + a + b) };
   }
-  // Datos de la serie actual desde el texto de ESPN ("3rd & 1 at 50", "1st & Goal at SEA 5"); null en patadas, pausas y tiempo extra
+  // Datos de la serie actual desde el texto de ESPN ("3rd & 1 at 50", "1st & Goal at SEA 5"); null en patadas y pausas
+  // ---- Tiempo extra (regla 2025: los dos atacan una vez; después gana el primero que anote). Medido en 147 prórrogas, 2,328 jugadas (2017-2026) ----
+  const OT_DT = 95, OT_Y0 = 65;     // segundos por serie y yarda de salida
+  // ¿Es la primera serie de la prórroga? Con el tiempo de la serie se sabe exacto; si no llega, por el reloj
+  const otAbre = (s, t) => { const q = s.lq || {}, pts = ((q.h || [])[4] || 0) + ((q.a || [])[4] || 0); return s.sh === s.sa && !pts && (s.el != null ? t + s.el >= 585 : t > 330); };
+  const otProb = (yl, dn, tg, t, sd, abre) => driveProb(yl, dn, tg, t, sd < 0 || !abre ? Math.min(t, 120) : t, sd);
+  // Finales posibles: [margen de quien ataca, puntos que se suman, probabilidad]
+  function otFin(yl, dn, tg, t, sd, abre, n = 0) {
+    const o = new Map(), add = (m, x, p) => { const k = m * 1000 + x; o.set(k, [m, x, ((o.get(k) || [0, 0, 0])[2]) + p]); };
+    if (t <= 0 || n > 8 || sd > 0) { add(sd, 0, 1); return [...o.values()]; }
+    const p = otProb(yl, dn, tg, t, sd, abre), t2 = t - (n ? OT_DT : OT_DT * Math.max(0.25, Math.min(1, yl / 70)));
+    const sigue = (sd2, x, w) => { for (const [m, x2, q] of otFin(OT_Y0, 1, 10, t2, -sd2, false, n + 1)) add(-m, x + x2, q * w); };
+    if (sd < 0) {                                       // responde: si no anota, pierde
+      add(sd, 0, p.no); const d = sd + 6;
+      if (d > 0) add(d, 6, p.td); else if (d === 0) { add(1, 7, p.td * 0.95); sigue(0, 6, p.td * 0.05); }
+      else if (d === -1) { add(1, 8, p.td * 0.27); add(-1, 6, p.td * 0.27); sigue(0, 7, p.td * 0.46); }
+      else if (d === -2) { add(-2, 6, p.td * 0.52); sigue(0, 8, p.td * 0.48); } else add(d, 6, p.td);
+      const f = sd + 3; if (f > 0) add(f, 3, p.fg); else if (f === 0) sigue(0, 3, p.fg); else add(sd, 0, p.fg);
+    } else if (abre) { sigue(7, 7, p.td); sigue(3, 3, p.fg); sigue(0, 0, p.no); }
+    else { add(6, 6, p.td); add(3, 3, p.fg); sigue(0, 0, p.no); }
+    return [...o.values()];
+  }
+  // Marcadores finales posibles del partido en la prórroga: [{a, h, p}]
+  function otCalc(g, s) {
+    const p = s.period || 1, ini = p === 4;             // terminó el 4º empatado: todavía no se sabe quién recibe
+    const t = ini ? 600 : clkMin(s.clock, p) * 60, D0 = ini ? null : driveNow(g, s), M = s.sh - s.sa;
+    let home = s.poss ? s.poss === s.homeId : null; if (ini) home = null;
+    if (!D0 && home != null && (home ? M : -M) > 0) home = !home;     // acaba de anotar: el balón es del otro
+    const abre = ini || otAbre(s, t), out = {};
+    for (const hm of home == null ? [true, false] : [home]) for (const [m, x, q] of otFin(D0 ? D0.yl : OT_Y0, D0 ? D0.dn : 1, D0 ? Math.max(1, D0.tg) : 10, t, hm ? M : -M, abre)) {
+      const mg = hm ? m : -m, tot = s.sh + s.sa + x, k = mg + "|" + tot; (out[k] = out[k] || { a: (tot - mg) / 2, h: (tot + mg) / 2, p: 0 }).p += q / (home == null ? 2 : 1);
+    }
+    return Object.values(out);
+  }
   function driveNow(g, s) {
     const yl = toGoalOf(g, s), m = String(s.dd || "").match(/^(\d)\w\w\s*&\s*(\d+|goal|inches)/i), p = s.period || 1;
-    if (yl == null || !m || p > 4 || pause(s) || s.state !== "in") return null;
+    if (yl == null || !m || pause(s) || s.state !== "in") return null;
     const dn = +m[1], tg = /goal/i.test(m[2]) ? yl : /inches/i.test(m[2]) ? 1 : +m[2], q = clkMin(s.clock, p) * 60, home = s.poss === s.homeId, sd = home ? s.sh - s.sa : s.sa - s.sh;
     if (dn < 1 || dn > 4 || !(yl > 0 && yl < 100)) return null;
+    if (p > 4) { const abre = otAbre(s, q); return Object.assign({ tm: home ? g.home : g.away, dn, tg, yl, ot: true, abre, sd }, otProb(yl, dn, Math.max(1, tg), q, sd, abre)); }
     return Object.assign({ tm: home ? g.home : g.away, dn, tg, yl, goal: /goal/i.test(m[2]) }, driveProb(yl, dn, Math.max(1, tg), q + (p % 2 ? 900 : 0), q + (4 - p) * 900, sd));
   }
   function driveHTML(g, s) {
     const d = driveNow(g, s);
-    if (!d) {   // patada, punto extra o pausa: la tarjeta se queda y avisa (en descanso, fin de cuarto y tiempo extra no aplica)
-      if (s.state !== "in" || pause(s) || (s.period || 1) > 4) return "";
+    if (!d) {   // patada, punto extra o pausa: la tarjeta se queda y avisa (en descanso y fin de cuarto no aplica)
+      if (s.state !== "in" || pause(s)) return "";
       return `<div class="nf-drv"><div class="nf-drvh"><div class="grow"><b>Esperando el siguiente ataque</b><small>Hay patada, punto extra o una pausa. Touchdown y gol de campo vuelven en la próxima jugada.</small></div></div></div>`;
     }
     const td = pc(d.td), fg = pc(d.fg);
     const bar = (n, sub, v, col) => `<div class="nf-drvr"><div><span><b>${n}</b> <small>${sub}</small></span><b class="pp">${v}%</b></div><i><s style="width:${v}%;background:${col}"></s></i></div>`;
     return `<div class="nf-drv"><div class="nf-drvh">${crest(d.tm)}<div class="grow"><b>${e(tShort(d.tm))} tiene el balón</b><small>¿Qué puede anotar en este ataque?</small></div></div>
-      ${bar("Touchdown", "6 puntos + extra", td, "#16A34A")}${bar("Gol de campo", "3 puntos", fg, "#F59E0B")}</div>`;
+      ${bar("Touchdown", d.ot && !d.abre && d.sd > -6 ? "gana el partido" : "6 puntos + extra", td, "#16A34A")}${bar("Gol de campo", d.ot && !d.abre && d.sd > -3 ? "gana el partido" : d.ot && d.sd === -3 ? "empata" : "3 puntos", fg, "#F59E0B")}</div>`;
   }
   function liveCalc(g, s) {
     const m = g.model; if (!m) return null;
@@ -624,7 +659,12 @@
     const qi = Math.min(p, 4) - 1; const endQ = (4 - Math.min(p, 4)) * 15;
     const curQ = p <= 4 ? m.exp * (remR(rem) - remR(endQ)) : 0; const nextQ = p < 4 ? m.exp * (remR(endQ) - remR(endQ - 15)) : 0;
     const half = ps === "Medio tiempo";
-    return { M, pH, T, sdT, f, curQ, nextQ, p, half, q3: m.exp * SH[2], q4: m.exp * SH[3] };
+    if (p > 4 || (p === 4 && qLeft <= 0 && s.sh === s.sa)) {     // tiempo extra: finales posibles, no una curva
+      const F = otCalc(g, s), P = (f2) => F.reduce((x, r) => x + (f2(r) ? r.p : 0), 0), E = (f2) => F.reduce((x, r) => x + f2(r) * r.p, 0);
+      return { ot: F, M: E((r) => r.h - r.a), T: E((r) => r.h + r.a), pH: P((r) => r.h > r.a), pA: P((r) => r.a > r.h), sdT, f, curQ: 0, nextQ: 0, p: 5, half: false,
+        por: (x) => P((r) => r.h - r.a > x), mas: (x) => P((r) => r.h + r.a > x) };
+    }
+    return { M, pH, pA: 1 - pH, T, sdT, f, curQ, nextQ, p, half, q3: m.exp * SH[2], q4: m.exp * SH[3] };
   }
 
   // Análisis al medio tiempo (lo hace la VPS en el descanso y se congela al empezar el 3er cuarto)
@@ -655,6 +695,11 @@
     if (lum(rgb(a)) < 40) a = T(g.away).alt || a;
     if (dist(rgb(a), rgb(h)) < 120 || lum(rgb(h)) < 40) h = T(g.home).alt && dist(rgb(a), rgb(T(g.home).alt)) >= 120 ? T(g.home).alt : "#C9CED6";
     return [a, h];
+  }
+  // Color del empate (tiempo extra): ámbar, o azul claro si algún equipo ya usa un tono parecido
+  function empCol(g) {
+    const rgb = (h) => [1, 3, 5].map((i) => parseInt(String(h).slice(i, i + 2), 16)), lejos = (x) => barCols(g).every((k) => { const a = rgb(x), b = rgb(k[0] === "#" ? k : "#" + k); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) >= 110; });
+    return ["#F59E0B", "#38BDF8", "#4ADE80"].find(lejos) || "#F59E0B";
   }
   // Segundos desde el último dato en vivo (ESPN directo o VPS)
   const liveAge = (g) => { const t = Math.max((live.sb[g.id] || {}).t || 0, g.vT || 0); return t ? (Date.now() - t) / 1000 : 1e9; };
@@ -710,20 +755,21 @@
     const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ps ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${e(qTxt)}</span><span style="flex-grow:1"></span><span>${fin ? "" : liveAge(g) > 90 ? "⟳ actualizando…" : "act. cada 20 s"}</span></div>
       <div class="nfsc"><div class="nftm">${crest(g.away, "l")}<span>${e(tShort(g.away))}${posA ? " 🏈" : ""}</span></div><div class="nfbig">${s.sa}<span>–</span>${s.sh}</div><div class="nftm">${crest(g.home, "l")}<span>${e(tShort(g.home))}${posH ? " 🏈" : ""}</span></div></div>
       ${!fin && !ps && s.dd ? `<div class="nfdd"><b>${e(s.dd)}</b><span>${e(s.possText)}${s.red ? " · zona roja" : ""}</span></div>` : ""}
-      ${c && !fin ? `<div class="nfwp"><div><span>Probabilidad de ganar</span><b>${e(g.away)} ${pc(1 - c.pH)}% · ${e(g.home)} ${pc(c.pH)}%</b></div><i style="background:${barCols(g)[1]}"><s style="width:${pc(1 - c.pH)}%;background:${barCols(g)[0]}"></s></i></div>` : ""}</section>`;
+      ${c && !fin ? `<div class="nfwp"><div><span>${c.ot ? "Ganar" : "Probabilidad de ganar"}</span><b>${e(g.away)} ${pc(c.pA)}% · ${c.ot && 100 - pc(c.pA) - pc(c.pH) > 0 ? `<em style="color:${empCol(g)}">empate ${100 - pc(c.pA) - pc(c.pH)}%</em> · ` : ""}${e(g.home)} ${pc(c.pH)}%</b></div><i style="background:${barCols(g)[1]}${c.ot ? ";display:flex" : ""}"><s style="width:${pc(c.pA)}%;background:${barCols(g)[0]}"></s>${c.ot ? `<s class="emp" style="width:${100 - pc(c.pA) - pc(c.pH)}%;background:${empCol(g)}"></s>` : ""}</i></div>` : ""}</section>`;
     let ana = "", liveVal = "";
     if (c && !fin) {
-      const L = g.lines || {}; const favH = c.pH >= 0.5;
+      const L = g.lines || {}; const favH = c.pH >= c.pA;
       const row = mkRow;
       const exH = (c.T + c.M) / 2, exA = (c.T - c.M) / 2;
       const KL = g.kalshiLive && Date.now() - Date.parse(g.kalshiLive.t) < 3 * 6e4 ? kMain(g, g.kalshiLive) : null;
       const sdM = Math.max(13.5 * Math.sqrt(c.f), 0.8);
       const kW = KL && KL.winH != null ? ` · Kalshi ${pc(favH ? KL.winH : 1 - KL.winH)}%` : "";
-      let rows = row(crest(favH ? g.home : g.away), "Ganador", `${e(tShort(favH ? g.home : g.away))} gana`, kW.replace(" · ", ""), favH ? c.pH : 1 - c.pH);
-      const pOverL = (x) => 1 - Phi((x - c.T) / c.sdT), pHomeBy = (x) => Phi((c.M - x) / sdM);
+      let rows = row(crest(favH ? g.home : g.away), "Ganador", `${e(tShort(favH ? g.home : g.away))} gana`, kW.replace(" · ", ""), favH ? c.pH : c.pA);
+      const pOverL = (x) => c.ot ? c.mas(x) : 1 - Phi((x - c.T) / c.sdT), pHomeBy = (x) => c.ot ? c.por(x) : Phi((c.M - x) / sdM);
       // Una sola línea por mercado: Kalshi en vivo; si no hay, DraftKings en vivo; si tampoco, la de antes del partido
       const DL = g.dkLive && Date.now() - Date.parse(g.dkLive.t) < 3 * 6e4 ? g.dkLive : null;
-      if (KL && KL.sp) { const ph = pHomeBy(KL.sp.x), hm = ph >= 0.5; rows += row(crest(hm ? g.home : g.away), "Hándicap · Kalshi en vivo", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? -KL.sp.x : KL.sp.x)}`, `Kalshi ${pc(hm ? KL.sp.p : 1 - KL.sp.p)}%`, hm ? ph : 1 - ph); }
+      const cub = (hm) => c.ot && hm !== favH ? "también si empatan · " : "";
+      if (KL && KL.sp) { const ph = pHomeBy(KL.sp.x), hm = ph >= 0.5; rows += row(crest(hm ? g.home : g.away), "Hándicap · Kalshi en vivo", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? -KL.sp.x : KL.sp.x)}`, `${cub(hm)}Kalshi ${pc(hm ? KL.sp.p : 1 - KL.sp.p)}%`, hm ? ph : 1 - ph); }
       else if (DL && DL.spreadHome != null) { const ph = pHomeBy(-DL.spreadHome), hm = ph >= 0.5, o = hm ? DL.spreadHomeOdds : DL.spreadAwayOdds; rows += row(crest(hm ? g.home : g.away), "Hándicap · DraftKings en vivo", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? DL.spreadHome : -DL.spreadHome)}`, o ? `cuota ${o.toFixed(2)}` : "", hm ? ph : 1 - ph); }
       else if (L.spreadHome != null) { const pc0 = pHomeBy(-L.spreadHome); const hm = pc0 >= 0.5; rows += row(crest(hm ? g.home : g.away), "Hándicap · línea de antes", `${e(tShort(hm ? g.home : g.away))} ${sg(hm ? L.spreadHome : -L.spreadHome)}`, "", hm ? pc0 : 1 - pc0); }
       if (KL && KL.tot) { const po = pOverL(KL.tot.L); rows += row(sumIcon, "Total · Kalshi en vivo", `${po >= 0.5 ? "Más" : "Menos"} de ${r1(KL.tot.L)}`, `Esperamos ${Math.round(c.T)} · Kalshi ${pc(po >= 0.5 ? KL.tot.p : 1 - KL.tot.p)}%`, po >= 0.5 ? po : 1 - po); }
@@ -739,7 +785,9 @@
       // Marcador final más probable: uno que sí puede darse y que coincide con el ganador, el total y el hándicap de abajo
       const xT = KL && KL.tot ? KL.tot.L : DL && DL.total != null ? DL.total : L.total, xS = KL && KL.sp ? KL.sp.x : DL && DL.spreadHome != null ? -DL.spreadHome : L.spreadHome != null ? -L.spreadHome : null;
       const oT = xT != null ? pOverL(xT) >= 0.5 : null, oS = xS != null ? pHomeBy(xS) >= 0.5 : null;
-      const mp = PNCore.nflMarcador({ sa: s.sa, sh: s.sh, eA: exA, eH: exH, ok: (a, h) => (favH ? h > a : a > h) && (oT == null || (a + h > xT) === oT) && (oS == null || (h - a > xS) === oS) });
+      const okOT = (r, todo) => (favH ? r.h > r.a : r.a > r.h) && (!todo || ((oT == null || (r.a + r.h > xT) === oT) && (oS == null || (r.h - r.a > xS) === oS)));
+      const mpOT = c.ot && [true, false].map((k) => c.ot.filter((r) => okOT(r, k) && r.p >= (k ? 0.05 : 0)).sort((x, y) => y.p - x.p)[0]).find(Boolean);
+      const mp = c.ot ? mpOT || { a: s.sa, h: s.sh } : PNCore.nflMarcador({ sa: s.sa, sh: s.sh, eA: exA, eH: exH, ok: (a, h) => (favH ? h > a : a > h) && (oT == null || (a + h > xT) === oT) && (oS == null || (h - a > xS) === oS) });
       const qBox = c.half ? `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>3er cuarto<b>${r1(c.q3)} pts</b></div><div>4º cuarto<b>${r1(c.q4)} pts</b></div></div>`
         : c.p <= 4 ? `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>Resto del ${c.p}º cuarto<b>${r1(c.curQ)} pts</b></div><div>${c.p < 4 ? `${c.p + 1}º cuarto<b>${r1(c.nextQ)} pts</b>` : "Último cuarto<b>—</b>"}</div></div>` : "";
       ana = `<section class="nf-card"><div class="nf-h"><b style="white-space:nowrap">Análisis IA en vivo</b><small>se actualiza en cada jugada</small></div><div class="nf-mp">Marcador probable <b>${mp.a}–${mp.h} = ${mp.a + mp.h}</b></div>${driveHTML(g, s)}${rows}${qBox}</section>${liveVal}`;
