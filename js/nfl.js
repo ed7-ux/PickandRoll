@@ -794,6 +794,12 @@
         <div class="nf-note" style="text-align:left">Se recalcula en cada jugada con lo que lleva y cómo va el partido.</div></div>`;
     };
     live.tlCtx = { pr, tlCalc };
+    // Jugando o en banca: la ofensiva solo está en el campo cuando su equipo tiene el balón y hay jugada marcada
+    const campo = (tm) => {
+      if (!pause(s) && !s.poss) return "";                        // sin el dato, no se inventa
+      const ata = pause(s) || !s.poss || !s.dd ? null : s.poss === s.homeId ? g.home : s.poss === s.awayId ? g.away : null, on = ata === tm;
+      return `<div class="nf-campo ${on ? "on" : ""}" role="status"><i aria-hidden="true"></i><b>${on ? "Jugando" : "En banca"}</b></div>`;
+    };
     let card = "";
     if (sel1 && !fin) {
       const r = sel1; const step = SD[r.k].d === "p" ? 1 : r.k === "PY" ? 5 : r.k === "RY" || r.k === "RECY" ? 2 : 1;
@@ -810,7 +816,7 @@
         <b style="font-size:13.5px">¿Qué apostar ahora?</b>
         ${safe != null ? sug(safe, "MUY PROBABLE · PAGA POCO", "g") : ""}${val != null ? sug(val, "PAGA BIEN · RIESGO MEDIO", "a") : ""}
         ${safe == null && val == null ? '<div class="nf-note">Sin una línea clara ahora; revisa en unos minutos.</div>' : ""}
-        <div class="nf-note" style="text-align:left">Líneas calculadas por la IA con lo que lleva y cómo va el partido. Cuota aprox. = lo que pagaría una casa por ese %; verifica la de tu casa.</div></section>`;
+        <div class="nf-note" style="text-align:left">Líneas calculadas por la IA con lo que lleva y cómo va el partido. Cuota aprox. = lo que pagaría una casa por ese %; verifica la de tu casa.</div>${campo(r.p.t)}</section>`;
     }
     const props = pr.length ? `<section class="nf-card"><div class="nf-h">${crest(lT, "s")}<b>Props en vivo</b>${sel}</div>${pr.map((r) => `<div class="nf-prw"><button class="nf-pr tl" data-lvp="${r.p.id}" aria-pressed="${sel1 === r}">${photo(r.p)}<span class="grow"><b class="n">${e(r.p.n)}</b><small>lleva <b style="color:var(--txt)">${r1(r.cur)}</b> · esperamos ${r1(r.exp)}${r.dkLine ? "" : " · línea IA"}</small></span>${fin ? resChip(r.cur > r.line === r.ov ? "ok" : "ko") : r.dec ? resChip(r.dec) : `<span style="text-align:right">${pctBox(r.prob)}<small style="display:block;font-size:11px;color:var(--muted)">${r.ov ? "Más" : "Menos"} ${r1(r.line)}</small></span>`}<span aria-hidden="true" style="color:var(--faint)">›</span></button><div class="nf-prbar"><select class="nf-statsel" data-lpk="${r.p.id}" aria-label="Estadística de ${e(r.p.n)}">${r.opts.map((k) => `<option value="${k}"${k === r.k ? " selected" : ""}>${STAT_FULL[k] || SD[k].n}</option>`).join("")}</select>${fin ? "" : `<button class="nf-tlmini${String(st.tl) === String(r.p.id) ? " on" : ""}" data-tlopen="${r.p.id}" aria-label="Poner mi línea y cuota para ${e(r.p.n)}">✎ Tu línea</button>`}</div></div>`).join("")}${!fin ? '<div class="nf-note" style="text-align:left">Toca un jugador para ver sus líneas sugeridas</div>' : ""}</section>${card}` : "";
     const last = !fin && s.last ? `<div class="nf-last"><b>Última jugada:</b> ${e(s.last)}</div>` : "";

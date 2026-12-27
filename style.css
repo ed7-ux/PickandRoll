@@ -1578,6 +1578,10 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .nf-live .nfwp { display: flex; flex-direction: column; gap: 6px; } .nf-live .nfwp div { display: flex; font-size: 12.5px; color: #C9CED6; } .nf-live .nfwp div span { flex-grow: 1; } .nf-live .nfwp div b { color: #FFFFFF; }
 .nf-live .nfwp i { display: block; height: 8px; border-radius: 4px; overflow: hidden; } .nf-live .nfwp i s { display: block; height: 8px; text-decoration: none; }
 .nf-empty { padding: 22px 16px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); text-align: center; color: var(--muted); font-size: 14px; }
+.nf-campo { align-self: flex-end; display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px; background: #F1F3F5; color: #4B5563; font-size: 12.5px; }
+.nf-campo i { width: 8px; height: 8px; border-radius: 50%; background: #9CA3AF; }
+.nf-campo.on { background: #E7F6EC; color: #166534; }
+.nf-campo.on i { background: #16A34A; }
 .nf-last { padding: 10px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-size: 12.5px; color: var(--txt2); }
 .nf-chart { width: 100%; height: auto; display: block; }
 .nf-mv { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--card2); font-size: 13.5px; }
