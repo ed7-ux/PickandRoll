@@ -43,10 +43,11 @@ function vvClock(lb) {
     txt: brk ? (p === 2 ? "Medio tiempo" : p < 4 ? `Fin del ${p === 1 ? "1er" : "3er"} cuarto` : "Fin del tiempo") : `${p > 4 ? "Tiempo extra" : ["1er", "2º", "3er", "4º"][p - 1] + " cuarto"} · ${esc(clkTxt(ck.c))}` };
 }
 // Cálculo del partido en juego (core.js: 30% nuestra fórmula, 70% Kalshi en vivo)
+const vv99 = (p) => Math.max(0.01, Math.min(0.99, p));      // con el partido en juego nada está decidido: tope de 99%
 function vvCalc(g) {
   const lb = liveBox[g.id], B = vvBase(g), ck = vvClock(lb); if (!B) return null;
   const K = vvKalshi(g), { v, pH } = NL.mezcla({ seg: ck.seg, ot: ck.ot, sh: lb.clk.h || 0, sa: lb.clk.a || 0, L: B.L, S: B.S, K });
-  return { v, pH, K, B, ck, sh: lb.clk.h || 0, sa: lb.clk.a || 0 };
+  return { v, pH: vv99(pH), K, B, ck, sh: lb.clk.h || 0, sa: lb.clk.a || 0 };
 }
 // Ganador de cada cuarto. "dicho": lo que se dijo al empezar cada cuarto (se recalcula igual con el marcador de ese momento)
 function vvCuartos(g, B, ck, fin) {
@@ -149,8 +150,8 @@ function vivoHTML(g) {
   const xS = K && K.mainS ? K.mainS.x : B.S, xT = K && K.mainT ? K.mainT.x : B.L, me = (t, h) => { const k = K && K.mainE[t]; return k ? [k.x, NL.equipoMas(c.v, h, k.x) >= 0.5] : null; };
   const ex = NL.esperado({ T: c.v.T, M: c.v.M, sa, sh, hw: f, xS, s: NL.por(c.v, xS) >= 0.5, xT, o: NL.mas(c.v, xT) >= 0.5, eA: me(g.away, false), eH: me(g.home, true) }), fa = ex.a, fh = ex.h;
   let rows = vvRow(vvCrest(f ? g.home : g.away), "Ganador (ML)", `${esc(f ? H : A)} gana`, K && K.win != null ? `Kalshi ${P(f ? K.win : 1 - K.win)}%` : "", f ? c.pH : 1 - c.pH);
-  { const x = K && K.mainS ? K.mainS.x : B.S, q = NL.por(c.v, x), h = q >= 0.5; rows += vvRow(vvCrest(h ? g.home : g.away), `Hándicap · ${K && K.mainS ? "Kalshi en vivo" : "línea de antes"}`, `${esc(h ? H : A)} ${vvSg(h ? -x : x)}`, K && K.mainS ? `Kalshi ${P(h ? K.mainS.p : 1 - K.mainS.p)}%` : "", h ? q : 1 - q); }
-  { const x = K && K.mainT ? K.mainT.x : B.L, q = NL.mas(c.v, x), o = q >= 0.5; rows += vvRow(vvSum, `Total · ${K && K.mainT ? "Kalshi en vivo" : "línea de antes"}`, `${o ? "Más" : "Menos"} de ${r1(x)}`, `Esperamos ${fa + fh}${K && K.mainT ? ` · Kalshi ${P(o ? K.mainT.p : 1 - K.mainT.p)}%` : ""}`, o ? q : 1 - q); }
+  { const x = K && K.mainS ? K.mainS.x : B.S, q = vv99(NL.por(c.v, x)), h = q >= 0.5; rows += vvRow(vvCrest(h ? g.home : g.away), `Hándicap · ${K && K.mainS ? "Kalshi en vivo" : "línea de antes"}`, `${esc(h ? H : A)} ${vvSg(h ? -x : x)}`, K && K.mainS ? `Kalshi ${P(h ? K.mainS.p : 1 - K.mainS.p)}%` : "", h ? q : 1 - q); }
+  { const x = K && K.mainT ? K.mainT.x : B.L, q = sh + sa > x ? 1 : vv99(NL.mas(c.v, x)), o = q >= 0.5; rows += vvRow(vvSum, `Total · ${K && K.mainT ? "Kalshi en vivo" : "línea de antes"}`, `${o ? "Más" : "Menos"} de ${r1(x)}`, `Esperamos ${fa + fh}${K && K.mainT ? ` · Kalshi ${P(o ? K.mainT.p : 1 - K.mainT.p)}%` : ""}`, o ? q : 1 - q); }
   return board + `<section class="nf-card"><div class="nf-h"><b style="white-space:nowrap">Análisis IA en vivo</b><small><span style="white-space:nowrap">esperado ${fa}–${fh} <b style="color:var(--txt);font-size:inherit">= ${fa + fh}</b></span></small></div>${rows}</section>` + vvEquipos(g, c.v, sh, sa, ex) + qc + vvValor(g, c) + props
     + (D.half && D.half[g.id] && (ck.p > 2) ? vvHalf(g) : "");
 }

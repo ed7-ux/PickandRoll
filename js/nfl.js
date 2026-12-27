@@ -678,7 +678,7 @@
     if (toGoal != null && !pause(s)) { const e0 = Math.max(-0.5, Math.min(5.5, 6 - 0.065 * toGoal)); ep = s.poss === s.homeId ? e0 : -e0; }
     const M = s.sh - s.sa + m.margin * f + ep * Math.min(1, 0.4 + f);
     const sd = Math.max(13.5 * Math.sqrt(f), 0.8);
-    const pH = Phi(M / sd);
+    const pH = Math.max(0.01, Math.min(0.99, Phi(M / sd)));      // con el partido en juego nada está decidido: tope de 99%
     // Total en vivo con la curva real de la NFL (2019-2025): cuánto de lo esperado falta según los minutos que quedan
     const T = p > 4 ? s.sh + s.sa + m.exp * f + Math.abs(ep) * 0.5 : s.sh + s.sa + m.exp * remR(rem) + Math.abs(ep) * 0.3;
     const sdT = p > 4 ? Math.max(13 * Math.sqrt(f), 0.8) : Math.max(remSD(rem) * Math.sqrt(m.exp / 45), 0.8);
@@ -687,10 +687,10 @@
     const half = ps === "Medio tiempo";
     const ot = p > 4 || (p === 4 && qLeft <= 0 && s.sh === s.sa);
     if (ot || (p === 4 && qLeft > 0 && qLeft <= 5)) {     // final del partido y tiempo extra: finales posibles, no una curva
-      const F = otCalc(g, s), tope = (x) => (x > 1 - 1e-9 ? 1 : x < 1e-9 ? 0 : Math.max(0.01, Math.min(0.99, x))), P = (f2) => F.reduce((x, r) => x + (f2(r) ? r.p : 0), 0), E = (f2) => F.reduce((x, r) => x + f2(r) * r.p, 0);
+      const F = otCalc(g, s), tope = (x) => Math.max(0.01, Math.min(0.99, x)), P = (f2) => F.reduce((x, r) => x + (f2(r) ? r.p : 0), 0), E = (f2) => F.reduce((x, r) => x + f2(r) * r.p, 0);
       const pH1 = P((r) => r.h > r.a), pA1 = P((r) => r.a > r.h), z = ot ? 1 : pH1 + pA1 || 1;
-      return { ot, F, M: E((r) => r.h - r.a), T: E((r) => r.h + r.a), pH: pH1 / z, pA: pA1 / z, sdT, f, curQ: E((r) => r.h + r.a) - s.sh - s.sa, nextQ: 0, p: ot ? 5 : 4, half: false,
-        por: (x) => tope(P((r) => r.h - r.a > x)), mas: (x) => tope(P((r) => r.h + r.a > x)) };
+      return { ot, F, M: E((r) => r.h - r.a), T: E((r) => r.h + r.a), pH: tope(pH1 / z), pA: tope(pA1 / z), sdT, f, curQ: E((r) => r.h + r.a) - s.sh - s.sa, nextQ: 0, p: ot ? 5 : 4, half: false,
+        por: (x) => tope(P((r) => r.h - r.a > x)), mas: (x) => (s.sh + s.sa > x ? 1 : tope(P((r) => r.h + r.a > x))) };
     }
     return { M, pH, pA: 1 - pH, T, sdT, f, curQ, nextQ, p, half, q3: m.exp * SH[2], q4: m.exp * SH[3] };
   }
@@ -797,7 +797,7 @@
       const DV = g.dkLive && Date.now() - Date.parse(g.dkLive.t) < 3 * 6e4 ? g.dkLive : null;
       const cuo = (o) => (o && o > 1 && o < 100 ? `<span class="nf-cuo"><small>Cuota</small><b>${o.toFixed(2)}</b></span>` : ""), cuoK = (p) => cuo(p > 0 ? 1 / p : null);
       let rows = row(crest(favH ? g.home : g.away), "Ganador", `${e(tShort(favH ? g.home : g.away))} gana`, kW.replace(" · ", ""), favH ? c.pH : c.pA, KL && KL.winH != null ? cuoK(favH ? KL.winH : 1 - KL.winH) : cuo(DV && (favH ? DV.mlHome : DV.mlAway)));
-      const pOverL = (x) => c.F ? c.mas(x) : 1 - Phi((x - c.T) / c.sdT), pHomeBy = (x) => c.F ? c.por(x) : Phi((c.M - x) / sdM);
+      const t99 = (p) => Math.max(0.01, Math.min(0.99, p)), pOverL = (x) => c.F ? c.mas(x) : s.sh + s.sa > x ? 1 : t99(1 - Phi((x - c.T) / c.sdT)), pHomeBy = (x) => c.F ? c.por(x) : t99(Phi((c.M - x) / sdM));
       // Una sola línea por mercado: Kalshi en vivo; si no hay, DraftKings en vivo; si tampoco, la de antes del partido
       const DL = DV;
       const cub = (hm) => { const x = KL.sp.x * (hm ? -1 : 1); return c.F && hm !== favH && x > 0 ? (c.ot && x < 3 ? "también si empatan · " : `gana o pierde por ${Math.floor(x)} o menos · `) : ""; };
