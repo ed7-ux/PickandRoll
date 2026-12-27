@@ -115,8 +115,9 @@ async function start(saved) {
     if (c && st.tab !== "player") { const y = window.scrollY; renderAll(); window.scrollTo(0, y); }
   });
   // Cada minuto mientras haya partidos en juego o por empezar; si no, cada 3 minutos
-  const typing = () => document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
-  const rerender = () => { if (typing()) return; const y = window.scrollY; renderAll(); window.scrollTo(0, y); };
+  const typing = escribiendo;
+  let pend = false;   // hubo datos nuevos mientras elegía: se dibujan en cuanto termina
+  const rerender = () => { if (typing()) { pend = true; return; } pend = false; const y = window.scrollY; renderAll(); window.scrollTo(0, y); };
   const liveWindow = () => (D.today || []).some((g) => { const t = Date.parse(g.utc), lb = liveBox[g.id]; return t && Date.now() > t - 40 * 6e4 && Date.now() < t + 4 * 36e5 && !(g.done || (lb && lb.done)); });
   let busy = false, lastRefresh = Date.now();
   // Versión de la app: si se publicó una nueva, se recarga sola (sin perder lo que tenías elegido)
@@ -177,15 +178,16 @@ async function start(saved) {
   }, 20 * 1000);
   // Marcador rápido: cada 5 s mientras ves En vivo (menos de 1 KB cada vez)
   let rapidoOcupado = false;
-  setInterval(async () => {
+  const pulso = async () => {
     if (rapidoOcupado || document.hidden || st.tab !== "live" || !enNBA() || !anyLive()) return;
     rapidoOcupado = true;
-    try { if (await marcadorRapido() && st.tab === "live" && !typing()) { const y = window.scrollY; renderVivo(); window.scrollTo(0, y); } } finally { rapidoOcupado = false; }
-  }, 5000);
+    try { if (await marcadorRapido()) pend = true; if (pend && st.tab === "live" && !typing()) { pend = false; const y = window.scrollY; renderVivo(); window.scrollTo(0, y); } } finally { rapidoOcupado = false; }
+  };
+  setInterval(pulso, 5000);
   const bNBA = document.querySelector('#lgSw [data-lg="nba"]');
   if (bNBA) bNBA.addEventListener("click", () => { if (Date.now() - lastRefresh > 20 * 1000) refresh(true); });
   // Al volver a la app (desde otra app, al desbloquear el celular o al cambiar de pestaña): actualizar ya
-  const onBack = () => { if (!document.hidden && enNBA() && Date.now() - lastRefresh > 20 * 1000) refresh(true); };
+  const onBack = () => { pulso(); if (!document.hidden && enNBA() && Date.now() - lastRefresh > 20 * 1000) refresh(true); };
   document.addEventListener("visibilitychange", onBack);
   window.addEventListener("pageshow", onBack);
   window.addEventListener("focus", onBack);

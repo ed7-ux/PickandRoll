@@ -115,7 +115,7 @@
     })();
     return loading;
   }
-  const typing = () => document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName);
+  const typing = escribiendo;
   const game = () => (D.games || []).find((g) => g.id === st.gid) || D.games[0];
   const tShort = (a) => (D.teams[a] && D.teams[a].short) || a;
   const crest = (a, cls = "") => `<img class="nf-crest ${cls}" src="https://a.espncdn.com/i/teamlogos/nfl/500/${String(a).toLowerCase()}.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;

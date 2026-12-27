@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v199";
+const APP_VER = "propsnba-v200";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -210,3 +210,8 @@ const started = (gm) => !!(gm && gm.utc && Date.parse(gm.utc) <= Date.now());
 const ymdNear = (a, b) => Math.abs(Date.UTC(a / 1e4 | 0, (a / 100 | 0) % 100 - 1, a % 100) - Date.UTC(b / 1e4 | 0, (b / 100 | 0) % 100 - 1, b % 100)) <= 864e5;
 // Ícono de Rendimiento (aro de avance), el mismo en toda la app
 const RD_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" class="rdt" stroke-width="4"/><circle cx="12" cy="12" r="9" fill="none" stroke="#16A34A" stroke-width="4" stroke-linecap="round" stroke-dasharray="41 57" transform="rotate(-90 12 12)"/></svg>';
+// ¿Está escribiendo o eligiendo en una lista? Mientras tanto no se redibuja la pantalla. Una lista solo cuenta 10 s desde que se toca:
+// en Android, al cerrarla sin elegir se queda marcada y antes detenía el marcador en vivo
+let listaT = 0;
+["pointerdown", "keydown", "focusin"].forEach((ev) => document.addEventListener(ev, (x) => { if (x.target && x.target.tagName === "SELECT") listaT = Date.now(); }, true));
+const escribiendo = () => { const a = document.activeElement; return !!a && (/INPUT|TEXTAREA/.test(a.tagName) || (a.tagName === "SELECT" && Date.now() - listaT < 10000)); };
