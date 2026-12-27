@@ -888,7 +888,7 @@
       const sug = (L, lab, cls) => { const q = r.pOver(L); return `<div class="nf-sug ${cls}"><div class="grow"><div class="lab">${lab}</div><b>Más de ${r1(L)}</b><small>Gana si hace más de ${r1(L)} ${e(SD[r.k].s)}</small></div><div style="text-align:right"><b class="pp">${pc(q)}%</b><small>cuota aprox. <b>${odds(q).toFixed(2)}</b></small></div></div>`; };
       const usoTxt = r.uNow != null && r.uExp ? `${r1(r.uNow)} ${USE_ES[r.u]} (${r.uNow > r.uExp * 1.15 ? "más" : r.uNow < r.uExp * 0.85 ? "menos" : "igual"} que su promedio)` : "";
       const gsTxt = Math.abs(r.d) >= 9 ? (r.d > 0 ? `va arriba por ${r.d}: corre más, pasa menos` : `va abajo por ${-r.d}: pasa más, corre menos`) : Math.abs(r.d) > 0 ? `${r.d > 0 ? "arriba" : "abajo"} por ${Math.abs(r.d)}: ritmo normal` : "empatados: ritmo normal";
-      card = `<section class="nf-card" style="gap:10px"><div style="display:flex;align-items:center;gap:10px">${photo(r.p, "l")}<div style="flex-grow:1"><b style="font-size:16px">${e(r.p.n)}</b><div class="nf-note" style="text-align:left">${e(r.p.pos)} · ${SD[r.k].n}</div></div>${crest(r.p.t)}</div>
+      card = `<section class="nf-card" style="gap:10px"><div style="display:flex;align-items:center;gap:10px">${photo(r.p, "l")}<div style="flex-grow:1"><b style="font-size:16px">${e(r.p.n)}</b><div class="nf-note" style="text-align:left">${e(r.p.pos)} · ${SD[r.k].n}</div></div>${crest(r.p.t)}<button class="nf-tlx" data-lvx="1" aria-label="Cerrar ${e(r.p.n)}">×</button></div>
         <div class="nf-res3"><div><span>Lleva</span><b>${r1(r.cur)}</b></div><div><span>Esperamos</span><b>${r1(r.exp)}</b></div><div><span>Línea antes</span><b>${r1(r.line)}</b></div></div>
         <div class="nf-frozen">📈 <b>Ajuste por el partido:</b> ${[usoTxt, gsTxt].filter(Boolean).join(" · ")}</div>
         ${tuLinea(r)}
@@ -1019,6 +1019,8 @@
     el.querySelectorAll("[data-lvp]").forEach((b) => b.onclick = () => { st.lvp = String(st.lvp) === b.dataset.lvp ? null : b.dataset.lvp; rr(true); });
     el.querySelectorAll("[data-lpk]").forEach((sl) => sl.onchange = () => { st.lpk[sl.dataset.lpk] = sl.value; st.lvp = sl.dataset.lpk; sl.blur(); rr(true); });
     el.querySelectorAll("[data-tlopen]").forEach((b) => b.onclick = () => { st.lvp = b.dataset.tlopen; st.tl = b.dataset.tlopen; rr(true); const t = el.querySelector(".nf-tl"); if (t) t.scrollIntoView({ block: "center" }); });
+    // Cerrar la tarjeta del jugador: se regresa a su renglón en la lista, para no perder el lugar
+    el.querySelectorAll("[data-lvx]").forEach((b) => b.onclick = () => { const id = st.lvp; st.lvp = null; st.tl = null; rr(true); const f = document.querySelector(`#nflView [data-lvp="${id}"]`); if (f) { f.scrollIntoView({ block: "center" }); f.focus({ preventScroll: true }); } });
     el.querySelectorAll("[data-tlclose]").forEach((b) => b.onclick = () => { st.tl = null; rr(true); });
     const tlBox = el.querySelector(".nf-tl");
     if (tlBox && live.tlCtx) {
