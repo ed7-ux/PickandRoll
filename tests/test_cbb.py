@@ -99,6 +99,13 @@ if __name__ == "__main__":
         for g in a.values():
             m = g["model"]; assert abs(sum(m["mit"][0]["w"]) - 1) < .01 and m["mit"][0]["h"] + m["mit"][1]["h"] == round(m["pts"][0])
         reg = json.load(open(os.path.join(d, "data", "registro", f"cbb_{B['season']}.json"))); assert reg["5"]["f"] == [82, 70]
+        dd = os.path.join(d, "data", "registro", "cbb_dias"); ind = json.load(open(os.path.join(dd, "indice.json"))); assert len(ind) == 1
+        k = next(iter(ind)); q = json.load(open(os.path.join(dd, k + ".json"))); r = q["games"]["5"]
+        assert list(q["games"]) == ["5"] and r["model"] == a["5"]["model"] and (r["sh"], r["sa"]) == (82, 70) and ind[k][2] == 1 and q["teams"]["2540"]["short"], "historial por día"
+        otro = dict(b["5"], model=dict(b["5"]["model"], pWinHome=.01), sh=83); C.guardar_dias([otro], B["teams"], {"5": {"T": 1}})
+        r = json.load(open(os.path.join(dd, k + ".json")))["games"]["5"]; assert r["model"] == a["5"]["model"] and r["sh"] == 83 and r["half"] == {"T": 1}, "el análisis guardado no cambia"
+        m = {"pWinHome": .6, "pCoverHome": .4, "spreadHome": -3, "pOver": .5, "total": 150}
+        assert C.aciertos({"model": m, "sh": 76, "sa": 74}) == (2, 2) and C.aciertos({"model": m, "sh": 80, "sa": 77}) == (2, 2) and C.aciertos({"model": m, "sh": 70, "sa": 72}) == (1, 3)
         R = json.load(open(C.RAT)); assert "5" in R["hechos"]
         import vivo_cbb as V
         t = {}; G = C.tablero(sorted({fecha(e) for e in eventos()}), t); g = G["2"]

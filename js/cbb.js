@@ -91,7 +91,8 @@
   }
 
   // ---------------------------------------------------------------- piezas
-  const T = (a) => D.teams[a] || {};
+  const enCal = () => st.tab === "ia" && st.gm === "cal";
+  const T = (a) => (enCal() && ((dia[st.cDay] || {}).teams || {})[a]) || D.teams[a] || {};
   const nm = (a) => T(a).short || "—", rk = (a) => (T(a).rank ? `<i class="cb-rk">${T(a).rank}</i>` : "");
   const nmR = (a) => rk(a) + e(nm(a));
   const crest = (a, cls = "") => `<img class="nf-crest ${cls}" src="https://a.espncdn.com/i/teamlogos/ncaa/500/${e(a)}.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
@@ -197,6 +198,39 @@
       <div class="nf-frozen">🔒 ${g.state === "pre" ? "Antes del partido · se congela al iniciar y al final se marca ✓ / ✕" : `Análisis de antes del partido: se congeló al iniciar${fin ? " · ✓ / ✕ ya calificados" : " · se califica al terminar"}.`}</div>`;
   }
 
+  // ---- Partidos anteriores por día (data/registro/cbb_dias/), con el mismo calendario de la NBA y la NFL
+  const dia = {}, pide = {}; let ind = null;
+  async function trae(k) {                                         // k: "indice" o el día
+    if (Date.now() - (pide[k] || 0) < 3e5) return; pide[k] = Date.now();
+    const x = await j(`data/registro/cbb_dias/${k}.json?h=${Math.floor(Date.now() / 3e5)}`);
+    if (x) { if (k === "indice") ind = x; else dia[k] = x; } else { pide[k] = Date.now() - 27e4; if (k === "indice") ind = ind || {}; }
+    if (enCal() && on) render();
+  }
+  const modo = () => `<div class="bmode gmode" role="group" aria-label="Ver">${[["hoy", "Próximos"], ["cal", '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendario']].map(([k, l]) => `<button data-gm="${k}" aria-pressed="${(st.gm || "hoy") === k}">${l}</button>`).join("")}</div>`;
+  // Ganador, hándicap y total: [acertados, calificados]; los empates no cuentan
+  const suma = (r) => { r = r.filter(([x]) => x); return [r.filter(([x, p]) => (x > 0) === (p >= 0.5)).length, r.length]; };
+  const cuenta = (g) => { const m = g.model, M = g.sh - g.sa, r = [[M, m.pWinHome]]; if (m.pCoverHome != null && m.spreadHome != null) r.push([M + m.spreadHome, m.pCoverHome]); if (m.pOver != null && m.total != null) r.push([g.sh + g.sa - m.total, m.pOver]); return suma(r); };
+  const cuentaMT = (g) => { const h = g.half; if (!h) return null; const M = g.sh - g.sa, hm = (t) => t === g.home; return suma([[M, hm(h.win[0]) ? 1 : 0], [(hm(h.sp[0]) ? M : -M) + h.sp[1], 1], [(h.tot[1] === "o" ? 1 : -1) * (g.sh + g.sa - h.tot[0]), 1]]); };
+  function calView() {
+    trae("indice"); if (!ind) return empty("Cargando los partidos anteriores…");
+    const dias = Object.keys(ind).map(Number).sort(); if (!dias.length) return empty("<b>Todavía no hay partidos guardados.</b><br>Cada partido se guarda solo al terminar, con su análisis de antes y el del medio tiempo.");
+    if (!dias.includes(st.cDay)) { st.cDay = dias[dias.length - 1]; st.cGid = null; } const hoyD = st.cDay; trae(hoyD);
+    const DD = dia[hoyD], larga = (k) => { const x = rdFmt(k, "long"); return x.charAt(0).toUpperCase() + x.slice(1); }, cls = (a) => (a && a[1] ? (a[0] / a[1] >= 0.5 ? "up" : "dn") : "");
+    const g = DD && st.cGid && DD.games[st.cGid];
+    if (g) {
+      const cu = cuotasPasado(g, nm, (t) => crest(t, "s")), op = [["ia", "Análisis IA", cuenta(g)], ["cu", "Cuotas", cu.n], ["mt", "Medio tiempo", cuentaMT(g)]], sel = op.some((x) => x[0] === st.cSec) ? st.cSec : "ia";
+      return `<button class="pback" data-cback="1">‹ Volver a ${e(larga(hoyD))}</button>${pasadoHTML({ utc: g.utc, extra: (g.period || 2) > 2, away: [crest(g.away, "l"), nmR(g.away)], home: [crest(g.home, "l"), nmR(g.home)], sa: g.sa, sh: g.sh, secs: op, sel })}${sel === "ia" ? iaView(g) : sel === "cu" ? cu.html : descanso(g) || empty("De este partido no quedó guardado el medio tiempo.")}`;
+    }
+    const rows = dias.flatMap((k) => Array.from({ length: ind[k][1] }, (_, i) => ({ day: k, ok: i < ind[k][0] }))), S = st.cS || (st.cS = {});
+    let html = `<section class="nf-card">${rdCal(rows, dias.slice().reverse(), hoyD, S)}<div class="nf-note">% de ganador, hándicap y total acertados</div></section>`;
+    if (!DD) return html + empty("Cargando los partidos de ese día…");
+    const all = Object.values(DD.games).sort((a, b) => Date.parse(a.utc) - Date.parse(b.utc)), big = all.filter((x) => x.big), dos = big.length && big.length < all.length, L = dos && st.big ? big : all;
+    const tot = L.reduce((t, x) => { const c = cuenta(x); return [t[0] + c[0], t[1] + c[1]]; }, [0, 0]);
+    if (dos) html += `<div class="nf-seg two" role="group" aria-label="Partidos"><button data-big="1" aria-pressed="${st.big}">Destacados ${big.length}</button><button data-big="0" aria-pressed="${!st.big}">Todos ${all.length}</button></div>`;
+    return html + `<div class="pdh"><b>${e(larga(hoyD))}</b><span>${L.length} partido${L.length > 1 ? "s" : ""} · IA <b class="${cls(tot)}">${tot[0]} de ${tot[1]}</b></span></div>
+      <div class="plist2">${L.map((x) => { const c = cuenta(x); return `<button class="pgm" data-cgid="${x.id}"><div class="pgt">${[[x.away, x.sa, x.sa > x.sh], [x.home, x.sh, x.sh > x.sa]].map(([a, p, w]) => `<div>${crest(a, "s")}<b>${nmR(a)}</b><em class="${w ? "w" : ""}">${p}</em></div>`).join("")}</div><div class="pgs"><b class="${cls(c)}">${c[0]}/${c[1]}</b><small>aciertos IA</small></div><i aria-hidden="true">›</i></button>`; }).join("")}</div>`;
+  }
+
   // ---------------------------------------------------------------- En vivo
   function colores(g) {
     const rgb = (h) => { const m = String(h || "").replace("#", ""); return m.length === 6 ? [0, 2, 4].map((i) => parseInt(m.slice(i, i + 2), 16)) : [128, 128, 128]; };
@@ -205,7 +239,7 @@
     if (dist(rgb(a), rgb(h)) < 120 || lum(rgb(h)) < 40 || lum(rgb(h)) > 235) { const x = T(g.home).alt; h = x && dist(rgb(a), rgb(x)) >= 120 && lum(rgb(x)) < 235 ? x : "#C9CED6"; } return [a, h];
   }
   function descanso(g) {
-    const h = (D.half || {})[g.id]; if (!h) return "";
+    const h = g.half || (D.half || {})[g.id]; if (!h) return "";
     const s2 = `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>Final esperado<b>${Math.round((h.T - h.M) / 2)}–${Math.round((h.T + h.M) / 2)}</b></div><div>2ª mitad<b>${Math.round(h.T - h.a - h.h)} pts</b></div></div>`;
     const pw = h.win[0] === g.home ? h.win[1] : 1 - h.win[1], pt = h.tot[1] === "o" ? h.tot[2] : 1 - h.tot[2], hs = h.sp[0] === g.home, x = hs ? -h.sp[1] : h.sp[1], src = h.k ? "Kalshi" : "línea de antes";
     return `<section class="nf-card"><div class="nf-h"><b>Análisis IA al descanso</b><small>${h.a}–${h.h}${h.fijo ? " · congelado" : ""}</small></div>${filaG(g, pw)}${filaH(g, hs ? h.sp[2] : 1 - h.sp[2], x, `Hándicap · ${src}`)}${filaT(g, pt, h.tot[0], `Total · ${src}`)}${s2}</section>`;
@@ -280,11 +314,14 @@
     const sel = g ? `<label class="sr" for="cbG">Partido</label><div class="nf-gsel"><select id="cbG">${extra}${grp("En vivo", (x) => x.state === "in")}${grp("Próximos", (x) => x.state === "pre")}${grp("Terminados", (x) => x.state === "post")}</select></div>` : "";
     const hm = (t) => (t ? new Date(t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "—"), src = (n, t) => { const m = t ? (Date.now() - t) / 6e4 : null; return `<div class="src"><span><i class="${m == null ? "na" : m > 60 ? "lo" : m > 30 ? "md" : "ok"}"></i>${n}</span><b>${hm(t)}</b></div>`; };
     const tD = Math.max(Date.parse(D.updated) || 0, Date.parse(D.vivoUpdated) || 0) || null;
-    const body = !g ? empty("<b>No hay partidos con línea por ahora.</b><br>Aparecen solos cuando DraftKings publica sus cuotas, casi siempre un día antes.") : st.tab === "ia" ? iaView(g) : st.tab === "live" ? liveView(g) : oddsView(g);
-    el.innerHTML = `<div class="nf"><div class="srcs"><div class="srow">${src("Datos ESPN", tD)}${src("DraftKings", tD)}${src("Kalshi", Date.parse(D.kalshiUpdated) || null)}</div></div>${nav}${fil}${sel}${body}<p class="nf-note">Básquet colegial de hombres (EE. UU.). Son estimaciones, no garantías. Apuesta con responsabilidad.</p></div>`;
+    const body = enCal() ? modo() + calView() : (st.tab === "ia" ? modo() : "") + (!g ? empty("<b>No hay partidos con línea por ahora.</b><br>Aparecen solos cuando DraftKings publica sus cuotas, casi siempre un día antes.") : st.tab === "ia" ? iaView(g) : st.tab === "live" ? liveView(g) : oddsView(g));
+    el.innerHTML = `<div class="nf"><div class="srcs"><div class="srow">${src("Datos ESPN", tD)}${src("DraftKings", tD)}${src("Kalshi", Date.parse(D.kalshiUpdated) || null)}</div></div>${nav}${enCal() ? "" : fil + sel}${body}<p class="nf-note">Básquet colegial de hombres (EE. UU.). Son estimaciones, no garantías. Apuesta con responsabilidad.</p></div>`;
     const each = (q, f) => el.querySelectorAll(q).forEach((b) => b.addEventListener("click", () => { f(b.dataset); render(); }));
     each("[data-nt]", (d) => { st.tab = d.nt; const g = game(); if (d.nt === "live" && g && !st.manual && g.state !== "in") elige(); });
-    each("[data-big]", (d) => { st.big = d.big === "1"; if (!lista().includes(game())) elige(); }); each("[data-book]", (d) => { st.book = d.book; });
+    const arr = () => setTimeout(() => window.scrollTo(0, 0));
+    each("[data-gm]", (d) => { st.gm = d.gm; st.cGid = null; }); each("[data-cgid]", (d) => { st.cGid = d.cgid; st.cSec = "ia"; arr(); }); each("[data-cback]", () => { st.cGid = null; arr(); }); each("[data-csec]", (d) => { st.cSec = d.csec; });
+    each("[data-rdd]", (d) => { st.cDay = +d.rdd; }); each("[data-rdm]", (d) => { const S = st.cS; let y = Math.floor(S.rdYm / 100), m = S.rdYm % 100 + +d.rdm; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } S.rdMes = y * 100 + m; });
+    each("[data-big]", (d) => { st.big = d.big === "1"; if (!enCal() && !lista().includes(game())) elige(); }); each("[data-book]", (d) => { st.book = d.book; });
     each("[data-ok]", (d) => { st.oKind = d.ok; st.oSide = null; }); each("[data-os]", (d) => { st.oSide = d.os; }); each("[data-ob]", (d) => { st.oBook = d.ob; });
     const s = $("#cbG", el); if (s) s.addEventListener("change", () => { st.gid = s.value; st.manual = true; s.blur(); render(); tick(true); });
   }

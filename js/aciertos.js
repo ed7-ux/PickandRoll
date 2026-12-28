@@ -16,6 +16,32 @@ function rdCal(rows, days, day, s) {
   s.rdYm = ym;
   return `<div class="cal accal"><div class="calh"><button data-rdm="-1" aria-label="Mes anterior"${ym <= M0 ? " disabled" : ""}>‹</button><b>${esc(mes)}</b><button data-rdm="1" aria-label="Mes siguiente"${ym >= M1 ? " disabled" : ""}>›</button></div><div class="calg">${["L", "M", "M", "J", "V", "S", "D"].map((x) => `<small>${x}</small>`).join("")}${cel.join("")}</div></div>`;
 }
+// ---- Partido pasado de NFL y Colegial, con la misma tarjeta de la NBA
+const rdDe = (v) => (v && v[1] ? `${v[0]} de ${v[1]}` : "—"), rdCls = (v) => (v && v[1] ? (v[0] / v[1] >= 0.5 ? "ok" : "ko") : "");
+// c = { utc, extra, away: [escudo, nombre], home, sa, sh, secs: [[clave, texto, [aciertos, total]]], sel }
+function pasadoHTML(c) {
+  const s3 = c.secs.filter((x) => x[0] === "ia" || x[0] === "mt"), t =      // Cuotas son los mismos picks de Análisis IA: se cuentan una vez
+     [0, 1].map((i) => s3.reduce((a, x) => a + (x[2] ? x[2][i] : 0), 0)), hw = c.sh > c.sa;
+  return `<section class="card pfin"><div class="pfinh"><span>TERMINÓ${c.extra ? " · TIEMPO EXTRA" : ""}</span><span>${new Date(c.utc).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" })}</span></div>
+    <div class="herosc"><div>${c.away[0]}<small>${c.away[1]}</small></div><b><span class="${hw ? "lost" : ""}">${c.sa}</span><i>–</i><span class="${hw ? "" : "lost"}">${c.sh}</span></b><div>${c.home[0]}<small>${c.home[1]}</small></div></div>
+    <div class="pmenu"><div class="pmenuh"><span>Aciertos del partido</span><b>${rdDe(t)}</b></div>
+      ${c.secs.map(([k, l, v]) => `<button data-csec="${k}" aria-pressed="${k === c.sel}"><span>${l}</span><b class="${rdCls(v)}">${rdDe(v)}</b><i>${k === c.sel ? "●" : "›"}</i></button>`).join("")}</div></section>`;
+}
+// Cuotas de un partido pasado: lo que dijo la IA contra las líneas finales de DraftKings y Kalshi. nm(equipo), escudo(equipo)
+function cuotasPasado(g, nm, escudo) {
+  const L = g.lines || {}, m = g.model, K = g.kalshi || {}, RM = g.sh - g.sa, RT = g.sh + g.sa, O = L.open || {}, F = [];
+  const justo = (a, b) => (a && b ? (1 / a) / (1 / a + 1 / b) : null), lado = (p, si) => (p == null ? null : si ? p : 1 - p), sg = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v));
+  const fila = (kind, tm, pick, p, cs, kz, o, d, mv) => F.push({ kind, tm, pick, p, cs, kz, o, r: d === 0 ? "push" : d > 0 ? "ok" : "ko", mv });
+  if (m.pOver != null && m.total != null) { const t = m.total, ov = m.pOver >= 0.5, k = (K.total || []).find((x) => x[0] === t), dk = L.total === t; fila(`Total ${r1(t)}`, null, `${ov ? "Más" : "Menos"} de ${r1(t)}`, lado(m.pOver, ov), dk ? lado(justo(L.over, L.under), ov) : null, k ? lado(k[1], ov) : null, dk ? (ov ? L.over : L.under) : null, ov ? RT - t : t - RT, O.total != null && O.total !== t ? `Línea ${r1(O.total)} → ${r1(t)}` : ""); }
+  if (m.pCoverHome != null && m.spreadHome != null) { const S = m.spreadHome, h = m.pCoverHome >= 0.5, dk = L.spreadHome === S, k = (K.spread || []).map((x) => (x[0] === g.home ? [x[1], x[2]] : [-x[1], 1 - x[2]])).find((x) => x[0] === -S); fila("Hándicap", h ? g.home : g.away, `${nm(h ? g.home : g.away)} ${sg(h ? S : -S)}`, lado(m.pCoverHome, h), dk ? lado(justo(L.spreadHomeOdds, L.spreadAwayOdds), h) : null, k ? lado(k[1], h) : null, dk ? (h ? L.spreadHomeOdds : L.spreadAwayOdds) : null, h ? RM + S : -RM - S, O.spreadHome != null && O.spreadHome !== S ? `Línea ${sg(h ? O.spreadHome : -O.spreadHome)} → ${sg(h ? S : -S)}` : ""); }
+  const w = m.pWinHome >= 0.5, W = K.win || {}; fila("Ganador", w ? g.home : g.away, nm(w ? g.home : g.away), lado(m.pWinHome, w), lado(justo(L.mlHome, L.mlAway), w), W[g.home] != null ? lado(W[g.home], w) : null, w ? L.mlHome : L.mlAway, w ? RM : -RM, "");
+  const q = F.filter((x) => x.r !== "push"), n = [q.filter((x) => x.r === "ok").length, q.length], pct = (x, c = "") => `<span class="${c}">${x == null ? "—" : Math.max(1, Math.min(99, Math.round(x * 100))) + "%"}</span>`;
+  if (!g.lines) return { n: null, html: '<section class="card"><h2>Cuotas</h2><p class="note">De este partido no quedaron guardadas las líneas.</p></section>' };
+  return { n, html: `<section class="card ccard2 cu3"><div class="ch"><h2>Cuotas</h2><small>DraftKings${W[g.home] != null || K.total || K.spread ? " + Kalshi" : ""} · líneas finales</small></div>
+    <div class="cuh"><span>DK</span><span class="kz">Kalshi</span><span>Cuota</span></div>
+    ${F.map((c) => { const p = Math.max(1, Math.min(99, Math.round(c.p * 100))); return `<div class="cuit r-${c.r}"><div class="cubody"><div class="cutop"><div><small>${c.kind}</small><b>${c.tm ? escudo(c.tm) : ""}${esc(c.pick)}</b></div><div class="cup ${p >= 55 ? "hi" : p >= 52 ? "md" : "lo"}"><b>${p}%</b><small>Predicción IA</small><em class="hres ${c.r}">${c.r === "ok" ? "✓ Se dio" : c.r === "ko" ? "✕ No se dio" : "= Se devuelve"}</em></div></div>
+      <div class="custrip">${pct(c.cs)}${pct(c.kz, "kz")}<span class="o">${c.o ? (+c.o).toFixed(2) : "—"}</span></div>${c.mv ? `<div class="pills"><span class="pill">${c.mv}</span></div>` : ""}</div></div>`; }).join("")}</section>` };
+}
 // c = { games, s (estado: {rdKey, rdDay, rdMes}), tipos: [[k, nombre]], unidad: {k: texto}, nombre(pid), foto(pid, nombre), desde }
 function rendimientoHTML(c) {
   const key = c.s.rdKey === "v" ? "v" : "p", vivo = key === "v";

@@ -211,6 +211,46 @@ def califica(games, season):
         json.dump(R, open(p, "w"), separators=(",", ":"))
 
 
+def aciertos(r):
+    """(acertados, calificados) de ganador, hándicap y total; los empates no cuentan."""
+    m, M_, T_ = r["model"], r["sh"] - r["sa"], r["sh"] + r["sa"]
+    q = [(M_, m["pWinHome"])]
+    if m.get("pCoverHome") is not None and m.get("spreadHome") is not None:
+        q.append((M_ + m["spreadHome"], m["pCoverHome"]))
+    if m.get("pOver") is not None and m.get("total") is not None:
+        q.append((T_ - m["total"], m["pOver"]))
+    q = [(x > 0) == (p >= .5) for x, p in q if x]
+    return sum(q), len(q)
+
+
+def guardar_dias(games, teams, half):
+    """data/registro/cbb_dias/<AAAAMMDD>.json: copia de cada partido terminado (análisis de antes y del descanso) para verlo por día.
+    El análisis se escribe una sola vez. indice.json: por día [acertados, calificados, partidos]."""
+    dirp = os.path.join(ROOT, "data", "registro", "cbb_dias"); por = {}
+    for x in games:
+        if x["done"] and x.get("model"):
+            por.setdefault((datetime.fromtimestamp(ts(x["utc"]), timezone.utc) - timedelta(hours=8)).strftime("%Y%m%d"), []).append(x)
+    ind = load(os.path.join(dirp, "indice.json"), {}); cambio = False
+    for dia, L in por.items():
+        p = os.path.join(dirp, dia + ".json"); D = load(p, {"teams": {}, "games": {}}); antes = json.dumps(D, sort_keys=True)
+        for x in L:
+            r = D["games"].setdefault(x["id"], {k: x.get(k) for k in ("id", "utc", "home", "away", "neutral", "venue", "lines", "model", "kalshi", "big")})
+            r.update(date=int(dia), state="post", done=True, sh=x["sh"], sa=x["sa"], period=x["period"])
+            if any(x["lq"].values()):
+                r["lq"] = x["lq"]
+            if half.get(x["id"]):
+                r["half"] = half[x["id"]]
+            for t in (x["home"], x["away"]):
+                D["teams"].setdefault(t, {k: teams[t].get(k) for k in ("ab", "short", "color", "alt", "rec", "rank")})
+        if json.dumps(D, sort_keys=True) != antes:
+            os.makedirs(dirp, exist_ok=True); cambio = True
+            json.dump(D, open(p, "w"), separators=(",", ":"), ensure_ascii=False)
+            c = [aciertos(r) for r in D["games"].values()]
+            ind[dia] = [sum(a for a, _ in c), sum(n for _, n in c), len(c)]
+    if cambio:
+        json.dump(ind, open(os.path.join(dirp, "indice.json"), "w"), separators=(",", ":"))
+
+
 def guardar_vivo(reg, games, hoy):
     """data/registro/cbb_vivo_<año-mes>.json: fotos en vivo de la VPS. Fila: hora, segundos que faltan, local, visita,
     total de Kalshi, P(Más), local por más de x, P, P(gana local)."""
@@ -279,6 +319,10 @@ def main():
             log("   registro en vivo: error", e)
     ids = {g["id"] for g in games}
     califica(games, season)
+    try:
+        guardar_dias(games, teams, half)
+    except Exception as e:  # noqa: BLE001  (el historial nunca debe tumbar los datos)
+        log("   historial por día: error", e)
     usa = {t for g in games for t in (g["home"], g["away"])}
     for t in usa:
         teams[t].pop("name", None)

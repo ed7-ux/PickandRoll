@@ -76,24 +76,26 @@ function pastCuotasHTML(h, a) {
   if (!p || (L.total == null && L.spreadHome == null && !L.mlHome)) return "";
   const T = p.ph + p.pa, M = p.ph - p.pa, RT = r.hs + r.as, RM = r.hs - r.as;
   const K = a && a.k, nm = (t) => teamName(t);
+  // Solo estadísticas (sin las casas), como se guardó antes del partido; hasta el 21 dic el pronóstico guardado era ya ese
+  const p0 = h.pred || {}, E = p0.stats || (p0.v ? null : p0), stM = (x) => (E && E.sdM ? 1 - Phi((x - (E.ph - E.pa)) / E.sdM) : null), stT = (x) => (E && E.sdT ? 1 - Phi((x - (E.ph + E.pa)) / E.sdT) : null), de = (q, si) => (q == null ? null : si ? q : 1 - q);
   const kTot = (x) => { const l = (K && K.total) || []; const e = l.find((y) => y[0] === x); return e ? e[1] : null; };
   const kMar = (x) => { const l = ((K && K.spread) || []).filter((y) => y[0] === h.home || y[0] === h.away).map(([tm, s, q]) => (tm === h.home ? [s, q] : [-s, 1 - q])); const e = l.find((y) => y[0] === x); return e ? e[1] : null; };
   const rows = [];
   if (L.total != null) {
     const t0 = +L.total, po = 1 - Phi((t0 - T) / p.sdT), ov = po >= 0.5, f = fair(+L.over, +L.under), kz = kTot(t0);
-    rows.push({ kind: `Total ${r1(t0)}`, pick: `${ov ? "Más" : "Menos"} de ${r1(t0)}`, team: null, p: ov ? po : 1 - po, cs: f != null ? (ov ? f : 1 - f) : null, kz: kz != null ? (ov ? kz : 1 - kz) : null, o: ov ? L.over : L.under,
+    rows.push({ kind: `Total ${r1(t0)}`, pick: `${ov ? "Más" : "Menos"} de ${r1(t0)}`, team: null, st: de(stT(t0), ov), p: ov ? po : 1 - po, cs: f != null ? (ov ? f : 1 - f) : null, kz: kz != null ? (ov ? kz : 1 - kz) : null, o: ov ? L.over : L.under,
       r: RT === t0 ? "push" : (RT > t0) === ov ? "ok" : "ko", mv: a && a.lo && a.lo.total != null && +a.lo.total !== t0 ? `Línea ${r1(+a.lo.total)} → ${r1(t0)}` : "" });
   }
   if (L.spreadHome != null) {
     const S = +L.spreadHome, pc = 1 - Phi((-S - M) / p.sdM), hs = pc >= 0.5, ln = hs ? S : -S, f = fair(+L.spreadHomeOdds, +L.spreadAwayOdds), kz = kMar(-S);
-    rows.push({ kind: "Hándicap", pick: `${esc(nm(hs ? h.home : h.away))} ${ln > 0 ? "+" : ln < 0 ? "−" : ""}${r1(Math.abs(ln))}`, team: hs ? h.home : h.away, p: hs ? pc : 1 - pc,
+    rows.push({ kind: "Hándicap", pick: `${esc(nm(hs ? h.home : h.away))} ${ln > 0 ? "+" : ln < 0 ? "−" : ""}${r1(Math.abs(ln))}`, team: hs ? h.home : h.away, st: de(stM(-S), hs), p: hs ? pc : 1 - pc,
       cs: f != null ? (hs ? f : 1 - f) : null, kz: kz != null ? (hs ? kz : 1 - kz) : null, o: hs ? L.spreadHomeOdds : L.spreadAwayOdds,
       r: RM === -S ? "push" : (RM > -S) === hs ? "ok" : "ko", mv: a && a.lo && a.lo.spreadHome != null && +a.lo.spreadHome !== S ? `Línea ${hs ? "" : "rival "}${r1(+a.lo.spreadHome)} → ${r1(S)} (local)` : "" });
   }
   if (L.mlHome || L.mlAway) {
     const fh = p.pHome >= 0.5, f = fair(+L.mlHome, +L.mlAway), w = (K && K.win) || {};
     const kz = w[h.home] != null ? (fh ? w[h.home] : w[h.away]) : null;
-    rows.push({ kind: "Ganador", pick: esc(nm(fh ? h.home : h.away)), team: fh ? h.home : h.away, p: fh ? p.pHome : 1 - p.pHome, cs: f != null ? (fh ? f : 1 - f) : null, kz, o: fh ? L.mlHome : L.mlAway, r: (RM > 0) === fh ? "ok" : "ko", mv: "" });
+    rows.push({ kind: "Ganador", pick: esc(nm(fh ? h.home : h.away)), team: fh ? h.home : h.away, st: E ? de(E.pHome, fh) : null, p: fh ? p.pHome : 1 - p.pHome, cs: f != null ? (fh ? f : 1 - f) : null, kz, o: fh ? L.mlHome : L.mlAway, r: (RM > 0) === fh ? "ok" : "ko", mv: "" });
   }
   const g2 = rows.filter((x) => x.r !== "push"), ok = g2.filter((x) => x.r === "ok").length;
   const pct = (x, cls = "") => `<span class="${cls}">${x == null ? "—" : Math.round(x * 100) + "%"}</span>`;
@@ -103,7 +105,7 @@ function pastCuotasHTML(h, a) {
     <div class="cuh"><span>Stats</span><span>DK</span><span class="kz">Kalshi</span><span>Cuota</span></div>
     ${rows.map((c) => { const pc = Math.round(c.p * 100); return `<div class="cuit r-${c.r}"><div class="cubody">
       <div class="cutop"><div><small>${c.kind}</small><b>${c.team ? photoTeam(c.team) : ""}${c.pick}</b></div><div class="cup ${pc >= 55 ? "hi" : pc >= 52 ? "md" : "lo"}"><b>${pc}%</b><small>Predicción IA</small><em class="hres ${c.r}">${c.r === "ok" ? "✓ Se dio" : c.r === "ko" ? "✕ No se dio" : "= Se devuelve"}</em></div></div>
-      <div class="custrip">${pct(null)}${pct(c.cs)}${pct(c.kz, "kz")}<span class="o">${c.o ? fmtDec(+c.o) : "—"}</span></div>
+      <div class="custrip">${pct(c.st)}${pct(c.cs)}${pct(c.kz, "kz")}<span class="o">${c.o ? fmtDec(+c.o) : "—"}</span></div>
       ${c.mv ? `<div class="pills"><span class="pill">${c.mv}</span></div>` : ""}
     </div></div>`; }).join("")}
   </section>`;
