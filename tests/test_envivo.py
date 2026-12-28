@@ -8,6 +8,7 @@ import envivo  # noqa: E402
 m = lambda n, p, c="0.0", s="in": envivo.momento({"s": s, "n": n, "p": p, "c": c})  # noqa: E731
 assert m("STATUS_HALFTIME", 2) == 2 and m("STATUS_HALFTIME", 3, "12:00") == 2
 assert m("STATUS_END_PERIOD", 1) == 1 and m("STATUS_END_PERIOD", 2, "12:00") == 1 and m("STATUS_END_PERIOD", 3) == 3
+assert m("STATUS_END_PERIOD", 3, "4:59") is None and m("STATUS_HALFTIME", 3, "11:20") is None and m("STATUS_END_PERIOD", 3, "0.0") == 3
 assert m("STATUS_IN_PROGRESS", 3, "5:10") is None and m("STATUS_END_PERIOD", 4) is None and m("STATUS_FINAL", 4, s="post") is None
 c = lambda *p: envivo.calificar([*p, .5, None, None], 123, 113, "WAS")  # noqa: E731
 assert c("G", "WAS", None) == 1 and c("G", "POR", None) == 0

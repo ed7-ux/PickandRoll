@@ -560,7 +560,8 @@
   const clkSec = (t) => { const m = String(t || "").match(/^(\d+):(\d+)$/); return m ? +m[1] * 60 + +m[2] : null; };
   // Medio tiempo y fin de cuarto
   function pause(s) {
-    const n = String(s.tname || "").toUpperCase(), q = s.period || 0, zero = clkMin(s.clock, q) <= 0;
+    const n = String(s.tname || "").toUpperCase(), q = s.period || 0, m = clkMin(s.clock, q), zero = m <= 0;
+    if (m > 0.04 && m < (q > 4 ? 10 : 15)) return null;      // el reloj corre: ESPN dejó pegado el aviso de fin de cuarto
     if (/HALFTIME/.test(n) || (q === 2 && zero && s.state === "in")) return "Medio tiempo";
     if (/END_PERIOD|END_OF_PERIOD/.test(n) || (zero && s.state === "in" && q !== 4)) return q > 4 ? "Fin del tiempo extra" : `Fin del ${q}º cuarto`;
     return null;

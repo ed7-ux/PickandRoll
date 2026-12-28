@@ -29,6 +29,8 @@ def momento(m):
     if not m or m.get("s") != "in":
         return None
     n, p, r = str(m.get("n") or ""), int(m.get("p") or 0), _seg(m.get("c"))
+    if 2 < r < (300 if p > 4 else MAX):        # el reloj corre: ESPN dejó pegado «fin de cuarto» o «medio tiempo»
+        return None
     if "HALFTIME" in n:
         return 2
     if "END_PERIOD" in n and p > 1 and r >= MAX:

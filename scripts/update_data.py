@@ -1187,6 +1187,11 @@ def halftime(src, g, data, comp, stt):
     # Solo en el descanso (o el instante en que termina el 2º cuarto)
     if not (name == "STATUS_HALFTIME" or (period == 2 and name == "STATUS_END_PERIOD")):
         return None
+    try:                                       # ESPN a veces deja pegado el aviso con el reloj ya corriendo
+        if 2 < float((comp.get("status") or {}).get("clock") or 0) < 720:
+            return None
+    except (TypeError, ValueError):
+        pass
     teams = {}
     for c in comp.get("competitors", []):
         a = abbr(c["team"]["abbreviation"])

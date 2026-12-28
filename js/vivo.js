@@ -36,8 +36,10 @@ function vvKalshi(g) {
 }
 // Reloj: cuarto, segundos por jugar del cuarto y del partido, y si están en descanso
 function vvClock(lb) {
-  const ck = lb.clk || {}, nm = String(lb.tname || ""); let p = ck.p || 1;
+  const ck = lb.clk || {}; let nm = String(lb.tname || ""), p = ck.p || 1;
   const r = Math.max(0, Math.min(p > 4 ? 300 : 720, Math.round(clkMin(ck.c) * 60))), zero = !!ck.c && r <= 0;
+  // ESPN a veces deja pegado «fin de cuarto» o «medio tiempo» con el reloj ya corriendo: manda el reloj (Pacers @ Nuggets, 27 dic 2026)
+  if (/HALFTIME|END_PERIOD/.test(nm) && ck.c && r > 2 && r < (p > 4 ? 300 : 720)) nm = "";
   // En el descanso ESPN a veces ya pone el cuarto que sigue con el reloj lleno: el que terminó es el anterior
   if (/HALFTIME/.test(nm)) p = 2; else if (/END_PERIOD/.test(nm) && p > 1 && r >= (p > 4 ? 300 : 720)) p--;
   const brk = /HALFTIME|END_PERIOD/.test(nm) || (zero && lb.state === "in");

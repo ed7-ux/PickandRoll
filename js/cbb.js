@@ -105,7 +105,7 @@
   const row = (ic, k, v, sub, p, res) => `<div class="nf-row">${ic}<div class="grow"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="nfsub">${sub}</div>` : ""}</div>${res || ""}${pct(p)}</div>`;
   const empty = (t) => `<div class="nf-empty">${t}</div>`;
   // Descanso, fin de la primera mitad o prórroga por empezar
-  function pausa(g) { if (g.state !== "in") return null; const n = String(g.tname || "").toUpperCase(), c = reloj(g.clock); if (/HALFTIME/.test(n) || (g.period === 1 && c === 0)) return "Medio tiempo"; if (/END_PERIOD/.test(n) && g.period >= 2) return "Fin del tiempo"; return null; }
+  function pausa(g) { if (g.state !== "in") return null; const n = String(g.tname || "").toUpperCase(), c = reloj(g.clock); if (c > 2 && c < (g.period > 2 ? 300 : 1200)) return null; if (/HALFTIME/.test(n) || (g.period === 1 && c === 0)) return "Medio tiempo"; if (/END_PERIOD/.test(n) && g.period >= 2) return "Fin del tiempo"; return null; }
 
   // ---------------------------------------------------------------- cálculo en vivo (igual que cbb_model.py)
   function kv(t) { const K = LIVE; t = Math.max(K[K.length - 1][0], Math.min(K[0][0], t)); for (let i = 1; i < K.length; i++) if (t >= K[i][0]) { const a = K[i], b = K[i - 1], w = (t - a[0]) / ((b[0] - a[0]) || 1); return a.slice(1).map((x, n) => x + w * (b[n + 1] - x)); } return K[K.length - 1].slice(1); }
