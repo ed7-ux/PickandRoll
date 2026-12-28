@@ -887,7 +887,9 @@
       else if (L.total != null) { const po = pOverL(L.total); rows += row(sumIcon, "Total · línea de antes", `${po >= 0.5 ? "Más" : "Menos"} de ${r1(L.total)}`, `Esperamos ${Math.round(c.T)} puntos`, po >= 0.5 ? po : 1 - po); }
       // ★ Valor en vivo contra Kalshi (cuota 1.7+)
       if (KL) {
-        let best = null; const tv = (o) => { if (o.v != null && o.v < 1000) return; const odds = 1 / o.kp; if (odds >= 1.7 && odds <= 3.2 && o.p - o.kp >= 0.04 && o.p - o.kp <= 0.12 && (!best || o.p - o.kp > best.ev)) best = Object.assign(o, { odds, ev: o.p - o.kp }); };
+        let best = null;      // solo del mismo lado que el análisis de arriba (nunca "Más" arriba y "Menos" aquí)
+        const vS = KL.sp ? KL.sp.x : DL && DL.spreadHome != null ? -DL.spreadHome : L.spreadHome != null ? -L.spreadHome : null, vT = KL.tot ? KL.tot.L : DL && DL.total != null ? DL.total : L.total, casa = vS == null || pHomeBy(vS) >= 0.5, mas = vT == null || pOverL(vT) >= 0.5;
+        const tv = (o) => { if (o.tm ? (o.tm === g.home) !== casa : o.txt.startsWith("Más") !== mas) return; if (o.v != null && o.v < 1000) return; const odds = 1 / o.kp; if (odds >= 1.7 && odds <= 3.2 && o.p - o.kp >= 0.04 && o.p - o.kp <= 0.12 && (!best || o.p - o.kp > best.ev)) best = Object.assign(o, { odds, ev: o.p - o.kp }); };
         KL.spAll.forEach((r) => { const ph = pHomeBy(r.x); tv({ tm: g.home, txt: `${tShort(g.home)} ${sg(-r.x)}`, p: ph, kp: r.p, v: r.v }); tv({ tm: g.away, txt: `${tShort(g.away)} ${sg(r.x)}`, p: 1 - ph, kp: 1 - r.p, v: r.v }); });
         KL.totAll.forEach((r) => { const po = pOverL(r.L); tv({ tm: null, txt: `Más de ${r1(r.L)}`, p: po, kp: r.p, v: r.v }); tv({ tm: null, txt: `Menos de ${r1(r.L)}`, p: 1 - po, kp: 1 - r.p, v: r.v }); });
         if (best) liveVal = `<section class="nf-val">${best.tm ? crest(best.tm) : sumIcon}<div style="flex-grow:1"><div class="t">★ VALOR EN VIVO · CUOTA 1.7+</div><b class="v">${e(best.txt)}</b></div><div class="o"><b>${best.odds.toFixed(2)}</b><div>IA ${pc(best.p)}% · Kalshi ${pc(best.kp)}%</div></div></section>`;

@@ -157,7 +157,10 @@
   const pre = (m) => ({ T: m.exp, sdT: SDT, M: m.margin, sdM: SDM, ot: true });
   // ★ Valor: cuota de 1.7 o más donde la IA da al menos 4 puntos más que la casa
   function valor(g, v, pH, KM, L, titulo) {
-    let b = null; const add = (tm, txt, p, kp, bk, vol) => { const o = 1 / kp; if ((vol != null && vol < 1000) || !(o >= 1.7 && o <= 3) || p - kp < 0.04 || p - kp > 0.12) return; if (!b || p - kp > b.ev) b = { tm, txt, p, kp, bk, o, ev: p - kp }; };
+    // Solo del mismo lado que el análisis de arriba (nunca "Más" arriba y "Menos" aquí). En vivo se muestra una línea; antes del partido, la de Kalshi y la de DraftKings
+    const G = g.lines || {}, ls = (a, x) => { const r = [a, x].filter((y) => y != null); return L ? r : r.slice(0, 1); };
+    const xs = ls(KM.sp && KM.sp.x, G.spreadHome != null ? -G.spreadHome : null), xt = ls(KM.tot && KM.tot.L, G.total), mismo = (tm, txt) => (/ gana$/.test(txt) ? (pH >= 0.5) === (tm === g.home) : tm ? xs.every((x) => (por(v, x) >= 0.5) === (tm === g.home)) : xt.every((x) => (mas(v, x) >= 0.5) === txt.startsWith("Más")));
+    let b = null; const add = (tm, txt, p, kp, bk, vol) => { const o = 1 / kp; if (!mismo(tm, txt) || (vol != null && vol < 1000) || !(o >= 1.7 && o <= 3) || p - kp < 0.04 || p - kp > 0.12) return; if (!b || p - kp > b.ev) b = { tm, txt, p, kp, bk, o, ev: p - kp }; };
     if (KM.winH != null) { add(g.home, `${nm(g.home)} gana`, pH, KM.winH, "Kalshi"); add(g.away, `${nm(g.away)} gana`, 1 - pH, 1 - KM.winH, "Kalshi"); }
     KM.spAll.forEach((r) => { const q = por(v, r.x); add(g.home, `${nm(g.home)} ${sg(-r.x)}`, q, r.p, "Kalshi", r.v); add(g.away, `${nm(g.away)} ${sg(r.x)}`, 1 - q, 1 - r.p, "Kalshi", r.v); });
     KM.totAll.forEach((r) => { const q = mas(v, r.L); add(null, `Más de ${r1(r.L)}`, q, r.p, "Kalshi", r.v); add(null, `Menos de ${r1(r.L)}`, 1 - q, 1 - r.p, "Kalshi", r.v); });

@@ -123,7 +123,9 @@ function vvEquipos(g, v, sh, sa, ex) {
 function vvValor(g, c) {
   if (!c.K) return ""; let b = null;
   // Mismas reglas que en el medio tiempo: cuota de 1.7 a 2.2, ventaja de 3 a 12 puntos y línea con movimiento en Kalshi
-  const add = (t, txt, p, kp, v) => { const o = 1 / kp; if ((v != null && v < 2000) || o < 1.7 || o > 2.2 || p - kp < 0.03 || p - kp > 0.12) return; if (!b || p - kp > b.p - b.kp) b = { t, txt, p, kp, o }; };
+  // Solo del mismo lado que el análisis de arriba (nunca "Más" arriba y "Menos" aquí)
+  const B = vvBase(g) || {}, xS = c.K.mainS ? c.K.mainS.x : B.S, xT = c.K.mainT ? c.K.mainT.x : B.L, casa = xS == null || NL.por(c.v, xS) >= 0.5, mas = xT == null || NL.mas(c.v, xT) >= 0.5;
+  const add = (t, txt, p, kp, v) => { const o = 1 / kp; if ((t ? (t === g.home) !== casa : txt.startsWith("Más") !== mas) || (v != null && v < 2000) || o < 1.7 || o > 2.2 || p - kp < 0.03 || p - kp > 0.12) return; if (!b || p - kp > b.p - b.kp) b = { t, txt, p, kp, o }; };
   c.K.sp.forEach((r) => { const q = NL.por(c.v, r.x); add(g.home, `${teamName(g.home)} ${vvSg(-r.x)}`, q, r.p, r.v); add(g.away, `${teamName(g.away)} ${vvSg(r.x)}`, 1 - q, 1 - r.p, r.v); });
   c.K.tot.forEach((r) => { const q = NL.mas(c.v, r.x); add(null, `Más de ${r1(r.x)}`, q, r.p, r.v); add(null, `Menos de ${r1(r.x)}`, 1 - q, 1 - r.p, r.v); });
   return b ? `<section class="nf-val">${b.t ? vvCrest(b.t) : vvSum}<div style="flex-grow:1"><div class="t">★ VALOR EN VIVO</div><b class="v">${esc(b.txt)}</b></div><div class="o"><b>${b.o.toFixed(2)}</b><div>IA ${Math.round(b.p * 100)}% · Kalshi ${Math.round(b.kp * 100)}%</div></div></section>` : "";
