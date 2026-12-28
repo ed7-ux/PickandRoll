@@ -28,14 +28,28 @@
   const reloj = (c) => { const t = String(c == null ? "" : c).trim(); if (!t) return null; if (t.includes(":")) { const [a, b] = t.split(":"); return (parseFloat(a) || 0) * 60 + (parseFloat(b) || 0); } return parseFloat(t) || 0; };
   const avance = (x) => (x.state === "post" ? 1e6 : x.state === "in" ? (x.period || 1) * 2000 - (reloj(x.clock) ?? 1200) : 0);
   // Nunca retrocede: solo se acepta un dato que va igual o más adelante en el partido
-  function pon(g, v, t) { if (avance(v) < avance(g) && Date.now() - (g.vT || 0) < 12e4) return; for (const k of LK) if (v[k] != null) g[k] = v[k]; g.vT = t || Date.now(); }
+  function pon(g, v, t) { if (avance(v) < avance(g) && Date.now() - (g.vT || 0) < 12e4) return; const ck0 = g.clock, p0 = g.period; for (const k of LK) if (v[k] != null) g[k] = v[k]; g.vT = t || Date.now(); if (g.clock !== ck0 || g.period !== p0) g.ckT = Date.now(); }
+  // Reloj corrido: ESPN solo manda la hora en cada jugada (salta 10 s en promedio, a veces 25). Entre jugadas corre solo, segundo a segundo,
+  // y se detiene en faltas, tiempos fuera, balones perdidos y tiros libres. Es solo para la vista: el análisis usa el reloj de ESPN
+  const PARA = /foul|time ?out|turnover|free ?throw|dead ball|end |violation|jumpball|not available|review|challenge|subst/i;
+  function relojVivo(g) {
+    const b = reloj(g.clock) || 0; if (g.state !== "in" || !b || pausa(g)) return b;
+    const fin = g.period >= 2 && b < 60 && /shot|dunk|layup|made/i.test(g.lp || ""), corre = !!g.lp && Date.now() - (g.dT || 0) < 15e3 && !PARA.test(g.lp) && !fin;      // en el último minuto la canasta también lo detiene
+    if (corre && (!g.corria || !g.ckT)) g.ckT = Date.now(); g.corria = corre;      // se reanudó: cuenta desde ahora
+    const x = corre ? Math.max(1, b - Math.min(25, Math.floor((Date.now() - g.ckT) / 1000))) : b, m = g.ckM;
+    if (corre && m && m.p === g.period && x > m.v && x - m.v <= 8 && Date.now() - m.t < 12e3) return m.v;      // nos adelantamos un poco: espera, no retrocede
+    if (!m || m.p !== g.period || m.v !== x) g.ckM = { p: g.period, v: x, t: Date.now() }; return x;
+  }
+  const relojTxt = (g) => { const x = relojVivo(g); return `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`; };
+  function pinta() { const s = on && D && !document.hidden && document.getElementById("cbCk"), g = s && game(); if (g) { const t = relojTxt(g); if (s.textContent !== t) s.textContent = t; }
+    const a = on && document.getElementById("cbAct"); if (a && a.textContent !== actTxt()) a.textContent = actTxt(); }
   async function load() {
     let n = null;
     for (let i = 0; i < 3 && !n; i++) { n = await j("data/cbb.json?h=" + Math.floor(Date.now() / 12e4) + (i ? "&r=" + i : "")); if (!n) await new Promise((ok) => setTimeout(ok, 700 * (i + 1))); }
     if (!n && !D && window.caches) { try { const c = await caches.match("data/cbb.json"); if (c) n = await c.json(); } catch (x) { /* sin copia */ } }
     if (!n) return !!D;
     const old = new Map((D ? D.games : []).map((g) => [g.id, g]));
-    for (const g of n.games) { const o = old.get(g.id); if (o && (avance(o) > avance(g) || (o.state === "in" && avance(o) === avance(g)))) { for (const k of LK.concat("vT", "dT")) g[k] = o[k]; } if (o && o.kalshiLive) g.kalshiLive = o.kalshiLive; }
+    for (const g of n.games) { const o = old.get(g.id); if (o && (avance(o) > avance(g) || (o.state === "in" && avance(o) === avance(g)))) { for (const k of LK.concat("vT", "dT", "ckT", "ckM", "lp", "corria")) g[k] = o[k]; } if (o && o.kalshiLive) g.kalshiLive = o.kalshiLive; }
     if (D && D.half) n.half = Object.assign({}, n.half, D.half);
     D = n; return true;
   }
@@ -57,15 +71,17 @@
     const ev = x.events ? x.events[0] : x, c = ((ev || {}).competitions || [])[0]; if (!c) return;
     const s = c.status || ev.status || {}, ty = s.type || {}, S = {}; (c.competitors || []).forEach((k) => { S[k.homeAway] = k; }); if (!S.home || !S.away || !ty.state || ty.state === "pre") return;
     const lq = (k) => (k.linescores || []).map((q) => +q.value || 0);
+    const lp = ((c.situation || {}).lastPlay || {}); g.lp = String((lp.type || {}).text || lp.text || "");
     pon(g, { state: ty.state, done: !!ty.completed, sh: +S.home.score || 0, sa: +S.away.score || 0, period: s.period || 0, clock: s.displayClock || "", tname: ty.name || "", detail: ty.shortDetail || "", lq: { h: lq(S.home), a: lq(S.away) } }, Date.now()); g.dT = Date.now(); return true;
   }
-  // Marcador rápido: cada 5 s mientras ves En vivo; si ESPN falla, descansa 20 s y sigue la VPS
-  let pulsando = false, pausaT = 0;
+  // Marcador rápido: cada 3 s mientras ves En vivo; si ESPN falla 3 veces seguidas, descansa 20 s y sigue la VPS
+  let pulsando = false, pausaT = 0, fallos = 0;
+  const actTxt = () => fallos < 3 ? "act. cada 3 s" : "act. cada 20 s";      // 20 s solo cuando ESPN de verdad no contesta
   async function pulso() {
     const g = on && D && st.tab === "live" && !document.hidden && !pulsando && Date.now() > pausaT ? game() : null;
     if (!g || !(g.state === "in" || (g.state === "pre" && mins(g) < 0 && mins(g) > -240))) return;
     pulsando = true; const foto = () => JSON.stringify([LK.map((k) => g[k]), !!g.dT]), a = foto();
-    try { if (await espn(g) === false) pausaT = Date.now() + 2e4; else if (foto() !== a && on && !typing()) { const y = window.scrollY; render(); window.scrollTo(0, y); } } finally { pulsando = false; }
+    try { const r = await espn(g); fallos = r === true ? 0 : fallos + 1; if (r === false) { if (fallos >= 3) pausaT = Date.now() + 2e4; } else if (foto() !== a && on && !typing()) { const y = window.scrollY; render(); window.scrollTo(0, y); } } finally { pulsando = false; }
   }
   const typing = () => escribiendo();      // está en base.js (en GitHub este archivo corre solo, sin pantalla)
   async function tick(force) {
@@ -89,7 +105,7 @@
       if (!lista().length) st.big = false;
       elige(); if (on) render(); tick(true); pulso();
       if (!timers) {
-        timers = true; setInterval(tick, 2e4); setInterval(pulso, 5e3);
+        timers = true; setInterval(tick, 2e4); setInterval(pulso, 3e3); setInterval(pinta, 1e3);
         setInterval(async () => { if (on && !typing() && document.visibilityState === "visible") { const y = window.scrollY; await load(); await vivo(); render(); window.scrollTo(0, y); } }, 3e5);
         const wake = () => { if (on && document.visibilityState === "visible") tick(true); };
         document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
@@ -277,10 +293,10 @@
   }
   function liveView(g) {
     if (g.state === "pre") { const n = D.games.filter((x) => x.state === "in").length; return empty(`${n ? `Hay ${n} partido${n > 1 ? "s" : ""} en vivo: elígelo arriba.<br>` : ""}<b>${e(nm(g.away))} @ ${e(nm(g.home))}</b> empieza ${e(when(g.utc))}.<br>El análisis en vivo aparece al empezar.`); }
-    const fin = g.done || g.state === "post", ps = pausa(g), KL = g.kalshiLive && !fin && Date.now() - Date.parse(g.kalshiLive.t) < 18e4 ? kMain(g, g.kalshiLive) : kMain(g, null), _ = ["sp", "tot"].forEach((k) => { if (!sirve(KL[k])) delete KL[k]; }), c0 = fin ? null : ahora(g), c = c0 && mezcla(g, c0, KL), hf = ps === "Medio tiempo" ? (D.half || {})[g.id] : null, pH = c && (hf ? (hf.win[0] === g.home ? hf.win[1] : 1 - hf.win[1]) : c.pH), col = colores(g), ck = String(g.clock || "").includes(":") ? g.clock : `0:${String(Math.floor(reloj(g.clock) || 0)).padStart(2, "0")}`;
+    const fin = g.done || g.state === "post", ps = pausa(g), KL = g.kalshiLive && !fin && Date.now() - Date.parse(g.kalshiLive.t) < 18e4 ? kMain(g, g.kalshiLive) : kMain(g, null), _ = ["sp", "tot"].forEach((k) => { if (!sirve(KL[k])) delete KL[k]; }), c0 = fin ? null : ahora(g), c = c0 && mezcla(g, c0, KL), hf = ps === "Medio tiempo" ? (D.half || {})[g.id] : null, pH = c && (hf ? (hf.win[0] === g.home ? hf.win[1] : 1 - hf.win[1]) : c.pH), col = colores(g), ck = `<span id="cbCk">${relojTxt(g)}</span>`;
     const q = fin ? "Final" : ps || (g.period > 2 ? `${g.period > 3 ? `${g.period - 2}º tiempo` : "Tiempo"} extra · ` + ck : `${g.period || 1}ª mitad · ${ck}`), old = Date.now() - (g.vT || Date.parse(D.updated)) > 9e4;
     const tm = (a) => `<div class="nftm">${crest(a, "l")}<span>${nmR(a)}</span></div>`;
-    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ps ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${e(q)}</span><span style="flex-grow:1"></span><span>${fin ? "" : old ? "⟳ actualizando…" : Date.now() - (g.dT || 0) < 3e4 ? "act. cada 5 s" : "act. cada 20 s"}</span></div>
+    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ps ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${q}</span><span style="flex-grow:1"></span><span>${fin ? "" : old ? "⟳ actualizando…" : `<span id="cbAct">${actTxt()}</span>`}</span></div>
       <div class="nfsc">${tm(g.away)}<div class="nfbig">${g.sa}<span>–</span>${g.sh}</div>${tm(g.home)}</div>
       ${c ? `<div class="nfwp"><div><span>Probabilidad de ganar</span><b>${e(T(g.away).ab)} ${pc(1 - pH)}% · ${e(T(g.home).ab)} ${pc(pH)}%</b></div><i style="background:${col[1]}"><s style="width:${pc(1 - pH)}%;background:${col[0]}"></s></i></div>` : ""}</section>`;
     if (fin) { const m = g.model; return board + `<section class="nf-card"><div class="nf-h"><b>¿Se cumplió el análisis de antes?</b></div>${filaG(g, m.pWinHome)}${m.pCoverHome != null ? filaH(g, m.pCoverHome, -m.spreadHome, "Hándicap") : ""}${m.pOver != null ? filaT(g, m.pOver, m.total, "Total") : ""}</section>` + descanso(g); }
