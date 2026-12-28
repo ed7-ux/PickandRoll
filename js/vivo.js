@@ -6,6 +6,8 @@ const vvCrest = (t, cls = "") => `<img class="nf-crest ${cls}" src="https://a.es
 const vvSum = '<span class="nf-crest" style="font-size:13px" aria-hidden="true">Σ</span>';
 const vvChip = (r) => (r ? `<span class="nf-res ${r}">${r === "ok" ? "✓ Acertó" : r === "ko" ? "✕ Falló" : "Empate"}</span>` : "");
 const vvRow = (ic, k, v, sub, p, res) => `<div class="nf-row">${ic}<div class="grow"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="nfsub">${sub}</div>` : ""}</div>${res || ""}<div class="nf-pct${p < 0.55 ? " mid" : ""}"><b>${Math.round(p * 100)}%</b><i><s style="width:${Math.round(p * 100)}%"></s></i></div></div>`;
+// Cuota de Kalshi en vivo (1 entre su precio) de la misma línea que se muestra; sin línea en vivo no sale nada
+const vvCuo = (p) => { const o = p > 0 ? 1 / p : 0; return o > 1 && o < 100 ? `<span class="nf-cuo"><small>Cuota</small><b>${o.toFixed(2)}</b></span>` : ""; };
 // Estado del partido para esta pestaña: pre | in | post
 function vvState(g) {
   const lb = liveBox[g.id] || {};
@@ -108,7 +110,7 @@ function vvEquipos(g, v, sh, sa, ex) {
     const q = ya > L ? 1 : Math.min(0.99, Math.max(0.01, NL.equipoMas(v, h, L))), mas = q >= 0.5, p = mas ? q : 1 - q, falta = Math.max(0, Math.floor(L) + 1 - ya);
     let esp = ex ? (h ? ex.h : ex.a) : Math.round(e); if (mas && esp <= L) esp = Math.floor(L) + 1; else if (!mas && esp >= L) esp = Math.max(ya, Math.ceil(L) - 1);
     return `<div class="vveq"><div class="vveh">${vvCrest(t)}<div class="grow"><b>${esc(teamName(t))}</b><small>lleva ${ya} · ${falta ? `le faltan ${falta} para el Más` : "ya pasó la línea"}</small></div><div class="vvee"><small>Esperamos</small><b>${esp}</b></div></div>
-      <div class="vvel"><div class="vvst"><button data-eq="${t}" data-d="-1" aria-label="Bajar la línea de ${esc(teamName(t))}">−</button><b>${r1(L)}</b><button data-eq="${t}" data-d="1" aria-label="Subir la línea de ${esc(teamName(t))}">+</button></div><span class="grow">${ya > L ? "✓ Ya se dio" : mas ? "Más" : "Menos"}${kp && ya <= L ? `<small>Kalshi ${Math.round((mas ? kp.p : 1 - kp.p) * 100)}%</small>` : ""}</span><b class="vvep${p < 0.55 ? " mid" : ""}">${Math.round(p * 100)}%</b></div>
+      <div class="vvel"><div class="vvst"><button data-eq="${t}" data-d="-1" aria-label="Bajar la línea de ${esc(teamName(t))}">−</button><b>${r1(L)}</b><button data-eq="${t}" data-d="1" aria-label="Subir la línea de ${esc(teamName(t))}">+</button></div><span class="grow">${ya > L ? "✓ Ya se dio" : mas ? "Más" : "Menos"}${kp && ya <= L ? `<small>Kalshi ${Math.round((mas ? kp.p : 1 - kp.p) * 100)}%</small>` : ""}</span>${kp && ya <= L ? vvCuo(mas ? kp.p : 1 - kp.p) : ""}<b class="vvep${p < 0.55 ? " mid" : ""}">${Math.round(p * 100)}%</b></div>
       <small class="vvor">${org}</small>
       <i class="vveb"><s style="width:${Math.min(100, ya / Math.max(e, L) * 100).toFixed(1)}%;background:${col[h ? 1 : 0]}"></s></i></div>`;
   };
@@ -149,9 +151,9 @@ function vivoHTML(g) {
   // Marcador esperado: nunca contradice al ganador, el hándicap, el total ni los puntos por equipo que se marcan abajo
   const xS = K && K.mainS ? K.mainS.x : B.S, xT = K && K.mainT ? K.mainT.x : B.L, me = (t, h) => { const k = K && K.mainE[t]; return k ? [k.x, NL.equipoMas(c.v, h, k.x) >= 0.5] : null; };
   const ex = NL.esperado({ T: c.v.T, M: c.v.M, sa, sh, hw: f, xS, s: NL.por(c.v, xS) >= 0.5, xT, o: NL.mas(c.v, xT) >= 0.5, eA: me(g.away, false), eH: me(g.home, true) }), fa = ex.a, fh = ex.h;
-  let rows = vvRow(vvCrest(f ? g.home : g.away), "Ganador (ML)", `${esc(f ? H : A)} gana`, K && K.win != null ? `Kalshi ${P(f ? K.win : 1 - K.win)}%` : "", f ? c.pH : 1 - c.pH);
-  { const x = K && K.mainS ? K.mainS.x : B.S, q = vv99(NL.por(c.v, x)), h = q >= 0.5; rows += vvRow(vvCrest(h ? g.home : g.away), `Hándicap · ${K && K.mainS ? "Kalshi en vivo" : "línea de antes"}`, `${esc(h ? H : A)} ${vvSg(h ? -x : x)}`, K && K.mainS ? `Kalshi ${P(h ? K.mainS.p : 1 - K.mainS.p)}%` : "", h ? q : 1 - q); }
-  { const x = K && K.mainT ? K.mainT.x : B.L, q = sh + sa > x ? 1 : vv99(NL.mas(c.v, x)), o = q >= 0.5; rows += vvRow(vvSum, `Total · ${K && K.mainT ? "Kalshi en vivo" : "línea de antes"}`, `${o ? "Más" : "Menos"} de ${r1(x)}`, `Esperamos ${fa + fh}${K && K.mainT ? ` · Kalshi ${P(o ? K.mainT.p : 1 - K.mainT.p)}%` : ""}`, o ? q : 1 - q); }
+  let rows = vvRow(vvCrest(f ? g.home : g.away), "Ganador (ML)", `${esc(f ? H : A)} gana`, K && K.win != null ? `Kalshi ${P(f ? K.win : 1 - K.win)}%` : "", f ? c.pH : 1 - c.pH, K && K.win != null ? vvCuo(f ? K.win : 1 - K.win) : "");
+  { const x = K && K.mainS ? K.mainS.x : B.S, q = vv99(NL.por(c.v, x)), h = q >= 0.5; rows += vvRow(vvCrest(h ? g.home : g.away), `Hándicap · ${K && K.mainS ? "Kalshi" : "línea de antes"}`, `${esc(h ? H : A)} ${vvSg(h ? -x : x)}`, K && K.mainS ? `Kalshi ${P(h ? K.mainS.p : 1 - K.mainS.p)}%` : "", h ? q : 1 - q, K && K.mainS ? vvCuo(h ? K.mainS.p : 1 - K.mainS.p) : ""); }
+  { const x = K && K.mainT ? K.mainT.x : B.L, q = sh + sa > x ? 1 : vv99(NL.mas(c.v, x)), o = q >= 0.5; rows += vvRow(vvSum, `Total · ${K && K.mainT ? "Kalshi" : "línea de antes"}`, `${o ? "Más" : "Menos"} de ${r1(x)}`, `Esperamos ${fa + fh}${K && K.mainT ? `<br>Kalshi ${P(o ? K.mainT.p : 1 - K.mainT.p)}%` : ""}`, o ? q : 1 - q, K && K.mainT && sh + sa <= x ? vvCuo(o ? K.mainT.p : 1 - K.mainT.p) : ""); }
   return board + `<section class="nf-card"><div class="nf-h"><b style="white-space:nowrap">Análisis IA en vivo</b><small><span style="white-space:nowrap">esperado ${fa}–${fh} <b style="color:var(--txt);font-size:inherit">= ${fa + fh}</b></span></small></div>${rows}</section>` + vvEquipos(g, c.v, sh, sa, ex) + qc + vvValor(g, c) + props
     + (D.half && D.half[g.id] && (ck.p > 2) ? vvHalf(g) : "");
 }
