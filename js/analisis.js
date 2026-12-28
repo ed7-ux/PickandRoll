@@ -162,7 +162,6 @@ function renderPast() {
     const pl = pastLeaders(st.pGid), plG = pl.filter((x) => x[7] === 0 || x[7] === 1);
     const secs = [["ia", "Análisis IA", cs.length ? [iaOk, cs.length] : null], ["cu", "Cuotas", sc(cuH)], ["mt", "Medio tiempo", sc(half)], ["li", "Líderes (props)", plG.length ? [plG.filter((x) => x[7] === 1).length, plG.length] : null]];
     const ps = secs.find((x) => x[0] === st.pSec) ? st.pSec : "ia";
-    const s3 = secs.filter((x) => x[0] === "ia" || x[0] === "mt"), totOk = s3.reduce((t, x) => t + (x[2] ? x[2][0] : 0), 0), totN = s3.reduce((t, x) => t + (x[2] ? x[2][1] : 0), 0);
     const homeWon = h.res.hs > h.res.as;
     const secHTML = ps === "ia" ? `<div class="pia">${finalCardHTML(h)}</div>` : ps === "cu" ? (cuH || `<section class="card"><h2>Cuotas</h2><p class="note">De este partido no quedaron guardadas las líneas.</p></section>`)
       : ps === "mt" ? (half || `<section class="card"><h2>Medio tiempo</h2><p class="note">No hubo análisis del medio tiempo en este partido.</p></section>`) : pastLeadersHTML(st.pGid, h);
@@ -170,8 +169,7 @@ function renderPast() {
       <section class="card pfin">
         <div class="pfinh"><span>TERMINÓ</span><span>${new Date(h.utc).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" })}</span></div>
         <div class="herosc"><div>${photoTeam(h.away)}<small>${esc(A2)}</small></div><b><span class="${homeWon ? "lost" : ""}">${h.res.as}</span><i>–</i><span class="${homeWon ? "" : "lost"}">${h.res.hs}</span></b><div>${photoTeam(h.home)}<small>${esc(H2)}</small></div></div>
-        <div class="pmenu"><div class="pmenuh"><span>Aciertos del partido</span><b>${totOk} de ${totN}</b></div>
-          ${secs.map(([k2, l, v]) => `<button data-psec="${k2}" aria-pressed="${k2 === ps}"><span>${l}</span><b class="${v ? (v[0] / v[1] >= 0.5 ? "ok" : "ko") : ""}">${v ? `${v[0]} de ${v[1]}` : "—"}</b><i>${k2 === ps ? "●" : "›"}</i></button>`).join("")}
+        <div class="pmenu">${secs.map(([k2, l, v]) => `<button data-psec="${k2}" aria-pressed="${k2 === ps}"><span>${l}</span><b class="${v ? (v[0] / v[1] >= 0.5 ? "ok" : "ko") : ""}">${v ? `${v[0]} de ${v[1]}` : "—"}</b><i>${k2 === ps ? "●" : "›"}</i></button>`).join("")}
         </div>
       </section>
       ${secHTML}

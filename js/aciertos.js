@@ -20,12 +20,10 @@ function rdCal(rows, days, day, s) {
 const rdDe = (v) => (v && v[1] ? `${v[0]} de ${v[1]}` : "—"), rdCls = (v) => (v && v[1] ? (v[0] / v[1] >= 0.5 ? "ok" : "ko") : "");
 // c = { utc, extra, away: [escudo, nombre], home, sa, sh, secs: [[clave, texto, [aciertos, total]]], sel }
 function pasadoHTML(c) {
-  const s3 = c.secs.filter((x) => x[0] === "ia" || x[0] === "mt"), t =      // Cuotas son los mismos picks de Análisis IA: se cuentan una vez
-     [0, 1].map((i) => s3.reduce((a, x) => a + (x[2] ? x[2][i] : 0), 0)), hw = c.sh > c.sa;
+  const hw = c.sh > c.sa;
   return `<section class="card pfin"><div class="pfinh"><span>TERMINÓ${c.extra ? " · TIEMPO EXTRA" : ""}</span><span>${new Date(c.utc).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" })}</span></div>
     <div class="herosc"><div>${c.away[0]}<small>${c.away[1]}</small></div><b><span class="${hw ? "lost" : ""}">${c.sa}</span><i>–</i><span class="${hw ? "" : "lost"}">${c.sh}</span></b><div>${c.home[0]}<small>${c.home[1]}</small></div></div>
-    <div class="pmenu"><div class="pmenuh"><span>Aciertos del partido</span><b>${rdDe(t)}</b></div>
-      ${c.secs.map(([k, l, v]) => `<button data-csec="${k}" aria-pressed="${k === c.sel}"><span>${l}</span><b class="${rdCls(v)}">${rdDe(v)}</b><i>${k === c.sel ? "●" : "›"}</i></button>`).join("")}</div></section>`;
+    <div class="pmenu">${c.secs.map(([k, l, v]) => `<button data-csec="${k}" aria-pressed="${k === c.sel}"><span>${l}</span><b class="${rdCls(v)}">${rdDe(v)}</b><i>${k === c.sel ? "●" : "›"}</i></button>`).join("")}</div></section>`;
 }
 // Cuotas de un partido pasado: lo que dijo la IA contra las líneas finales de DraftKings y Kalshi. nm(equipo), escudo(equipo)
 function cuotasPasado(g, nm, escudo) {
