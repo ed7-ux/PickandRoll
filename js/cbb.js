@@ -105,7 +105,7 @@
   const row = (ic, k, v, sub, p, res) => `<div class="nf-row">${ic}<div class="grow"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="nfsub">${sub}</div>` : ""}</div>${res || ""}${pct(p)}</div>`;
   const empty = (t) => `<div class="nf-empty">${t}</div>`;
   // Descanso, fin de la primera mitad o prórroga por empezar
-  function pausa(g) { if (g.state !== "in") return null; const n = String(g.tname || "").toUpperCase(), c = reloj(g.clock); if (c > 2 && c < (g.period > 2 ? 300 : 1200)) return null; if (/HALFTIME/.test(n) || (g.period === 1 && c === 0)) return "Medio tiempo"; if (/END_PERIOD/.test(n) && g.period >= 2) return "Fin del tiempo"; return null; }
+  function pausa(g) { if (g.state !== "in") return null; const n = String(g.tname || "").toUpperCase(), c = reloj(g.clock); if (c > 2 && c < (g.period > 2 ? 300 : 1200)) return null; if (/HALFTIME/.test(n) || (g.period === 1 && c === 0)) return "Medio tiempo"; if ((/END_PERIOD/.test(n) || c === 0) && g.period >= 2) return g.sh === g.sa ? `Empate · viene ${g.period > 2 ? `el ${g.period - 1}º ` : ""}tiempo extra` : "Fin del tiempo"; return null; }
 
   // ---------------------------------------------------------------- cálculo en vivo (igual que cbb_model.py)
   function kv(t) { const K = LIVE; t = Math.max(K[K.length - 1][0], Math.min(K[0][0], t)); for (let i = 1; i < K.length; i++) if (t >= K[i][0]) { const a = K[i], b = K[i - 1], w = (t - a[0]) / ((b[0] - a[0]) || 1); return a.slice(1).map((x, n) => x + w * (b[n + 1] - x)); } return K[K.length - 1].slice(1); }
@@ -114,14 +114,18 @@
     const r = c[0] * f * L + c[1] * (tot - L * (1 - f)) * f + c[2] * Math.abs(S) + c[3] * Math.min(Math.abs(m), 12) + c[4] * Math.abs(m) + c[5], g = Math.min(1, seg / 30);
     return { T: tot + Math.max(r, 0) * g, sdT: Math.max(c[6] * Math.sqrt(g), 0.6), M: m + (c[7] * -S * f + c[8] * m * f) * g, sdM: Math.max(c[9] * Math.sqrt(g), 0.5) };
   }
+  // Tiempo extra, medido con 1,300 prórrogas (2019-2022): [segundos que faltan, parte del total de antes que falta por anotar, desviación del total, desviación de la ventaja]
+  const OT = [[300, 0.139, 5.91, 4.83], [240, 0.118, 5.5, 4.5], [180, 0.0946, 5.03, 3.97], [120, 0.0713, 4.57, 3.47], [60, 0.0477, 3.84, 2.71], [30, 0.0307, 3, 2.14], [10, 0.0122, 1.92, 1.45], [0, 0, 0.3, 0.3]];
+  function kot(t) { for (let i = 1; i < OT.length; i++) if (t >= OT[i][0]) { const a = OT[i], b = OT[i - 1], w = (Math.min(t, 300) - a[0]) / (b[0] - a[0]); return a.slice(1).map((x, n) => x + w * (b[n + 1] - x)); } return OT[OT.length - 1].slice(1); }
+  const emp0 = (v) => Phi((0.5 - v.M) / v.sdM) - Phi((-0.5 - v.M) / v.sdM);
   const emp = (v) => Phi((0.5 - v.M) / v.sdM) - Phi((-0.5 - v.M) / v.sdM);
   const gana = (v) => 1 - Phi((0.5 - v.M) / v.sdM) + emp(v) * (0.5 + 0.02 * Math.max(-10, Math.min(10, v.M)));
-  const mas = (v, x) => { const p0 = v.ot ? 0 : emp(v); return (1 - Phi((x - v.T) / v.sdT)) * (1 - p0) + p0 * (1 - Phi((x - v.T - 19) / Math.hypot(v.sdT, 8))); };
+  const mas = (v, x) => { const p0 = v.ot ? v.p0 || 0 : emp(v); return (1 - Phi((x - v.T) / v.sdT)) * (1 - p0) + p0 * (1 - Phi((x - v.T - 19) / Math.hypot(v.sdT, 8))); };
   const por = (v, x) => 1 - Phi((x - v.M) / v.sdM);
   const base = (m) => [m.total != null ? m.total : m.exp, m.spreadHome != null ? m.spreadHome : -m.margin];
   function ahora(g) {
-    const m = g.model; if (!m) return null; const [L, S] = base(m), c = reloj(g.clock);
-    if (g.period > 2) { const s = Math.min(300, c ?? 300), f = s / 2400; return { ot: true, seg: s, T: g.sh + g.sa + L * f * 1.15, sdT: Math.max(15 * Math.sqrt(f), 0.6), M: g.sh - g.sa - S * f, sdM: Math.max(11 * Math.sqrt(f), 0.5) }; }
+    const m = g.model; if (!m) return null; const [L, S] = base(m), c = reloj(g.clock), emp = g.period >= 2 && c === 0 && g.sh === g.sa;      // terminó empatado: faltan los 5 minutos del tiempo extra
+    if (g.period > 2 || emp) { const s = emp ? 300 : Math.min(300, c ?? 300), k = kot(s), v = { ot: true, seg: s, T: g.sh + g.sa + L * k[0], sdT: k[1], M: g.sh - g.sa - S * s / 2400, sdM: k[2] }; v.p0 = Math.min(0.6, 1.6 * emp0(v)); return v; }
     const seg = g.period === 2 ? Math.min(1200, c ?? 1200) : 1200 + Math.min(1200, c ?? 1200);
     return Object.assign(calc(seg, g.sh, g.sa, L, S), { seg });
   }
@@ -209,7 +213,7 @@
   function liveView(g) {
     if (g.state === "pre") { const n = D.games.filter((x) => x.state === "in").length; return empty(`${n ? `Hay ${n} partido${n > 1 ? "s" : ""} en vivo: elígelo arriba.<br>` : ""}<b>${e(nm(g.away))} @ ${e(nm(g.home))}</b> empieza ${e(when(g.utc))}.<br>El análisis en vivo aparece al empezar.`); }
     const fin = g.done || g.state === "post", ps = pausa(g), KL = g.kalshiLive && !fin && Date.now() - Date.parse(g.kalshiLive.t) < 18e4 ? kMain(g, g.kalshiLive) : kMain(g, null), _ = ["sp", "tot"].forEach((k) => { if (!sirve(KL[k])) delete KL[k]; }), c0 = fin ? null : ahora(g), c = c0 && mezcla(g, c0, KL), hf = ps === "Medio tiempo" ? (D.half || {})[g.id] : null, pH = c && (hf ? (hf.win[0] === g.home ? hf.win[1] : 1 - hf.win[1]) : c.pH), col = colores(g), ck = String(g.clock || "").includes(":") ? g.clock : `0:${String(Math.floor(reloj(g.clock) || 0)).padStart(2, "0")}`;
-    const q = fin ? "Final" : ps || (g.period > 2 ? "Tiempo extra · " + ck : `${g.period || 1}ª mitad · ${ck}`), old = Date.now() - (g.vT || Date.parse(D.updated)) > 9e4;
+    const q = fin ? "Final" : ps || (g.period > 2 ? `${g.period > 3 ? `${g.period - 2}º tiempo` : "Tiempo"} extra · ` + ck : `${g.period || 1}ª mitad · ${ck}`), old = Date.now() - (g.vT || Date.parse(D.updated)) > 9e4;
     const tm = (a) => `<div class="nftm">${crest(a, "l")}<span>${nmR(a)}</span></div>`;
     const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ps ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${e(q)}</span><span style="flex-grow:1"></span><span>${fin ? "" : old ? "⟳ actualizando…" : "act. cada 20 s"}</span></div>
       <div class="nfsc">${tm(g.away)}<div class="nfbig">${g.sa}<span>–</span>${g.sh}</div>${tm(g.home)}</div>

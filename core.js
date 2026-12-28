@@ -496,11 +496,16 @@
     const gana = eH >= eA; return busca(7, (a, h) => (gana ? h > a : a > h)) || busca(99, null);
   }
   const tabla = (K, t) => { t = Math.max(K[K.length - 1][0], Math.min(K[0][0], t)); for (let i = 1; i < K.length; i++) if (t >= K[i][0]) { const a = K[i], b = K[i - 1], w = (t - a[0]) / ((b[0] - a[0]) || 1); return a.slice(1).map((x, n) => x + w * (b[n + 1] - x)); } return K[K.length - 1].slice(1); };
+  // [segundos que faltan, parte del total de antes que falta por anotar, desviación del total, desviación de la ventaja]
+  const NBA_OT = [[300, 0.095, 6.16, 5.24], [240, 0.0809, 5.76, 4.87], [180, 0.0642, 5.28, 4.29], [120, 0.048, 4.66, 3.77], [60, 0.0291, 4.09, 2.82], [30, 0.0176, 3.29, 2.21], [10, 0.008, 2.19, 1.46], [0, 0, 0.3, 0.3]];
   const NL = {
     // seg: segundos por jugar del tiempo normal · L: total de antes · S: ventaja esperada del local de antes · ot: en prórroga
     calc({ seg, sh, sa, L, S, ot }) {
       const tot = sh + sa, m = sh - sa, f = seg / 2880;
-      if (ot) return { ot: true, seg, T: tot + L * f * 1.15, sdT: Math.max(17 * Math.sqrt(f), 0.6), M: m + S * f, sdM: Math.max(13.5 * Math.sqrt(f), 0.5), p0: 0 };
+      if (ot) {      // tiempo extra, medido con 267 prórrogas (2022-2026): lo que falta por anotar baja más lento que el reloj, y una de cada diez se vuelve a empatar
+        const k = tabla(NBA_OT, seg), M = m + S * f;
+        return { ot: true, seg, T: tot + L * k[0], sdT: k[1], M, sdM: k[2], p0: Math.min(0.6, 1.3 * (Phi((0.5 - M) / k[2]) - Phi((-0.5 - M) / k[2]))) };
+      }
       const c = tabla(NBA_LIVE, seg), g = Math.min(1, seg / 30), sq = Math.sqrt(g);
       const T = tot + Math.max(0, f * L + c[0] * (tot - L * (1 - f)) * f + c[1] * Math.abs(S) + c[2] * Math.abs(m) + c[3]) * g;
       const Mr = m + (c[8] * S * f + c[9] * m * f) * g, sr = Math.max(c[10] * sq, 0.4);

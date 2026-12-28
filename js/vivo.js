@@ -43,8 +43,10 @@ function vvClock(lb) {
   // En el descanso ESPN a veces ya pone el cuarto que sigue con el reloj lleno: el que terminó es el anterior
   if (/HALFTIME/.test(nm)) p = 2; else if (/END_PERIOD/.test(nm) && p > 1 && r >= (p > 4 ? 300 : 720)) p--;
   const brk = /HALFTIME|END_PERIOD/.test(nm) || (zero && lb.state === "in");
-  return { p, r: brk ? 0 : r, brk, half: p === 2 && (brk || /HALFTIME/.test(nm)), seg: p > 4 ? (brk ? 300 : r) : (4 - p) * 720 + (brk ? 0 : r), ot: p > 4,
-    txt: brk ? (p === 2 ? "Medio tiempo" : p < 4 ? `Fin del ${p === 1 ? "1er" : "3er"} cuarto` : "Fin del tiempo") : `${p > 4 ? "Tiempo extra" : ["1er", "2º", "3er", "4º"][p - 1] + " cuarto"} · ${esc(clkTxt(ck.c))}` };
+  // Terminó empatado: viene tiempo extra (5 minutos completos por jugarse). Si no hay empate, ya no falta nada
+  if (brk && p >= 4) { const emp = ck.h != null && ck.h === ck.a, q = p - 3; return { p: emp ? p + 1 : p, r: 0, brk, half: false, seg: emp ? 300 : 0, ot: emp || p > 4, txt: emp ? `Empate · viene ${q > 1 ? `el ${q}º ` : ""}tiempo extra` : "Fin del tiempo" }; }
+  return { p, r: brk ? 0 : r, brk, half: p === 2 && (brk || /HALFTIME/.test(nm)), seg: p > 4 ? r : (4 - p) * 720 + (brk ? 0 : r), ot: p > 4,
+    txt: brk ? (p === 2 ? "Medio tiempo" : `Fin del ${p === 1 ? "1er" : "3er"} cuarto`) : `${p > 4 ? (p > 5 ? `${p - 4}º tiempo extra` : "Tiempo extra") : ["1er", "2º", "3er", "4º"][p - 1] + " cuarto"} · ${esc(clkTxt(ck.c))}` };
 }
 // Cálculo del partido en juego (core.js: 30% nuestra fórmula, 70% Kalshi en vivo)
 const vv99 = (p) => Math.max(0.01, Math.min(0.99, p));      // con el partido en juego nada está decidido: tope de 99%

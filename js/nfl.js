@@ -558,12 +558,13 @@
   }
   const clkTxt = (c) => { const t = String(c == null ? "" : c).trim(); if (!t || t.includes(":")) return t || "0:00"; const sec = Math.round(parseFloat(t) || 0); return `0:${String(sec).padStart(2, "0")}`; };
   const clkSec = (t) => { const m = String(t || "").match(/^(\d+):(\d+)$/); return m ? +m[1] * 60 + +m[2] : null; };
+  const ordC = (q) => (+q === 1 ? "1er" : +q === 3 ? "3er" : q + "º");
   // Medio tiempo y fin de cuarto
   function pause(s) {
     const n = String(s.tname || "").toUpperCase(), q = s.period || 0, m = clkMin(s.clock, q), zero = m <= 0;
     if (m > 0.04 && m < (q > 4 ? 10 : 15)) return null;      // el reloj corre: ESPN dejó pegado el aviso de fin de cuarto
     if (/HALFTIME/.test(n) || (q === 2 && zero && s.state === "in")) return "Medio tiempo";
-    if (/END_PERIOD|END_OF_PERIOD/.test(n) || (zero && s.state === "in" && q !== 4)) return q > 4 ? "Fin del tiempo extra" : `Fin del ${q}º cuarto`;
+    if (/END_PERIOD|END_OF_PERIOD/.test(n) || (zero && s.state === "in" && q !== 4)) return q > 4 ? "Fin del tiempo extra" : `Fin del ${ordC(q)} cuarto`;
     return null;
   }
   // Curva real (nflverse 2019-2026, cada medio minuto, con el salto de la ofensiva de 2 minutos): fracción del total esperado que falta y su desviación
@@ -816,7 +817,7 @@
     const c = liveCalc(g, s); const fin = s.state === "post";
     const posH = !pause(s) && s.poss && s.poss === s.homeId, posA = !pause(s) && s.poss && s.poss === s.awayId;
     const ps = !fin && pause(s);
-    const qTxt = fin ? "Final" : ps || (s.period > 4 ? "Tiempo extra · " + clkTxt(s.clock) : `${s.period}º cuarto · ${clkTxt(s.clock)}`);
+    const qTxt = fin ? "Final" : ps || (s.period > 4 ? "Tiempo extra · " + clkTxt(s.clock) : `${ordC(s.period)} cuarto · ${clkTxt(s.clock)}`);
     const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ps ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${e(qTxt)}</span><span style="flex-grow:1"></span><span>${fin ? "" : liveAge(g) > 90 ? "⟳ actualizando…" : "act. cada 20 s"}</span></div>
       <div class="nfsc"><div class="nftm">${crest(g.away, "l")}<span>${e(tShort(g.away))}${posA ? " 🏈" : ""}</span></div><div class="nfbig">${s.sa}<span>–</span>${s.sh}</div><div class="nftm">${crest(g.home, "l")}<span>${e(tShort(g.home))}${posH ? " 🏈" : ""}</span></div></div>
       ${!fin && !ps && s.dd ? `<div class="nfdd"><b>${e(s.dd)}</b><span>${e(s.possText)}${s.red ? " · zona roja" : ""}</span></div>` : ""}
@@ -858,7 +859,7 @@
       const mejor = (k) => c.F.filter((r) => okOT(r, k)).sort((x, y) => y.p - x.p)[0], m1 = c.F && mejor(false), m2 = c.F && mejor(true), mpOT = m2 && m2.p >= 0.35 * m1.p ? m2 : m1;
       const mp = c.F ? mpOT || { a: s.sa, h: s.sh } : PNCore.nflMarcador({ sa: s.sa, sh: s.sh, eA: exA, eH: exH, ok: (a, h) => (favH ? h > a : a > h) && (oT == null || (a + h > xT) === oT) && (oS == null || (h - a > xS) === oS) });
       const qBox = c.half ? `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>3er cuarto<b>${r1(c.q3)} pts</b></div><div>4º cuarto<b>${r1(c.q4)} pts</b></div></div>`
-        : c.p <= 4 ? `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>Resto del ${c.F ? "partido" : c.p + "º cuarto"}<b>${r1(c.curQ)} pts</b></div><div>${c.p < 4 ? `${c.p + 1}º cuarto<b>${r1(c.nextQ)} pts</b>` : "Último cuarto<b>—</b>"}</div></div>` : "";
+        : c.p <= 4 ? `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>Resto del ${c.F ? "partido" : ordC(c.p) + " cuarto"}<b>${r1(c.curQ)} pts</b></div><div>${c.p < 4 ? `${ordC(c.p + 1)} cuarto<b>${r1(c.nextQ)} pts</b>` : "Último cuarto<b>—</b>"}</div></div>` : "";
       ana = `<section class="nf-card"><div class="nf-h"><b style="white-space:nowrap">Análisis IA en vivo</b><small>se actualiza en cada jugada</small></div><div class="nf-mp">Marcador probable <b>${mp.a}–${mp.h} = ${mp.a + mp.h}</b></div>${driveHTML(g, s)}${rows}${qBox}</section>${liveVal}`;
     }
     if (fin) {

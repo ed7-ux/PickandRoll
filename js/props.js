@@ -243,18 +243,18 @@ function renderResult() {
     if (!g || !lb || !g.utc || Date.parse(g.utc) > Date.now()) return "";
     const state = lb.state, done = !!(lb.done || g.done);
     if (state !== "in" && !done) return "";
-    const ck = lb.clk || {}, P0 = ck.p || 0;
-    const cl = Math.max(0, Math.min(12, clkMin(ck.c)));
+    const ck = lb.clk || {}, emp = !done && (ck.p || 0) >= 4 && !!ck.c && clkMin(ck.c) <= 0.001 && ck.h != null && ck.h === ck.a;   // terminó empatado: viene tiempo extra
+    const P0 = (ck.p || 0) + (emp ? 1 : 0), cl = emp ? 5 : Math.max(0, Math.min(12, clkMin(ck.c)));
     const Ttot = 48 + Math.max(0, P0 - 4) * 5;
     const mp0 = lb.ps && lb.ps[p.id] ? lb.ps[p.id][3] || 0 : 0;   // sin reloj todavía: se estima por sus minutos jugados
     const E0 = done ? Ttot : P0 <= 0 ? Math.min(47, mp0 / 0.7) : P0 <= 4 ? (P0 - 1) * 12 + (12 - cl) : 48 + (P0 - 5) * 5 + (5 - cl);
     const E = Math.max(0, Math.min(Ttot, E0));   // nunca fuera de 0..fin del partido
-    const qTxt = done ? "Final" : P0 <= 0 ? "cargando reloj…" : cl <= 0.001 && ck.c ? (P0 === 2 ? "Medio tiempo" : P0 <= 4 ? `Fin del Q${P0}` : "Fin del tiempo extra") : P0 <= 4 ? `Q${P0} ${clkTxt(ck.c)}` : `T. extra ${clkTxt(ck.c)}`;
+    const qTxt = done ? "Final" : emp ? "Empate · viene tiempo extra" : P0 <= 0 ? "cargando reloj…" : cl <= 0.001 && ck.c ? (P0 === 2 ? "Medio tiempo" : P0 <= 4 ? `Fin del Q${P0}` : "Fin del tiempo extra") : P0 <= 4 ? `Q${P0} ${clkTxt(ck.c)}` : `T. extra ${clkTxt(ck.c)}`;
     const scoreTxt = ck.h != null ? `${esc(g.away)} ${ck.a} – ${ck.h} ${esc(g.home)}` : "";
     const ps = lb.ps && lb.ps[p.id];
     const head = `<div class="lvh"><span>${done ? "" : `<i class="lvdot"></i>`}${done ? "Terminó" : "En vivo"} · ${qTxt}</span><b>${scoreTxt}</b></div>`;
     if (!ps || !(ps[3] > 0)) return `<section class="pcard pclive">${head}<p class="lvwait">${done ? `${esc(p.n)} no jugó en este partido.` : `${esc(p.n)} todavía no entra a la cancha. En cuanto juegue, aquí sale lo que lleva y su proyección.`}</p></section>`;
-    const fg = ps[11], brk = !done && P0 > 0 && !!ck.c && cl <= 0.001;   // descanso entre cuartos: nadie está en la cancha
+    const fg = ps[11], brk = !done && P0 > 0 && !!ck.c && (emp || cl <= 0.001);   // descanso entre cuartos: nadie está en la cancha
     // Kalshi EN VIVO: solo precios de durante el partido y recientes (menos de 3 min); los de antes del partido no se usan aquí
     const kLiveOk = D.kalshiLiveUpdated && Date.now() - Date.parse(D.kalshiLiveUpdated) < 180000;
     const kp = kLiveOk && gCur && D.kalshiLive && D.kalshiLive[gCur.id] && D.kalshiLive[gCur.id].props && D.kalshiLive[gCur.id].props[String(p.id)];
