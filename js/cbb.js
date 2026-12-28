@@ -35,7 +35,7 @@
     if (!n && !D && window.caches) { try { const c = await caches.match("data/cbb.json"); if (c) n = await c.json(); } catch (x) { /* sin copia */ } }
     if (!n) return !!D;
     const old = new Map((D ? D.games : []).map((g) => [g.id, g]));
-    for (const g of n.games) { const o = old.get(g.id); if (o && avance(o) > avance(g)) { for (const k of LK.concat("vT")) g[k] = o[k]; } if (o && o.kalshiLive) g.kalshiLive = o.kalshiLive; }
+    for (const g of n.games) { const o = old.get(g.id); if (o && (avance(o) > avance(g) || (o.state === "in" && avance(o) === avance(g)))) { for (const k of LK.concat("vT", "dT")) g[k] = o[k]; } if (o && o.kalshiLive) g.kalshiLive = o.kalshiLive; }
     if (D && D.half) n.half = Object.assign({}, n.half, D.half);
     D = n; return true;
   }
@@ -45,19 +45,27 @@
     vivoT = Date.now();
     for (const g of D.games) { const v = V.games[g.id]; if (!v) continue;
       if (v.state === "pre" && g.state === "pre") { if (v.lines) g.lines = v.lines; if (v.kalshi) g.kalshi = v.kalshi; }
-      if (v.state && v.state !== "pre") pon(g, v, Date.parse(v.t));
+      if (v.state && v.state !== "pre" && !(Date.now() - (g.dT || 0) < 15e3)) pon(g, v, Date.parse(v.t));      // el directo de ESPN es más nuevo que la VPS
       if (v.kalshiLive) g.kalshiLive = v.kalshiLive; }
     D.half = Object.assign(D.half || {}, V.half || {});
     if (Date.parse(V.kalshiUpdated) > (Date.parse(D.kalshiUpdated) || 0)) D.kalshiUpdated = V.kalshiUpdated;
     D.vivoUpdated = V.updated; return true;
   }
-  // Respaldo sin la VPS: solo el partido elegido (el tablero completo pesa casi 2 MB)
+  // Directo de ESPN, solo el partido elegido (unos 3 KB): marcador rápido, y respaldo si no responde la VPS
   async function espn(g) {
-    const x = await j(`${ESPN}/scoreboard/${g.id}?_=${Date.now()}`); if (!x) return; espT = Date.now();
+    const x = await j(`${ESPN}/scoreboard/${g.id}?_=${Date.now()}`); if (!x) return false; espT = Date.now();
     const ev = x.events ? x.events[0] : x, c = ((ev || {}).competitions || [])[0]; if (!c) return;
     const s = c.status || ev.status || {}, ty = s.type || {}, S = {}; (c.competitors || []).forEach((k) => { S[k.homeAway] = k; }); if (!S.home || !S.away || !ty.state || ty.state === "pre") return;
     const lq = (k) => (k.linescores || []).map((q) => +q.value || 0);
-    pon(g, { state: ty.state, done: !!ty.completed, sh: +S.home.score || 0, sa: +S.away.score || 0, period: s.period || 0, clock: s.displayClock || "", tname: ty.name || "", detail: ty.shortDetail || "", lq: { h: lq(S.home), a: lq(S.away) } }, Date.now());
+    pon(g, { state: ty.state, done: !!ty.completed, sh: +S.home.score || 0, sa: +S.away.score || 0, period: s.period || 0, clock: s.displayClock || "", tname: ty.name || "", detail: ty.shortDetail || "", lq: { h: lq(S.home), a: lq(S.away) } }, Date.now()); g.dT = Date.now(); return true;
+  }
+  // Marcador rápido: cada 5 s mientras ves En vivo; si ESPN falla, descansa 20 s y sigue la VPS
+  let pulsando = false, pausaT = 0;
+  async function pulso() {
+    const g = on && D && st.tab === "live" && !document.hidden && !pulsando && Date.now() > pausaT ? game() : null;
+    if (!g || !(g.state === "in" || (g.state === "pre" && mins(g) < 0 && mins(g) > -240))) return;
+    pulsando = true; const foto = () => JSON.stringify([LK.map((k) => g[k]), !!g.dT]), a = foto();
+    try { if (await espn(g) === false) pausaT = Date.now() + 2e4; else if (foto() !== a && on && !typing()) { const y = window.scrollY; render(); window.scrollTo(0, y); } } finally { pulsando = false; }
   }
   const typing = () => escribiendo();      // está en base.js (en GitHub este archivo corre solo, sin pantalla)
   async function tick(force) {
@@ -79,9 +87,9 @@
       await vivo();
       if (D.games.some((x) => x.state === "in")) st.tab = "live";
       if (!lista().length) st.big = false;
-      elige(); if (on) render(); tick(true);
+      elige(); if (on) render(); tick(true); pulso();
       if (!timers) {
-        timers = true; setInterval(tick, 2e4);
+        timers = true; setInterval(tick, 2e4); setInterval(pulso, 5e3);
         setInterval(async () => { if (on && !typing() && document.visibilityState === "visible") { const y = window.scrollY; await load(); await vivo(); render(); window.scrollTo(0, y); } }, 3e5);
         const wake = () => { if (on && document.visibilityState === "visible") tick(true); };
         document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
@@ -249,7 +257,7 @@
     const fin = g.done || g.state === "post", ps = pausa(g), KL = g.kalshiLive && !fin && Date.now() - Date.parse(g.kalshiLive.t) < 18e4 ? kMain(g, g.kalshiLive) : kMain(g, null), _ = ["sp", "tot"].forEach((k) => { if (!sirve(KL[k])) delete KL[k]; }), c0 = fin ? null : ahora(g), c = c0 && mezcla(g, c0, KL), hf = ps === "Medio tiempo" ? (D.half || {})[g.id] : null, pH = c && (hf ? (hf.win[0] === g.home ? hf.win[1] : 1 - hf.win[1]) : c.pH), col = colores(g), ck = String(g.clock || "").includes(":") ? g.clock : `0:${String(Math.floor(reloj(g.clock) || 0)).padStart(2, "0")}`;
     const q = fin ? "Final" : ps || (g.period > 2 ? `${g.period > 3 ? `${g.period - 2}º tiempo` : "Tiempo"} extra · ` + ck : `${g.period || 1}ª mitad · ${ck}`), old = Date.now() - (g.vT || Date.parse(D.updated)) > 9e4;
     const tm = (a) => `<div class="nftm">${crest(a, "l")}<span>${nmR(a)}</span></div>`;
-    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ps ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${e(q)}</span><span style="flex-grow:1"></span><span>${fin ? "" : old ? "⟳ actualizando…" : "act. cada 20 s"}</span></div>
+    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ps ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${e(q)}</span><span style="flex-grow:1"></span><span>${fin ? "" : old ? "⟳ actualizando…" : Date.now() - (g.dT || 0) < 3e4 ? "act. cada 5 s" : "act. cada 20 s"}</span></div>
       <div class="nfsc">${tm(g.away)}<div class="nfbig">${g.sa}<span>–</span>${g.sh}</div>${tm(g.home)}</div>
       ${c ? `<div class="nfwp"><div><span>Probabilidad de ganar</span><b>${e(T(g.away).ab)} ${pc(1 - pH)}% · ${e(T(g.home).ab)} ${pc(pH)}%</b></div><i style="background:${col[1]}"><s style="width:${pc(1 - pH)}%;background:${col[0]}"></s></i></div>` : ""}</section>`;
     if (fin) { const m = g.model; return board + `<section class="nf-card"><div class="nf-h"><b>¿Se cumplió el análisis de antes?</b></div>${filaG(g, m.pWinHome)}${m.pCoverHome != null ? filaH(g, m.pCoverHome, -m.spreadHome, "Hándicap") : ""}${m.pOver != null ? filaT(g, m.pOver, m.total, "Total") : ""}</section>` + descanso(g); }
@@ -264,7 +272,7 @@
     else if (L.total != null) rows += filaT(g, mas(c, L.total), L.total, "Total · línea de antes", () => `Esperamos ${mc.a + mc.h} puntos`);
     const falta = c.T - g.sh - g.sa, two = (a, b, x, y) => `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>${a}<b>${x}</b></div><div>${b}<b>${y}</b></div></div>`;
     let cajas = ""; if (!c.ot && g.period <= 1 && !ps) { const s1 = c.seg - 1200, h1 = falta * s1 * 0.473 / (s1 * 0.473 + 1200 * 0.527); cajas = two("Resto de la 1ª mitad", "2ª mitad", `${Math.round(h1)} pts`, `${Math.round(falta - h1)} pts`); } else if (!c.ot && !ps) cajas = two("Faltan por anotar", "Total esperado", `${Math.round(falta)} pts`, `${Math.round(c.T)} pts`);
-    const ana = `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small>se actualiza cada 20 s</small></div>${rows}${cajas}</section>${valor(g, c, pH, KL, null, "VALOR EN VIVO")}`, hd = descanso(g);
+    const ana = `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small>se actualiza solo</small></div>${rows}${cajas}</section>${valor(g, c, pH, KL, null, "VALOR EN VIVO")}`, hd = descanso(g);
     return board + (ps === "Medio tiempo" && hd ? hd : ana + hd);
   }
 
