@@ -1721,3 +1721,7 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .nf-clin.ok { background: #E7F6EC; color: #166534; } .nf-clin.no { background: #FDECEC; color: #B42318; }
 .nf-avc { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 11px 12px; border: 1px solid #F5B971; background: #FFF6EA; border-radius: 12px; font-size: 13.5px; line-height: 1.4; } .nf-avc p { margin: 0 0 3px; } .nf-avc small { font-size: 12px; color: var(--muted); }
 .nf-avc > i { flex: none; width: 20px; height: 20px; border-radius: 50%; background: #D97706; color: #fff; font: 700 13px/20px var(--display); text-align: center; }
+/* Pantallas anchas (web, tableta, PC): una sola columna centrada y todo del mismo ancho */
+.app { max-width: 792px; width: 100%; box-sizing: border-box; }
+.nf, .lgsw { max-width: none; }
+@media (min-width: 900px) { .side { max-width: none; flex: 1 1 100%; } .main { flex: 1 1 100%; } }
