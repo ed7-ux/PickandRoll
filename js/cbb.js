@@ -129,8 +129,18 @@
   function kMain(g, K) {
     K = K || {}; const o = { spAll: [], totAll: [] }; if (K.win && K.win[g.home] != null) o.winH = K.win[g.home];
     o.spAll = (K.spread || []).map((r) => (r[0] === g.home ? { x: r[1], p: r[2], v: r[3] } : { x: -r[1], p: 1 - r[2], v: r[3] })); o.totAll = (K.total || []).map((r) => ({ L: r[0], p: r[1], v: r[2] }));
-    const near = (a) => a.reduce((x, y) => (Math.abs(y.p - 0.5) < Math.abs(x.p - 0.5) ? y : x)); if (o.spAll.length) o.sp = near(o.spAll); if (o.totAll.length) o.tot = near(o.totAll); return o;
+    const near = (z) => { const q = z.filter((r) => r.v == null || r.v >= 100), a = q.length ? q : z; return a.reduce((x, y) => (Math.abs(y.p - 0.5) < Math.abs(x.p - 0.5) ? y : x)); }; if (o.spAll.length) o.sp = near(o.spAll); if (o.totAll.length) o.tot = near(o.totAll); return o;
   }
+  // En juego manda Kalshi (70%) y lo nuestro pesa 30%, igual que en la NBA: el mercado ve faltas, lesiones y quién está en la cancha
+  const inv = (p) => { let a = -4, b = 4; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (Phi(m) < p) a = m; else b = m; } return (a + b) / 2; };
+  const sirve = (r) => r && Math.abs(r.p - 0.5) < 0.25 && (r.v == null || r.v >= 100);      // sin casi dinero, ese precio no dice nada
+  function mezcla(g, c, KM) {
+    const v = Object.assign({}, c), mz = (a, b) => 0.3 * a + 0.7 * b;
+    if ((c.seg == null || c.seg > 5) && sirve(KM.tot)) v.T = Math.max(g.sh + g.sa, mz(c.T, KM.tot.L + inv(KM.tot.p) * c.sdT));
+    if ((c.seg == null || c.seg > 5) && sirve(KM.sp)) v.M = mz(c.M, KM.sp.x + inv(KM.sp.p) * c.sdM);
+    v.pH = KM.winH != null ? mz(gana(c), KM.winH) : gana(v); return v;
+  }
+  const cuo = (p) => { const o = p > 0 ? 1 / p : 0; return o > 1 && o < 100 ? `<span class="nf-cuo"><small>Cuota</small><b>${o.toFixed(2)}</b></span>` : ""; };
   const pre = (m) => ({ T: m.exp, sdT: SDT, M: m.margin, sdM: SDM, ot: true });
   // ★ Valor: cuota de 1.7 o más donde la IA da al menos 4 puntos más que la casa
   function valor(g, v, pH, KM, L, titulo) {
@@ -148,9 +158,9 @@
   const fMar = (g, x) => (g.done ? (g.sh - g.sa === x ? "push" : g.sh - g.sa > x ? "H" : "A") : null);
   const rMar = (g, x, home) => { const f = fMar(g, x); return chip(!f ? null : f === "push" ? f : (f === "H") === home ? "ok" : "ko"); };
   const rTot = (g, L, ov) => chip(!g.done ? null : g.sh + g.sa === L ? "push" : (g.sh + g.sa > L) === ov ? "ok" : "ko");
-  const filaG = (g, pH, sub, tit = "Ganador") => { const h = pH >= 0.5; return row(crest(h ? g.home : g.away), tit, `${e(nm(h ? g.home : g.away))} gana`, sub ? sub(h) : "", h ? pH : 1 - pH, rMar(g, 0, h)); };
-  const filaH = (g, q, x, tit, sub) => { const h = q >= 0.5; return row(crest(h ? g.home : g.away), tit, `${e(nm(h ? g.home : g.away))} ${sg(h ? -x : x)}`, sub ? sub(h) : "", h ? q : 1 - q, rMar(g, x, h)); };
-  const filaT = (g, q, L, tit, sub) => { const o = q >= 0.5; return row(sum, tit, `${o ? "Más" : "Menos"} de ${r1(L)}`, sub ? sub(o) : "", o ? q : 1 - q, rTot(g, L, o)); };
+  const filaG = (g, pH, sub, tit = "Ganador", q) => { const h = pH >= 0.5; return row(crest(h ? g.home : g.away), tit, `${e(nm(h ? g.home : g.away))} gana`, sub ? sub(h) : "", h ? pH : 1 - pH, rMar(g, 0, h) || (q ? cuo(q(h)) : "")); };
+  const filaH = (g, q, x, tit, sub, k) => { const h = q >= 0.5; return row(crest(h ? g.home : g.away), tit, `${e(nm(h ? g.home : g.away))} ${sg(h ? -x : x)}`, sub ? sub(h) : "", h ? q : 1 - q, rMar(g, x, h) || (k ? cuo(k(h)) : "")); };
+  const filaT = (g, q, L, tit, sub, k) => { const o = q >= 0.5; return row(sum, tit, `${o ? "Más" : "Menos"} de ${r1(L)}`, sub ? sub(o) : "", o ? q : 1 - q, rTot(g, L, o) || (k ? cuo(k(o)) : "")); };
 
   // ---------------------------------------------------------------- Análisis IA
   function mitades(g, m) {
@@ -198,7 +208,7 @@
   }
   function liveView(g) {
     if (g.state === "pre") { const n = D.games.filter((x) => x.state === "in").length; return empty(`${n ? `Hay ${n} partido${n > 1 ? "s" : ""} en vivo: elígelo arriba.<br>` : ""}<b>${e(nm(g.away))} @ ${e(nm(g.home))}</b> empieza ${e(when(g.utc))}.<br>El análisis en vivo aparece al empezar.`); }
-    const fin = g.done || g.state === "post", ps = pausa(g), c = fin ? null : ahora(g), hf = ps === "Medio tiempo" ? (D.half || {})[g.id] : null, pH = c && (hf ? (hf.win[0] === g.home ? hf.win[1] : 1 - hf.win[1]) : gana(c)), col = colores(g), ck = String(g.clock || "").includes(":") ? g.clock : `0:${String(Math.floor(reloj(g.clock) || 0)).padStart(2, "0")}`;
+    const fin = g.done || g.state === "post", ps = pausa(g), KL = g.kalshiLive && !fin && Date.now() - Date.parse(g.kalshiLive.t) < 18e4 ? kMain(g, g.kalshiLive) : kMain(g, null), _ = ["sp", "tot"].forEach((k) => { if (!sirve(KL[k])) delete KL[k]; }), c0 = fin ? null : ahora(g), c = c0 && mezcla(g, c0, KL), hf = ps === "Medio tiempo" ? (D.half || {})[g.id] : null, pH = c && (hf ? (hf.win[0] === g.home ? hf.win[1] : 1 - hf.win[1]) : c.pH), col = colores(g), ck = String(g.clock || "").includes(":") ? g.clock : `0:${String(Math.floor(reloj(g.clock) || 0)).padStart(2, "0")}`;
     const q = fin ? "Final" : ps || (g.period > 2 ? "Tiempo extra · " + ck : `${g.period || 1}ª mitad · ${ck}`), old = Date.now() - (g.vT || Date.parse(D.updated)) > 9e4;
     const tm = (a) => `<div class="nftm">${crest(a, "l")}<span>${nmR(a)}</span></div>`;
     const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ps ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${e(q)}</span><span style="flex-grow:1"></span><span>${fin ? "" : old ? "⟳ actualizando…" : "act. cada 20 s"}</span></div>
@@ -206,13 +216,13 @@
       ${c ? `<div class="nfwp"><div><span>Probabilidad de ganar</span><b>${e(T(g.away).ab)} ${pc(1 - pH)}% · ${e(T(g.home).ab)} ${pc(pH)}%</b></div><i style="background:${col[1]}"><s style="width:${pc(1 - pH)}%;background:${col[0]}"></s></i></div>` : ""}</section>`;
     if (fin) { const m = g.model; return board + `<section class="nf-card"><div class="nf-h"><b>¿Se cumplió el análisis de antes?</b></div>${filaG(g, m.pWinHome)}${m.pCoverHome != null ? filaH(g, m.pCoverHome, -m.spreadHome, "Hándicap") : ""}${m.pOver != null ? filaT(g, m.pOver, m.total, "Total") : ""}</section>` + descanso(g); }
     if (!c) return board;
-    const L = g.lines || {}, KL = g.kalshiLive && Date.now() - Date.parse(g.kalshiLive.t) < 18e4 ? kMain(g, g.kalshiLive) : kMain(g, null);
+    const L = g.lines || {};
     const xS = KL.sp ? KL.sp.x : L.spreadHome != null ? -L.spreadHome : null, xT = KL.tot ? KL.tot.L : L.total != null ? L.total : null;
     const mc = marc(c.T, c.M, pH, xS, xS == null ? 0 : por(c, xS), xT, xT == null ? 0 : mas(c, xT), g.sa || 0, g.sh || 0);
-    let rows = filaG(g, pH, (h) => `Final esperado ${mc.a} – ${mc.h}${KL.winH != null ? ` · Kalshi ${pc(h ? KL.winH : 1 - KL.winH)}%` : ""}`);
-    if (KL.sp) rows += filaH(g, por(c, KL.sp.x), KL.sp.x, "Hándicap · Kalshi en vivo", (h) => `Kalshi ${pc(h ? KL.sp.p : 1 - KL.sp.p)}%`);
+    let rows = filaG(g, pH, (h) => `Final esperado ${mc.a} – ${mc.h}${KL.winH != null ? ` · Kalshi ${pc(h ? KL.winH : 1 - KL.winH)}%` : ""}`, "Ganador", KL.winH != null ? (h) => (h ? KL.winH : 1 - KL.winH) : null);
+    if (KL.sp) rows += filaH(g, por(c, KL.sp.x), KL.sp.x, "Hándicap · Kalshi", (h) => `Kalshi ${pc(h ? KL.sp.p : 1 - KL.sp.p)}%`, (h) => (h ? KL.sp.p : 1 - KL.sp.p));
     else if (L.spreadHome != null) rows += filaH(g, por(c, -L.spreadHome), -L.spreadHome, "Hándicap · línea de antes");
-    if (KL.tot) rows += filaT(g, mas(c, KL.tot.L), KL.tot.L, "Total · Kalshi en vivo", (o) => `Esperamos ${mc.a + mc.h} · Kalshi ${pc(o ? KL.tot.p : 1 - KL.tot.p)}%`);
+    if (KL.tot) rows += filaT(g, mas(c, KL.tot.L), KL.tot.L, "Total · Kalshi", (o) => `Esperamos ${mc.a + mc.h} · Kalshi ${pc(o ? KL.tot.p : 1 - KL.tot.p)}%`, (o) => (o ? KL.tot.p : 1 - KL.tot.p));
     else if (L.total != null) rows += filaT(g, mas(c, L.total), L.total, "Total · línea de antes", () => `Esperamos ${mc.a + mc.h} puntos`);
     const falta = c.T - g.sh - g.sa, two = (a, b, x, y) => `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>${a}<b>${x}</b></div><div>${b}<b>${y}</b></div></div>`;
     let cajas = ""; if (!c.ot && g.period <= 1 && !ps) { const s1 = c.seg - 1200, h1 = falta * s1 * 0.473 / (s1 * 0.473 + 1200 * 0.527); cajas = two("Resto de la 1ª mitad", "2ª mitad", `${Math.round(h1)} pts`, `${Math.round(falta - h1)} pts`); } else if (!c.ot && !ps) cajas = two("Faltan por anotar", "Total esperado", `${Math.round(falta)} pts`, `${Math.round(c.T)} pts`);
@@ -274,5 +284,5 @@
     each("[data-ok]", (d) => { st.oKind = d.ok; st.oSide = null; }); each("[data-os]", (d) => { st.oSide = d.os; }); each("[data-ob]", (d) => { st.oBook = d.ob; });
     const s = $("#cbG", el); if (s) s.addEventListener("change", () => { st.gid = s.value; st.manual = true; s.blur(); render(); tick(true); });
   }
-  window.CBB = { start, stop: () => { on = false; }, logo: LOGO, _calc: calc, _gana: gana, _mas: mas };
+  window.CBB = { start, stop: () => { on = false; }, logo: LOGO, _mezcla: mezcla, _por: por, _calc: calc, _gana: gana, _mas: mas };
 })();

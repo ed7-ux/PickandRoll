@@ -54,6 +54,14 @@ def segundos(g):
     return min(1200, reloj(g["clock"])) if g["period"] == 2 else 0
 
 
+def en_descanso(g):
+    """Medio tiempo de verdad: ESPN a veces deja pegado el aviso con el reloj de la segunda mitad ya corriendo."""
+    c = reloj(g["clock"])
+    if 2 < c < 1200:
+        return False
+    return "HALFTIME" in (g["tname"] or "").upper() or bool(g["period"] == 1 and g["clock"] and c == 0)
+
+
 def cerca(K, g):
     """Línea principal de Kalshi: (total, p de Más), (x: local por más de x, p)."""
     t = min(K.get("total") or [], key=lambda r: abs(r[1] - .5), default=None)
@@ -134,7 +142,7 @@ def main():
                             out["games"][gid]["kalshi" if out["games"][gid]["state"] == "pre" else "kalshiLive"] = dict(k, t=U.now_iso())
                 for g in vivos:
                     h, gid = out["half"].get(g["id"]), g["id"]
-                    med = "HALFTIME" in g["tname"].upper() or (g["period"] == 1 and g["clock"] and reloj(g["clock"]) == 0)
+                    med = en_descanso(g)
                     if med and not (h or {}).get("fijo"):
                         out["half"][gid] = descanso(g, by[gid]["model"], out["games"][gid].get("kalshiLive"))
                     elif h and g["period"] >= 2 and not med:

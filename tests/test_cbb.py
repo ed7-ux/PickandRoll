@@ -103,6 +103,9 @@ if __name__ == "__main__":
         import vivo_cbb as V
         t = {}; G = C.tablero(sorted({fecha(e) for e in eventos()}), t); g = G["2"]
         assert V.segundos(g) == 1200 and V.segundos(G["1"]) == 862
+        d = lambda **k: V.en_descanso(dict({"tname": "STATUS_IN_PROGRESS", "clock": "", "period": 1}, **k))  # noqa: E731
+        assert d(tname="STATUS_HALFTIME", clock="0:00") and d(clock="0:00") and d(tname="STATUS_HALFTIME", period=2, clock="20:00")
+        assert not d(tname="STATUS_HALFTIME", period=2, clock="17:31") and not d(clock="3:10") and not d(period=2, clock="0:00")
         h = V.descanso(g, b["2"]["model"], a["2"]["kalshi"]); assert h["win"][0] in ("2305", "96") and .5 <= h["tot"][2] < 1
     v = M.vivo(0, 80, 78, 150, -3); assert round(v["T"]) == 158 and M.gana(v["M"], v["sdM"]) > .97
     v = M.vivo(1200, 35, 35, 145, -4); assert 140 < v["T"] < 155 and .5 < M.gana(v["M"], v["sdM"]) < .75
