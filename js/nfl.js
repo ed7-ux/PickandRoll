@@ -368,7 +368,7 @@
     const srcs = `<div class="srcs"><div class="srow"><div class="src"><span><i class="${dot(ago(tD))}"></i>Datos ESPN</span><b>${hm(tD)}</b></div><div class="src"><span><i class="${dot(ago(tDK))}"></i>DraftKings</span><b>${hm(tDK)}</b></div><div class="src kz"><span><i class="${dot(ago(Date.parse(D.kalshiUpdated) || null))}"></i>Kalshi</span><b>${hm(Date.parse(D.kalshiUpdated) || null)}</b></div></div>
       <div class="slg"><span><i class="ok"></i>al día</span><span><i class="md"></i>más de 15 min</span><span><i class="lo"></i>más de 1 h</span></div></div>`;
     const upd = D.updated ? new Date(D.updated).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "";
-    el.innerHTML = `<div class="nf">${srcs}${nav}${st.tab === "ia" && (st.pid || st.sec === "rend") ? "" : gsel}${body}
+    el.innerHTML = `<div class="nf">${srcs}${nav}${st.tab === "ia" && (st.pid || st.sec === "rend" || (st.sec === "partido" && st.gm === "cal")) ? "" : gsel}${body}
       <p class="nf-note">Datos ESPN y líneas DraftKings · actualizado ${e(upd)}. Son estimaciones, no garantías. Apuesta con responsabilidad.</p></div>`;
     bind(el);
   }
@@ -377,12 +377,51 @@
     const seg = `<div class="vvtop"><div class="nf-seg two" role="group" aria-label="Qué ver">${[["partido", "Partido"], ["props", "Props"]].map(([k, l]) => `<button data-sec="${k}" aria-pressed="${st.sec === k}">${l}</button>`).join("")}</div><button class="vvic" data-sec="rend" aria-pressed="${st.sec === "rend"}" aria-label="Rendimiento" title="Rendimiento">${RD_ICO}</button></div>`;
     const frozen = lvState(g) !== "pre" ? `<div class="nf-frozen">🔒 Análisis de antes del partido: se congeló al iniciar${(g.done || (live.sb[g.id] || {}).done) ? " · ✓ / ✕ ya calificados" : " · se califica al terminar"}.</div>` : `<div class="nf-frozen">🔒 Antes del partido · se congela al iniciar y al final se marca ✓ / ✕</div>`;
     let sec = "";
-    if (st.sec === "partido") sec = partidoView(g);
+    if (st.sec === "partido" && st.gm === "cal") return seg + modo() + calView();
+    if (st.sec === "partido") sec = modo() + partidoView(g);
     else if (st.sec === "props") sec = propsView(g);
     else return seg + rendView();
     return seg + sec + frozen;
   }
 
+  // ---- Partidos anteriores por día (data/registro/nfl_dias.json), con el mismo calendario de la NBA
+  let diT = 0, diN = null, diE = {};
+  async function loadDias() {
+    if (Date.now() - diT < 3e5) return; diT = Date.now();
+    try { const r = await fetch("data/registro/nfl_dias.json?h=" + Math.floor(Date.now() / 3e5), { cache: "no-store" }); if (r.ok) { const j = await r.json(); diN = j.games || {}; diE = j.teams || {}; } } catch (x) { /* sin internet */ }
+    if (!diN) { diN = {}; diT = 0; } loadAc(); if (st.tab === "ia" && (st.gm === "cal" || st.sec === "rend")) render();
+  }
+  const modo = () => `<div class="bmode gmode" role="group" aria-label="Ver">${[["sem", `Semana ${D.week}`], ["cal", '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendario']].map(([k, l]) => `<button data-gm="${k}" aria-pressed="${(st.gm || "sem") === k}">${l}</button>`).join("")}</div>`;
+  const cuenta = (g) => { const v = gameView(g) || {}, r = [v.win, v.sp, v.tot].filter((x) => x && x.res && x.res !== "push"); return [r.filter((x) => x.res === "ok").length, r.length]; };
+  const cuentaMT = (g) => { const h = g.half, M = g.sh - g.sa, T = g.sh + g.sa, r = []; if (!h) return null; if (h.tot && T !== h.tot.L) r.push(h.tot.over === T > h.tot.L); if (h.sp && M !== h.sp.x) r.push((h.sp.tm === g.home) === M > h.sp.x); if (h.win && M) r.push((h.win.tm === g.home) === M > 0); return [r.filter(Boolean).length, r.length]; };
+  function calView() {
+    loadDias(); if (!diN) return '<div class="nf-empty">Cargando los partidos anteriores…</div>';
+    for (const k in diE) if (!D.teams[k]) D.teams[k] = diE[k];      // equipos que ya no juegan esta semana
+    const all = Object.values(diN); if (!all.length) return '<div class="nf-empty"><b>Todavía no hay partidos guardados.</b><br>Cada partido se guarda solo al terminar.</div>';
+    const dias = [...new Set(all.map((g) => g.date))].sort(), dia = dias.includes(st.cDay) ? st.cDay : dias[dias.length - 1], larga = (k) => { const x = rdFmt(k, "long"); return x.charAt(0).toUpperCase() + x.slice(1); };
+    const cls = (a) => (a && a[1] ? (a[0] / a[1] >= 0.5 ? "up" : "dn") : "");
+    const g = st.cGid && diN[st.cGid];
+    if (g) {                                                     // un partido: lo que decía la app antes, en el medio tiempo y en las props
+      const ps = ((acN || {})[g.id] || {}).p || [], P = ps.filter((r) => r[7] === 0 || r[7] === 1), mt = cuentaMT(g), op = [["ia", "Análisis de antes", cuenta(g)], ["mt", "Medio tiempo", mt], ["pr", "Props", P.length ? [P.filter((r) => r[7] === 1).length, P.length] : null]], sel = op.some((x) => x[0] === st.cSec) ? st.cSec : "ia";
+      const menu = `<section class="nf-card"><div class="pmenu" style="margin:0">${op.map(([k, l, v]) => `<button data-csec="${k}" aria-pressed="${k === sel}"><span>${l}</span><b class="${v ? (v[0] / v[1] >= 0.5 ? "ok" : "ko") : ""}">${v ? `${v[0]} de ${v[1]}` : "—"}</b><i>${k === sel ? "●" : "›"}</i></button>`).join("")}</div></section>`;
+      const cuerpo = sel === "ia" ? partidoView(g) : sel === "mt" ? halfCard(g, g) || '<div class="nf-empty">De este partido no quedó guardado el medio tiempo.</div>' : propsDia(g, P);
+      return `<button class="pback" data-cback="1">‹ Volver a ${e(larga(g.date))}</button><section class="nf-live"><div class="nfst"><em style="background:#2B313B">FINAL</em><span>${e(larga(g.date))} · semana ${g.sem}</span></div><div class="nfsc"><div class="nftm">${crest(g.away, "l")}<span>${e(tShort(g.away))}</span></div><div class="nfbig">${g.sa}<span>–</span>${g.sh}</div><div class="nftm">${crest(g.home, "l")}<span>${e(tShort(g.home))}</span></div></div></section>${menu}${cuerpo}`;
+    }
+    const rows = all.flatMap((x) => { const [a, n] = cuenta(x); return Array.from({ length: n }, (_, i) => ({ day: x.date, ok: i < a })); }), S = st.cS || (st.cS = {});
+    const L = all.filter((x) => x.date === dia).sort((a, b) => Date.parse(a.utc) - Date.parse(b.utc)), tot = L.reduce((t, x) => { const c = cuenta(x); return [t[0] + c[0], t[1] + c[1]]; }, [0, 0]);
+    return `<section class="nf-card">${rdCal(rows, dias.slice().reverse(), dia, S)}<div class="nf-note">% de ganador, hándicap y total acertados</div></section>
+      <div class="pdh"><b>${e(larga(dia))}</b><span>${L.length} partido${L.length > 1 ? "s" : ""} · IA <b class="${cls(tot)}">${tot[0]} de ${tot[1]}</b></span></div>
+      <div class="plist2">${L.map((x) => { const c = cuenta(x); return `<button class="pgm" data-cgid="${x.id}"><div class="pgt">${[[x.away, x.sa, x.sa > x.sh], [x.home, x.sh, x.sh > x.sa]].map(([a, p, w]) => `<div>${crest(a, "s")}<b>${e(tShort(a))}</b><em class="${w ? "w" : ""}">${p}</em></div>`).join("")}</div><div class="pgs"><b class="${cls(c)}">${c[0]}/${c[1]}</b><small>aciertos IA</small></div><i aria-hidden="true">›</i></button>`; }).join("")}</div>`;
+  }
+  // Props de un partido anterior, por equipo: lo que marcaba la app y lo que hizo cada jugador
+  function propsDia(g, P) {
+    if (!P.length) return '<div class="nf-empty">De este partido no quedaron props guardadas.</div>';
+    const jug = (id) => { const n = (g.nom || {})[id]; return n ? { id, n: n[0], t: n[1] } : D.byId.get(String(id)) || {}; }, de = (r) => jug(r[0]).t, tm = [g.away, g.home].includes(st.cT) ? st.cT : g.away, por = new Map();
+    P.filter((r) => de(r) === tm).forEach((r) => { if (!por.has(r[0])) por.set(r[0], []); por.get(r[0]).push(r); });
+    const seg = `<div class="nf-seg two" role="group" aria-label="Equipo">${[g.away, g.home].map((a) => `<button data-ct="${a}" aria-pressed="${a === tm}">${crest(a, "s")}${e(tShort(a))}</button>`).join("")}</div>`;
+    const filas = [...por].sort((a, b) => b[1].length - a[1].length).map(([id, R]) => { const p = jug(id); return `<div class="nf-pd">${photo(p)}<div class="grow"><b>${e(p.n)}</b>${R.map((r) => `<div class="nf-pdl"><span>${r[3] === "o" ? "Más" : "Menos"} de ${r1(r[2])} ${e((SD[r[1]] || {}).s || r[1])} · ${pc(r[4])}%</span><em class="${r[7] ? "ok" : "ko"}">${r[7] ? "✓" : "✕"} ${r1(r[6])}</em></div>`).join("")}</div></div>`; }).join("");
+    return `<section class="nf-card">${seg}${filas || '<div class="nf-note">Sin props de este equipo.</div>'}<div class="nf-note">El número de la derecha es lo que hizo.</div></section>`;
+  }
   function partidoView(g) {
     const v = gameView(g), m = g.model;
     if (!v) return `<div class="nf-empty">El análisis de este partido aparece cuando DraftKings publica sus líneas.</div>`;
@@ -390,12 +429,12 @@
     const score = v.final ? `<b>${v.final.sa} – ${v.final.sh}</b><span>final · esperábamos ${Math.round(m.pts[1])}–${Math.round(m.pts[0])}</span>` : `<b>${Math.round(m.pts[1])} – ${Math.round(m.pts[0])}</b><span>marcador esperado</span>`;
     // Clasificación (ESPN), tal como llegaron al partido: solo informa, no cambia ningún porcentaje. Etiqueta desde la semana 15, aviso desde la 16
     const CLIN = { "*": ["1º lugar", "ok"], z: ["Ganó división", "ok"], x: ["Clasificado", "ok"], e: ["Eliminado", "no"] };
-    const gc = D.week >= 15 && g.clin || null, clin = (i) => { if (!gc) return ""; const q = CLIN[gc[i]] || ["En la pelea", "pe"]; return `<em class="nf-clin ${q[1]}">${q[0]}</em>`; };
+    const sem = g.sem || D.week, gc = sem >= 15 && g.clin || null, clin = (i) => { if (!gc) return ""; const q = CLIN[gc[i]] || ["En la pelea", "pe"]; return `<em class="nf-clin ${q[1]}">${q[0]}</em>`; };
     const fin17 = D.week >= 17, avC = gc && D.week >= 16 && g.state === "pre" ? [g.away, g.home].map((a, i) => { const k = gc[i], n = `<b>${e(tShort(a))}</b>`; if (!CLIN[k]) return "";
       return k === "e" ? `${n} ya está eliminado: puede probar suplentes.` : k === "*" ? `${n} ya aseguró el 1º lugar: es probable que descanse titulares.` : fin17 ? `${n} ya clasificó: puede descansar titulares.` : `${n} ya clasificó: podría jugar con menos presión.`; }).filter(Boolean) : [];
     const avisoC = avC.length ? `<div class="nf-avc"><i aria-hidden="true">!</i><div>${avC.map((x) => `<p>${x}</p>`).join("")}<small>${fin17 ? "Revisa los inactivos y cuidado con los «Más» de sus jugadores." : "Revisa los inactivos antes de apostar."}</small></div></div>` : "";
-    const head = `<div class="nf-match"><div class="nf-team">${crest(g.away, "l")}<b>${e(tShort(g.away))}</b><span>${e(t(g.away).rec || "")} · visita</span>${clin(0)}</div>
-      <div class="nf-score">${score}</div><div class="nf-team">${crest(g.home, "l")}<b>${e(tShort(g.home))}</b><span>${e(t(g.home).rec || "")} · local</span>${clin(1)}</div></div>${avisoC}`;
+    const head = `<div class="nf-match"><div class="nf-team">${crest(g.away, "l")}<b>${e(tShort(g.away))}</b><span>${e((g.rec || [])[0] || t(g.away).rec || "")} · visita</span>${clin(0)}</div>
+      <div class="nf-score">${score}</div><div class="nf-team">${crest(g.home, "l")}<b>${e(tShort(g.home))}</b><span>${e((g.rec || [])[1] || t(g.home).rec || "")} · local</span>${clin(1)}</div></div>${avisoC}`;
     const row = (icon, k, val, p, res, sub) => mkRow(icon, k, val, sub, p, resChip(res));
     const L = g.lines || {}, km = kMain(g), hasK = !!(km.winH != null || km.sp || km.tot);
     const book = hasK && st.book === "k" ? "k" : "dk";
@@ -442,7 +481,9 @@
     } else {
       lu = ["QB", "RB", "WR", "TE"].map((pos) => { const p = D.byId.get(String(s[pos])); return `<div class="nf-inj">${p ? photo(p) : '<span class="nf-ph">—</span>'}<div class="grow"><b>${p ? e(p.n) : "—"}</b><small>${POS_ES[pos]}</small></div>${p ? (injOf(p) ? injChip(injOf(p)) : '<span class="nf-chip ok">✓</span>') : ""}</div>`; }).join("");
     }
-    return `<section class="nf-card">${head}${bookSeg}${rows}${q}<div class="nf-note">${e(tShort(g.away))} – ${e(tShort(g.home))}${clima ? " · " + clima : ""}</div></section>
+    const base = `<section class="nf-card">${head}${bookSeg}${rows}${q}<div class="nf-note">${e(tShort(g.away))} – ${e(tShort(g.home))}${clima ? " · " + clima : ""}</div></section>`;
+    if (g.date) return base;                                     // partido del calendario: las lesiones y la alineación de hoy no son las de ese día
+    return `${base}
       ${val}
       ${halfCard(g, sbOf(g))}
       ${topHTML(g)}
@@ -538,12 +579,13 @@
   let acT = 0, acN = null;
   async function loadAc() {
     if (Date.now() - acT < 12e4) return; acT = Date.now();
-    try { const r = await fetch("data/registro/aciertos_nfl.json?h=" + Math.floor(Date.now() / 12e4), { cache: "no-store" }); if (r.ok) { const j = await r.json(); if (j && j.games) { acN = j.games; if (st.sec === "rend" && st.tab === "ia") render(); } } } catch (x) { /* sin datos todavía */ }
+    try { const r = await fetch("data/registro/aciertos_nfl.json?h=" + Math.floor(Date.now() / 12e4), { cache: "no-store" }); if (r.ok) { const j = await r.json(); if (j && j.games) { acN = j.games; if (st.tab === "ia" && (st.sec === "rend" || (st.sec === "partido" && st.gm === "cal"))) render(); } } } catch (x) { /* sin datos todavía */ }
   }
   function rendView() {
-    loadAc();
+    loadAc(); loadDias();
+    const nomDe = (id) => (D.byId.get(String(id)) || {}).n || ((Object.values(diN || {}).find((g) => (g.nom || {})[id]) || { nom: {} }).nom[id] || [])[0] || "Jugador";
     return rendimientoHTML({ games: acN || {}, s: st, tipos: Object.keys(SD).map((k) => [k, SD[k].n]), unidad: Object.fromEntries(Object.keys(SD).map((k) => [k, SD[k].s])),
-      nombre: (id) => (D.byId.get(String(id)) || {}).n || "Jugador", foto: (id, n) => photo(D.byId.get(String(id)) || { id, n, espn: true }) });
+      nombre: nomDe, foto: (id, n) => photo(D.byId.get(String(id)) || { id, n, espn: true }) });
   }
 
   // ---------------------------------------------------------------- En vivo
@@ -705,7 +747,7 @@
 
   // Análisis al medio tiempo (lo hace la VPS en el descanso y se congela al empezar el 3er cuarto)
   function halfCard(g, s) {
-    const h = (D.half || {})[g.id]; if (!h) return "";
+    const h = g.half || (D.half || {})[g.id]; if (!h) return "";
     const fin = s.state === "post" || s.done; const M = fin ? s.sh - s.sa : null, T = fin ? s.sh + s.sa : null;
     const gr = (ok, push) => (fin ? resChip(push ? "push" : ok ? "ok" : "ko") : "");
     const row = mkRow;
@@ -1054,6 +1096,13 @@
     el.querySelectorAll("[data-nt]").forEach((b) => b.onclick = () => { st.tab = b.dataset.nt; st.pid = null; rr(); if (st.tab === "live") tick(); });
     const gs = $("#nfG", el); if (gs) gs.onchange = () => { st.gid = gs.value; st.manual = true; st.more = false; st.qres = null; rr(true); if (st.tab === "live") { live.sumT = 0; tick(); } };
     el.querySelectorAll("[data-sec]").forEach((b) => b.onclick = () => { st.sec = b.dataset.sec; st.more = false; rr(true); });
+    const arr = () => { rr(); window.scrollTo(0, 0); };
+    el.querySelectorAll("[data-gm]").forEach((b) => b.onclick = () => { st.gm = b.dataset.gm; st.cGid = null; rr(true); });
+    el.querySelectorAll("[data-cgid]").forEach((b) => b.onclick = () => { st.cGid = b.dataset.cgid; st.cSec = "ia"; arr(); });
+    el.querySelectorAll("[data-cback]").forEach((b) => b.onclick = () => { st.cGid = null; arr(); });
+    el.querySelectorAll("[data-csec]").forEach((b) => b.onclick = () => { st.cSec = b.dataset.csec; rr(true); });
+    el.querySelectorAll("[data-ct]").forEach((b) => b.onclick = () => { st.cT = b.dataset.ct; rr(true); });
+    if (st.gm === "cal" && st.sec === "partido" && st.tab === "ia") { el.querySelectorAll("[data-rdd]").forEach((b) => b.onclick = () => { st.cDay = +b.dataset.rdd; rr(true); }); el.querySelectorAll("[data-rdm]").forEach((b) => b.onclick = () => { const S = st.cS; let y = Math.floor(S.rdYm / 100), m = S.rdYm % 100 + +b.dataset.rdm; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; } S.rdMes = y * 100 + m; rr(true); }); }
     el.querySelectorAll("[data-inj]").forEach((b) => b.onclick = () => { st.injT = b.dataset.inj; st.more = false; rr(true); });
     el.querySelectorAll("[data-lu]").forEach((b) => b.onclick = () => { st.luT = b.dataset.lu; rr(true); });
     el.querySelectorAll("[data-lug]").forEach((b) => b.onclick = () => { st.luG = b.dataset.lug; rr(true); });

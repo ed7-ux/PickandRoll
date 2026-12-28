@@ -12,7 +12,7 @@ Junta todo lo que usa la sección NFL de la app:
 No toca nada de la NBA.
 """
 import io, json, os, re, sys, time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(ROOT, "data", "nfl.json")
 HIST = os.path.join(ROOT, "data", "nfl_odds_hist.json")
+DIAS = os.path.join(ROOT, "data", "registro", "nfl_dias.json")
 SITE = "https://site.api.espn.com/apis/site/v2/sports/football/nfl"
 CORE = "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl"
 REL = "https://github.com/nflverse/nflverse-data/releases/download"
@@ -136,6 +137,7 @@ def scoreboard(week=None):
             "detail": ty.get("shortDetail") or ty.get("detail"),
             "period": stt.get("period") or 0, "clock": stt.get("displayClock") or "", "tname": ty.get("name") or "",
             "lines": parse_odds(comp),
+            "lq": {k[0]: [int(float(q.get("value") or 0)) for q in side[k][1].get("linescores") or []] for k in ("home", "away")},
             "tv": ", ".join(n for b in comp.get("broadcasts") or [] for n in b.get("names") or []),
         })
     return season, wk, stype, games, teams
@@ -660,6 +662,52 @@ def guardar_totales(games, season, week):
         json.dump(R, open(path, "w"), separators=(",", ":"), ensure_ascii=False)
 
 
+def leer_dias():
+    try:
+        return json.load(open(DIAS)).get("games") or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def congelar_kalshi(games, kal, prev, dias):
+    """Kalshi de antes del partido: al empezar se queda el último precio previo (durante el juego se mueve con el marcador)."""
+    old = {x["id"]: x.get("kalshi") for x in (prev.get("games") or []) if x.get("kalshi")}
+    for x in games:
+        gid = x["id"]
+        x["kalshi"] = kal.get(gid) if x["state"] == "pre" else (dias.get(gid) or {}).get("kalshi") or old.get(gid) or None
+
+
+def guardar_dias(games, teams, half, season, week, stype, dias, players=(), pr=None):
+    """data/registro/nfl_dias.json: copia de cada partido terminado, para consultarlo por día en Análisis IA (como la NBA).
+    El análisis se escribe una sola vez; después solo se completan los puntos por cuarto."""
+    antes = json.dumps(dias, sort_keys=True)
+    for x in games:
+        if x.get("state") != "post" or not x.get("done") or not x.get("model"):
+            continue
+        r = dias.setdefault(x["id"], {k: x.get(k) for k in ("id", "utc", "home", "away", "venue", "indoor", "weather", "wind", "lines", "kalshi", "clin", "model")})
+        t = datetime.fromisoformat(x["utc"].replace("Z", "+00:00")) - timedelta(hours=5)
+        r.setdefault("rec", [(teams.get(x[k]) or {}).get("rec") for k in ("away", "home")])
+        r.update(date=int(t.strftime("%Y%m%d")), sem=week, temp=season, post=stype == 3, state="post", done=True, sh=x["sh"], sa=x["sa"])
+        nom = {str(p["id"]): [p["n"], p["t"]] for p in players if p["t"] in (x["home"], x["away"]) and str(p["id"]) in (pr or {})}
+        if nom:                                  # nombre y equipo de ese día (después el jugador puede cambiar o salir de la lista)
+            r["nom"] = {**nom, **(r.get("nom") or {})}
+        if any((x.get("lq") or {}).values()):
+            r["lq"] = x["lq"]
+        if half.get(x["id"]):
+            r["half"] = half[x["id"]]
+    for k in [k for k, r in dias.items() if r.get("temp") is not None and r["temp"] < season]:      # solo la temporada actual
+        del dias[k]
+    if json.dumps(dias, sort_keys=True) != antes:
+        os.makedirs(os.path.dirname(DIAS), exist_ok=True)
+        try:
+            eq = json.load(open(DIAS)).get("teams") or {}
+        except (OSError, ValueError):
+            eq = {}
+        eq.update({k: {c: t.get(c) for c in ("short", "name", "color", "alt")} for k, t in teams.items()})
+        json.dump({"updated": now_iso(), "teams": eq, "games": dias}, open(DIAS, "w"), separators=(",", ":"), ensure_ascii=False)
+        log(f"   historial por día: {len(dias)} partidos")
+
+
 def main():
     try:
         prev = json.load(open(OUT))
@@ -709,9 +757,12 @@ def main():
         log("   registro en vivo: error", ex)
     half = {k: v for k, v in half.items() if k in {x["id"] for x in games}}
     kal = kalshi([x for x in games if x["state"] != "post"])
-    old = {x["id"]: x.get("kalshi") for x in (prev.get("games") or []) if x.get("kalshi")}
-    for x in games:
-        x["kalshi"] = kal.get(x["id"]) or (old.get(x["id"]) if x["state"] != "pre" else None)
+    dias = leer_dias()
+    congelar_kalshi(games, kal, prev, dias)
+    try:
+        guardar_dias(games, teams, half, season, week, stype, dias, players, pr)
+    except Exception as ex:  # noqa: BLE001  (el historial nunca debe tumbar los datos)
+        log("   historial por día: error", ex)
     data_k = now_iso() if kal else prev.get("kalshiUpdated")
     hist = record_lines(games, pr)
     data = {"updated": now_iso(), "season": season, "week": week, "teams": teams, "games": games,

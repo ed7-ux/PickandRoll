@@ -1725,3 +1725,5 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .app { max-width: 792px; width: 100%; box-sizing: border-box; }
 .nf, .lgsw { max-width: none; }
 @media (min-width: 900px) { .side { max-width: none; flex: 1 1 100%; } .main { flex: 1 1 100%; } }
+.nf-pd { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); } .nf-pd .grow { flex-grow: 1; min-width: 0; } .nf-pd b { font-size: 14.5px; }
+.nf-pdl { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); padding-top: 4px; } .nf-pdl em { font-style: normal; font-weight: 700; white-space: nowrap; } .nf-pdl em.ok { color: #15803D; } .nf-pdl em.ko { color: #B91C1C; }
