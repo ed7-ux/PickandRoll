@@ -55,9 +55,12 @@ def en_vivo(live, cajas, now, log=print, data=None):
         if not x or x.get("v") or not x.get("p"):
             continue
         import corebridge
-        rows = corebridge.call("propslive", dict(live or {}, _box=bx, _lin=[r[:3] for r in x["p"]]), gid, now.strftime("%Y-%m-%dT%H:%M:%SZ"), log=log)
-        if not rows:
+        rows = corebridge.call("propslive", dict(live or {}, _box=bx, _lin=[r[:3] for r in x["p"]], _casa=1), gid, now.strftime("%Y-%m-%dT%H:%M:%SZ"), log=log)
+        if not rows or not rows.get("v"):
             continue
+        if rows.get("w"):       # contra la línea de Kalshi del medio tiempo: [pid, k, línea, lado con ventaja, prob, Kalshi, hizo, r, llevaba]
+            x["w"] = [r[:6] + [None, None, r[6]] for r in rows["w"]]
+        rows = rows["v"]
         x["v"] = [[pid, k, ln, sd, p, pk, None, None, cur] for pid, k, ln, sd, p, pk, cur in rows]
         n += 1
         log(f"   aciertos en vivo: {len(rows)} props al medio tiempo de {x['away']} @ {x['home']}")
@@ -101,6 +104,7 @@ def run(live, games, now, log=print):
             continue
         _calificar(x["p"], ps)
         _calificar(x.get("v") or [], ps)
+        _calificar(x.get("w") or [], ps)
         x["done"] = True
         changed = True
         ok = sum(1 for r in x["p"] if r[7] == 1)

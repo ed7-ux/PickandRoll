@@ -261,7 +261,7 @@ function renderResult() {
     const kl = kp && kp[sd.k] ? kp[sd.k].slice().sort((a, b) => a[0] - b[0]) : null;
     const oc = lb.oc && lb.oc[p.id];
     const lvp = PNCore.propLive({ p, sd, line, proj0: m.proj, ps, done, E, Ttot, P0, ck, brk, oc, kl });
-    const { cur, mp, pf, onC, remMin, rate, remExp, proj, sdR, ocWhy, pOurs, pK, pAll } = lvp;
+    const { cur, mp, pf, onC, remMin, rate, sdR, ocWhy, pOurs, pK, pAll, esp: proj, over } = lvp, remExp = Math.max(0, proj - cur);
     if (![pAll, proj, remMin, remExp].every(isFinite)) return `<section class="pcard pclive">${head}<p class="lvwait">Actualizando el reloj del partido…</p></section>`;
     const ov = pAll >= 0.5, pSide = ov ? pAll : 1 - pAll, pct = Math.round(pSide * 100);
     const lvC2 = pct >= 60 ? "hi" : pct >= 52 ? "md" : "lo";
@@ -293,7 +293,7 @@ function renderResult() {
     // 3a) Líneas sugeridas en vivo: las más seguras (80%+) y las que pagan 1.70 o más
     let sgHTML = "";
     if (!done && remMin > 0.5) {
-      const pAtS = (L) => (cur > L ? 1 : 1 - Phi((L - cur - remExp) / sdR));
+      const pAtS = over;
       const lo0 = Math.floor(cur) + 0.5, Ls = [];
       for (let L = lo0; L <= cur + remExp + 3 * sdR + 1; L += 1) Ls.push(L);
       const P = Ls.map((L) => ({ L, o: pAtS(L), u: 1 - pAtS(L) }));
@@ -322,7 +322,7 @@ function renderResult() {
     let kHTML = "";
     if (!done && kl && kl.length) {
       const kSide = st.kSide === "o" || st.kSide === "u" ? st.kSide : ov ? "o" : "u", isO = kSide === "o";
-      const pAt = (L) => (cur > L ? 1 : remMin <= 0.05 ? 0 : 1 - Phi((L - cur - remExp) / sdR));
+      const pAt = over;
       let ks = kl.filter((x) => x[0] > cur && x[1] >= 0.04 && x[1] <= 0.96).map((x) => { const pa = pAt(x[0]); return { L: x[0], k: isO ? x[1] : 1 - x[1], ia: isO ? pa : 1 - pa }; });
       ks = ks.sort((a, b) => Math.abs(a.L - proj) - Math.abs(b.L - proj)).slice(0, 4).sort((a, b) => a.L - b.L);
       const best = ks.filter((x) => x.ia - x.k >= 0.08 && x.ia >= 0.4).sort((a, b) => (b.ia - b.k) - (a.ia - a.k))[0];

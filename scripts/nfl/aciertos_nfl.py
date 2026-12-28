@@ -102,6 +102,9 @@ def run(datos, cajas_vivo, get, site, now=None, log=print, data=None, guardar=Tr
                 dk, quien = (cajas_vivo[i].get("dk") or {}), {str(r[0]) for r in rows}
                 if dk:      # las líneas en vivo de DraftKings al descanso, para medir después contra ellas
                     G[i]["dk"] = {p: v for p, v in dk.items() if p in quien}
+                w = (R.get("casa") or {}).get(i)
+                if w:       # "w": contra la línea de DraftKings del medio tiempo [pid, k, línea, lado, prob, solo nuestra, hizo, r, llevaba]
+                    G[i]["w"] = [r[:6] + [None, None, r[6]] for r in w]
                 log(f"   rendimiento NFL: {len(rows)} props en vivo de {G[i]['away']} @ {G[i]['home']}")
     # 3) al terminar se califican
     for i, x in G.items():
@@ -112,6 +115,7 @@ def run(datos, cajas_vivo, get, site, now=None, log=print, data=None, guardar=Tr
             continue
         calificar(x["p"], ps)
         calificar(x.get("v") or [], ps)
+        calificar(x.get("w") or [], ps)
         x["done"] = True
         ok = [r[7] for r in x["p"] if r[7] in (0, 1)]
         log(f"   rendimiento NFL: {x['away']} @ {x['home']} · {sum(ok)} de {len(ok)}")

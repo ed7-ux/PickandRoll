@@ -607,15 +607,19 @@
     const remExp = rate * remMin, proj = cur + remExp;
     const CF = { PTS: 2.3, REB: 1.4, AST: 1.5, FG3M: 1.2, PR: 2.6, PRA: 2.8 }[sd.k] || 1.6;
     const sdR = Math.sqrt(Math.max(0.01, remExp * CF + Math.pow(0.15 * remExp, 2) + Math.pow(rate * 0.25 * remMin, 2)));   // + duda de cuántos minutos juega
-    const pOurs = cur > line ? 1 : remMin <= 0.05 ? 0 : 1 - Phi((line - cur - remExp) / sdR);
+    // Corrección medida con 2,750 props al medio tiempo (22-27 dic 2026): nuestra fórmula exageraba, sobre todo en los «Más». Se apaga al final, cuando casi no falta nada
+    const kc = Math.min(1, Math.max(0, Ttot - E) / 12), aj = (q) => { const x = Math.max(0.002, Math.min(0.998, q)); return 1 / (1 + Math.exp(0.129 * kc - (1 - 0.263 * kc) * Math.log(x / (1 - x)))); };
+    const over = (L) => (cur > L ? 1 : done || remMin <= 0.05 ? 0 : aj(1 - Phi((L - cur - remExp) / sdR))), pOurs = over(line);
     // Kalshi en vivo: su precio a esta línea (interpolado entre sus líneas)
     let pK = null;
     if (!done && cur <= line && kl && kl.length && line >= kl[0][0] && line <= kl[kl.length - 1][0]) {
       for (let i = 0; i < kl.length; i++) { if (Math.abs(kl[i][0] - line) < 0.01) { pK = kl[i][1]; break; }
         if (i && kl[i][0] > line) { const [x0, y0] = kl[i - 1], [x1, y1] = kl[i]; pK = y0 + ((line - x0) / (x1 - x0)) * (y1 - y0); break; } }
     }
-    const pAll = pK != null ? 0.5 * pOurs + 0.5 * pK : pOurs;
-    return { cur, mp, pf, onC, remMin, rate, remExp, proj, sdR, ocWhy, pOurs, pK, pAll };
+    const pAll = pK != null ? 0.2 * pOurs + 0.8 * pK : pOurs;      // Kalshi ve lo mismo que nosotros y acierta un poco más: pesa 80%
+    // "Esperamos" nunca contradice el lado que se marca
+    const esp = done || cur > line ? proj : pAll >= 0.5 ? Math.max(proj, line + 0.5) : Math.min(proj, Math.max(cur, line - 0.5));
+    return { esp, over, cur, mp, pf, onC, remMin, rate, remExp, proj, sdR, ocWhy, pOurs, pK, pAll };
   }
 
   root.PNCore = { create, mergeLive, prepare, propLive, nbaLive: NL, nflMarcador, clkMin, MODEL_VERSION, STATS, MIN_LINE };

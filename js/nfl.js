@@ -760,6 +760,31 @@
   const USE = { PY: "ATT", PC: "ATT", PTD: "ATT", INT: "ATT", RY: "CAR", CAR: "CAR", REC: "TGT", RECY: "TGT" };
   const USE_IX = { ATT: IX.att, CAR: IX.car, TGT: IX.tgt }, USE_ES = { ATT: "pases", CAR: "acarreos", TGT: "veces buscado" };
   // casa: línea en vivo de la casa. Manda ella (70%) y lo nuestro pesa 30%, igual que con Kalshi al medio tiempo: la casa ve lesiones y rotaciones
+  // Fórmula en vivo ajustada con jugadas reales de 2018-2022 y probada con 139 mil props de 2023-2026 en 5 momentos del partido:
+  // los «Más» pasaron de decir 70% y acertar 64.5% a decir 69% y acertar 70.8%. [pesos de lo que falta], [forma de la distribución]
+  const LVF = {
+    PY: [[1.1658, -0.5829, -0.1159, 0.5252, -0.0717, -0.2423, 0.2001, -0.0483], [0.8484, -1.0251, 2.1692, -0.9775]],
+    PC: [[1.1198, -0.7289, -0.0737, 0.6722, -0.0815, -0.2528, 0.1589, -0.1551], [2.6798, 0.6113]],
+    PTD: [[1.0792, -0.2184, -0.0595, 0.2214, -0.0491, -0.3776, 0.0622, 0.1772], [8.5849, -0.0272]],
+    REC: [[1.0224, -0.2757, -0.0046, 0.1906, -0.0876, -0.2074, -0.0066, 0.0317], [2.1601, 0.4191]],
+    RECY: [[1.0249, -0.26, -0.0341, 0.2631, -0.0635, -0.2325, -0.0102, 0.0332], [0.1269, -2.0588, 2.7169, -1.3205]],
+    RY: [[0.8897, -0.3125, 0.0596, 0.2614, -0.0492, 0.2497, 0.0006, 0.3105], [0.1991, -1.9345, 3.1692, -1.7259]],
+    CAR: [[1.0029, -0.5808, -0.0724, 0.5838, -0.0489, 0.2813, 0.1562, -0.0431], [2.1736, 0.8174]]
+  };
+  // Cuánto le falta en promedio: lo esperado, su ritmo de hoy, el marcador y cuánto lo están usando (los pesos cambian con el tiempo)
+  function lvFalta(k, mu, cur, d, uso, el, f) {
+    const W = LVF[k][0], x = Math.max(0.25, Math.min(0.85, el)), w = (i) => W[2 * i] + W[2 * i + 1] * x, b = mu * f;
+    const r = w(0) + w(1) * Math.min(4, el > 0 ? cur / el / Math.max(mu, 0.1) : 1) + w(2) * Math.max(-2.1, Math.min(2.1, d / 10)) + w(3) * (Math.min(2.5, uso) - 1);
+    return Math.max(0.15 * b + 0.01, b * (el < 0.25 ? 1 + (r - 1) * (el / 0.25) : r));      // al empezar casi no hay datos de hoy: manda lo esperado
+  }
+  // Probabilidad de que lo que falta pase de "need": yardas con muchos juegos cortos y pocos enormes; lo demás, conteos
+  function lvPasa(k, m, need, f) {
+    const t = LVF[k][1]; if (m <= 0) return 0;
+    if (t.length > 2) { const z = 1 / (1 + Math.exp(-t[2] - t[3] * Math.log(m))), mm = m / (1 - z); return (1 - z) * gammaOver(mm, Math.max(Math.exp(t[0]) * Math.pow(mm, 1 - Math.exp(t[1])), 0.1), need); }
+    const r = Math.exp(Math.max(-3, Math.min(8, t[0] + t[1] * Math.log(Math.max(f, 0.005))))), q = m / (r + m); let c = 0, u = Math.exp(-r * Math.log1p(m / r));
+    for (let i = 0; i <= Math.floor(need); i++) { c += u; u *= ((r + i) / (i + 1)) * q; }
+    return Math.max(0, 1 - c);
+  }
   function calcLive(p, k, line, { home, s, box, f, fin, casa }) {
     const el = 1 - f;
     const ev = propEval(p, k, line); if (!ev) return null;
@@ -770,12 +795,16 @@
     const rateObs = el > 0.2 ? cur / el : null;                        // ritmo de este partido (por partido completo)
     const wObs = Math.min(0.45, 0.5 * el);                           // el ritmo del partido pesa más conforme avanza
     const perGame = rateObs != null ? (1 - wObs) * ev.ex + wObs * rateObs : ev.ex;
-    const rem0 = Math.max(0, perGame * f * gs), dkv = casa ? casa(p, k) : null, rem = dkv != null && dkv > cur ? 0.3 * rem0 + 0.7 * (dkv - cur) : rem0;
-    const exp = cur + rem;
+    const u = USE[k], uNow = b[u], uAvg = statVals(p, k).length ? p.g.slice(-8).reduce((a, r) => a + r[USE_IX[u]], 0) / Math.min(8, p.g.length) : null, nv = LVF[k];
+    const usoR = uAvg > 0 && el > 0 ? (uNow || 0) / Math.max(uAvg * el, 0.5) : 1;
+    const rem0 = nv ? (f > 0 ? lvFalta(k, ev.ex, cur, d, usoR, el, f) : 0) : Math.max(0, perGame * f * gs), dkv = casa ? casa(p, k) : null, hay = dkv != null && dkv > cur;
+    // La línea de la casa es el punto medio: se pasa a promedio con la misma distribución antes de mezclar
+    const mCasa = hay ? (nv ? mitad((m) => lvPasa(k, m, dkv - cur, f) < 0.5, 0.01, (dkv - cur) * 6 + 5) : dkv - cur) : null, rem = hay ? 0.3 * rem0 + 0.7 * mCasa : rem0;
     const sdR = Math.max(Math.sqrt(Math.max(f, 0.02)) * Math.max(0.45 * ev.ex, 3), 0.5);
-    const pOver = (L) => { const need = L - cur; if (need < 0) return 1; if (fin) return 0; return SD[k].d === "p" ? poisOver(rem, need) : 1 - Phi((need - rem) / sdR); };
-    // uso hasta ahora vs su promedio a esta altura
-    const u = USE[k], uNow = b[u], uAvg = statVals(p, k).length ? p.g.slice(-8).reduce((a, r) => a + r[USE_IX[u]], 0) / Math.min(8, p.g.length) : null;
+    const pOver = (L) => { const need = L - cur; if (need < 0) return 1; if (fin) return 0; if (nv) return lvPasa(k, rem, need, f); return SD[k].d === "p" ? poisOver(rem, need) : 1 - Phi((need - rem) / sdR); };
+    // "Esperamos" es el punto medio y nunca contradice el lado que se marca en la línea que se enseña
+    const med = cur + (nv && nv[1].length > 2 && !fin ? mitad((x) => lvPasa(k, rem, x, f) > 0.5, 0, rem * 4 + 5) : rem), Lm = hay ? dkv : line;
+    const exp = fin || cur > Lm ? Math.max(cur, med) : pOver(Lm) >= 0.5 ? Math.max(med, Lm + 0.1) : Math.min(med, Lm - 0.1);
     return { p, k, line, dkv: dkv != null && dkv > cur ? dkv : null, cur, exp, rem, pOver, d, gs, uNow, uExp: uAvg != null ? uAvg * el : null, u };
   }
   function liveView(g) {
@@ -1074,7 +1103,7 @@
   }
   // Para GitHub (scripts/nfl/props_run.js): las mismas props que muestra la app, antes del partido y al medio tiempo
   function propsRegistro(datos, ent) {
-    prep(datos); const out = { antes: {}, vivo: {} }, r3 = (x) => Math.round(x * 1000) / 1000;
+    prep(datos); const out = { antes: {}, vivo: {}, casa: {} }, r3 = (x) => Math.round(x * 1000) / 1000;
     (ent.antes || []).forEach((id) => {
       const g = D.games.find((x) => x.id === id), rows = []; if (!g) return;
       D.players.filter((p) => p.t === g.home || p.t === g.away).forEach((p) => {
@@ -1091,10 +1120,18 @@
         const v = calcLive(p, k, L, { home: g.home, s, box: c.ps, f, fin: false }); if (!v || v.cur > L) return;   // ya se decidió: no cuenta
         const pO = v.pOver(L), ov = pO >= 0.5; rows.push([p.id, k, L, ov ? "o" : "u", r3(ov ? pO : 1 - pO), v.cur]);
       });
+      // Contra la línea que tenía DraftKings en ese momento (la que de verdad se puede apostar): lo que muestra la app y, aparte, solo nuestra fórmula
+      const w = [];
+      Object.entries(c.dk || {}).forEach(([pid, ks]) => Object.entries(ks).forEach(([k, L]) => {
+        const p = D.byId.get(String(pid)); if (!p || !SD[k] || !c.ps[String(pid)] || L == null) return;
+        const cx = { home: g.home, s, box: c.ps, f, fin: false }, v = calcLive(p, k, L, { ...cx, casa: () => L }), n = calcLive(p, k, L, cx); if (!v || !n || v.cur > L) return;
+        const pO = v.pOver(L), ov = pO >= 0.5, q = n.pOver(L); w.push([p.id, k, L, ov ? "o" : "u", r3(ov ? pO : 1 - pO), r3(ov ? q : 1 - q), v.cur]);
+      }));
+      out.casa[id] = w;
       out.vivo[id] = rows;
     });
     return out;
   }
-  window.PRNFL = { _props: propsRegistro, _base: propBase, _eval: (d, id, k, L) => { if (D !== d) prep(d); return propEval(D.byId.get(String(id)), k, L); }, setLg, state: st, live, get data() { return D; } };
+  window.PRNFL = { _props: propsRegistro, _base: propBase, _falta: lvFalta, _pasa: lvPasa, _eval: (d, id, k, L) => { if (D !== d) prep(d); return propEval(D.byId.get(String(id)), k, L); }, setLg, state: st, live, get data() { return D; } };
   init();
 })();

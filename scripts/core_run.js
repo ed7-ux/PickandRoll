@@ -53,7 +53,7 @@ function props(g) {
 // Props EN VIVO al medio tiempo: el mismo cálculo de la tarjeta "En vivo" (propLive), con la línea de antes del partido.
 // LV._box = {ps: {pid: [MIN, PTS, REB, AST, 3PT, STL, BLK, PF]}, h, a} · LV._lin = [[pid, k, línea], ...]
 function propsLive(g) {
-  const bx = LV._box || {}, rows = [];
+  const bx = LV._box || {}, rows = [], casa = [];
   const kOk = D.kalshiLiveUpdated && Math.abs(now - Date.parse(D.kalshiLiveUpdated)) < 180000;
   const kp = (kOk && D.kalshiLive && D.kalshiLive[g.id] && D.kalshiLive[g.id].props) || {};
   const byPid = new Map(); [g.home, g.away].forEach((t) => (byTeam.get(t) || []).forEach((p) => byPid.set(p.id, p)));
@@ -63,11 +63,14 @@ function propsLive(g) {
     const home = p.t === g.home, m = C.model(p, sd, home ? g.away : g.home, home, line);
     const kl = kp[String(pid)] && kp[String(pid)][k] ? kp[String(pid)][k].slice().sort((a, b) => a[0] - b[0]) : null;
     const x = PNCore.propLive({ p, sd, line, proj0: m.proj, ps: [0, "", 0, ...v], done: false, E: 24, Ttot: 48, P0: 2, ck: { p: 2, c: "0:00", h: bx.h, a: bx.a }, brk: true, oc: null, kl });
+    // Contra la línea de Kalshi de ese momento (la más pareja, la que de verdad se puede jugar)
+    const kv = (kl || []).filter((q) => q[0] > x.cur && q[1] > 0.2 && q[1] < 0.8).sort((a, b) => Math.abs(a[1] - 0.5) - Math.abs(b[1] - 0.5))[0];
+    if (LV._casa && kv) { const q = x.over(kv[0]), pa = 0.2 * q + 0.8 * kv[1], o = q >= kv[1]; if (isFinite(q)) casa.push([p.id, k, kv[0], o ? "o" : "u", r(o ? pa : 1 - pa, 3), r(o ? kv[1] : 1 - kv[1], 3), x.cur]); }
     if (x.cur > line || !isFinite(x.pAll)) return;                       // ya se decidió antes del descanso: no cuenta
     const ov = x.pAll >= 0.5;
     rows.push([p.id, k, line, ov ? "o" : "u", r(ov ? x.pAll : 1 - x.pAll, 3), x.pK == null ? null : r(ov ? x.pK : 1 - x.pK, 3), x.cur]);
   });
-  return rows;
+  return LV._casa ? { v: rows, w: casa } : rows;
 }
 
 // Lo que dice la pestaña En vivo en un momento del partido (LV._e = {k: cuarto que terminó, h, a, half: datos del medio tiempo o null, K: líneas de Kalshi})
