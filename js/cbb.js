@@ -262,9 +262,12 @@
   function equipos(g, v, KL, mc) {
     const my = (st.eq = st.eq || {})[g.id] || {}, L = g.lines || {}, col = colores(g), k = KL.sp && KL.tot, T0 = k ? KL.tot.L : L.total != null ? L.total : g.model.total, S0 = k ? KL.sp.x : L.spreadHome != null ? -L.spreadHome : g.model.spreadHome != null ? -g.model.spreadHome : null;
     const fila = (t, h, ya) => {
-      const ex = Math.max(ya, eqE(v, h)), base = Math.max(ya, Math.floor(T0 != null && S0 != null ? (T0 + (h ? S0 : -S0)) / 2 : ex)) + 0.5, x = my[t] != null ? my[t] : base, mio = my[t] != null && my[t] !== base;
+      const ex = Math.max(ya, eqE(v, h)), fin = Math.max(ya, h ? mc.h : mc.a); let base = Math.max(ya, Math.floor(T0 != null && S0 != null ? (T0 + (h ? S0 : -S0)) / 2 : ex)) + 0.5;
+      // La línea de inicio se acomoda para que "Esperamos" sea el mismo número que el final esperado de arriba
+      for (let i = 0; i < 4; i++) { const o = eqMas(v, h, base) >= 0.5; if (o && fin <= base && base - 1 > ya) base--; else if (!o && fin >= base) base++; else break; }
+      const x = my[t] != null ? my[t] : base, mio = my[t] != null && my[t] !== base;
       const q = ya > x ? 1 : Math.min(0.99, Math.max(0.01, eqMas(v, h, x))), o = q >= 0.5, p = o ? q : 1 - q, falta = Math.max(0, Math.floor(x) + 1 - ya);
-      let esp = Math.max(ya, h ? mc.h : mc.a); if (o && esp <= x) esp = Math.floor(x) + 1; else if (!o && esp >= x) esp = Math.max(ya, Math.ceil(x) - 1);
+      let esp = fin; if (o && esp <= x) esp = Math.floor(x) + 1; else if (!o && esp >= x) esp = Math.max(ya, Math.ceil(x) - 1);
       return `<div class="vveq"><div class="vveh">${crest(t)}<div class="grow"><b>${e(nm(t))}</b><small>lleva ${ya} · ${falta ? `le faltan ${falta} para el Más` : "ya pasó la línea"}</small></div><div class="vvee"><small>Esperamos</small><b>${esp}</b></div></div>
         <div class="vvel"><div class="vvst"><button data-eq="${t}" data-d="-1" data-x="${x}" aria-label="Bajar la línea de ${e(nm(t))}">−</button><b>${r1(x)}</b><button data-eq="${t}" data-d="1" data-x="${x}" aria-label="Subir la línea de ${e(nm(t))}">+</button></div><span class="grow">${ya > x ? "✓ Ya se dio" : o ? "Más" : "Menos"}</span><b class="vvep${p < 0.55 ? " mid" : ""}">${pc(p)}%</b></div>
         <small class="vvor">${mio ? `tu línea · <button class="vvre" data-eqr="${t}">usar ${r1(base)}</button>` : k ? "línea calculada con Kalshi en vivo" : "línea calculada de antes del partido"}</small>
