@@ -22,7 +22,7 @@ jobs:
       - name: Validación de datos
         run: python tests/test_validar.py
       - name: Viento y fórmula combinada NFL
-        run: python tests/test_viento.py && python tests/test_dk_vivo.py && python tests/test_props_vivo.py
+        run: python tests/test_viento.py && python tests/test_dk_vivo.py && python tests/test_props_vivo.py && python tests/test_clasif.py
       - name: Básquet colegial
         run: python tests/test_cbb.py
       - name: Rendimiento de En vivo

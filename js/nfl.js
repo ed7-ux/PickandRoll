@@ -388,8 +388,14 @@
     if (!v) return `<div class="nf-empty">El análisis de este partido aparece cuando DraftKings publica sus líneas.</div>`;
     const t = (a) => D.teams[a] || {};
     const score = v.final ? `<b>${v.final.sa} – ${v.final.sh}</b><span>final · esperábamos ${Math.round(m.pts[1])}–${Math.round(m.pts[0])}</span>` : `<b>${Math.round(m.pts[1])} – ${Math.round(m.pts[0])}</b><span>marcador esperado</span>`;
-    const head = `<div class="nf-match"><div class="nf-team">${crest(g.away, "l")}<b>${e(tShort(g.away))}</b><span>${e(t(g.away).rec || "")} · visita</span></div>
-      <div class="nf-score">${score}</div><div class="nf-team">${crest(g.home, "l")}<b>${e(tShort(g.home))}</b><span>${e(t(g.home).rec || "")} · local</span></div></div>`;
+    // Clasificación (ESPN), tal como llegaron al partido: solo informa, no cambia ningún porcentaje. Etiqueta desde la semana 15, aviso desde la 16
+    const CLIN = { "*": ["1º lugar", "ok"], z: ["Ganó división", "ok"], x: ["Clasificado", "ok"], e: ["Eliminado", "no"] };
+    const gc = D.week >= 15 && g.clin || null, clin = (i) => { if (!gc) return ""; const q = CLIN[gc[i]] || ["En la pelea", "pe"]; return `<em class="nf-clin ${q[1]}">${q[0]}</em>`; };
+    const fin17 = D.week >= 17, avC = gc && D.week >= 16 && g.state === "pre" ? [g.away, g.home].map((a, i) => { const k = gc[i], n = `<b>${e(tShort(a))}</b>`; if (!CLIN[k]) return "";
+      return k === "e" ? `${n} ya está eliminado: puede probar suplentes.` : k === "*" ? `${n} ya aseguró el 1º lugar: es probable que descanse titulares.` : fin17 ? `${n} ya clasificó: puede descansar titulares.` : `${n} ya clasificó: podría jugar con menos presión.`; }).filter(Boolean) : [];
+    const avisoC = avC.length ? `<div class="nf-avc"><i aria-hidden="true">!</i><div>${avC.map((x) => `<p>${x}</p>`).join("")}<small>${fin17 ? "Revisa los inactivos y cuidado con los «Más» de sus jugadores." : "Revisa los inactivos antes de apostar."}</small></div></div>` : "";
+    const head = `<div class="nf-match"><div class="nf-team">${crest(g.away, "l")}<b>${e(tShort(g.away))}</b><span>${e(t(g.away).rec || "")} · visita</span>${clin(0)}</div>
+      <div class="nf-score">${score}</div><div class="nf-team">${crest(g.home, "l")}<b>${e(tShort(g.home))}</b><span>${e(t(g.home).rec || "")} · local</span>${clin(1)}</div></div>${avisoC}`;
     const row = (icon, k, val, p, res, sub) => mkRow(icon, k, val, sub, p, resChip(res));
     const L = g.lines || {}, km = kMain(g), hasK = !!(km.winH != null || km.sp || km.tot);
     const book = hasK && st.book === "k" ? "k" : "dk";

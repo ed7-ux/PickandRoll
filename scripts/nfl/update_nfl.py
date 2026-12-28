@@ -571,6 +571,39 @@ def record_lines(games, props_now=None):
     return H
 
 
+def codigo_clasif(txt):
+    """Texto de ESPN -> '*' (1º lugar), 'z' (ganó división), 'x' (clasificado), 'e' (eliminado) o None."""
+    s = (txt or "").lower()
+    if "eliminated" in s:
+        return "e"
+    if "clinched" not in s:
+        return None
+    if any(k in s for k in ("bye", "home", "no. 1", "top seed", "first seed")):
+        return "*"
+    return "z" if "division" in s else "x"
+
+
+def leer_clasif(d):
+    """Tabla de ESPN -> {equipo: código o None}. Vacío si no viene completa (así nunca se inventa «En la pelea»)."""
+    out = {}
+    for conf in (d or {}).get("children") or []:
+        for en in (conf.get("standings") or {}).get("entries") or []:
+            a = (en.get("team") or {}).get("abbreviation")
+            if a:
+                out[a] = codigo_clasif(next((s.get("description") for s in en.get("stats") or [] if s.get("name") == "clincher"), None))
+    return out if len(out) == 32 else {}
+
+
+def poner_clasif(games, prev, C):
+    """x["clin"] = [visita, local] tal como llegaron al partido: al empezar se congela. Solo informa, no entra en la fórmula."""
+    old = {x["id"]: x.get("clin") for x in (prev.get("games") or [])}
+    for x in games:
+        toma = x["state"] == "pre" or (x["state"] == "in" and not old.get(x["id"]))
+        v = [C[x["away"]], C[x["home"]]] if toma and x["away"] in C and x["home"] in C else old.get(x["id"])
+        if v:
+            x["clin"] = v
+
+
 def guardar_registro(reg, games, season, week):
     """Junta las fotos en vivo de la VPS en data/registro/nfl_<temporada>_<semana>.json (sin repetir) y, al terminar
     el partido, el resultado. Sirve para medir nuestro modelo contra Kalshi. Columnas: ver vivo_nfl.fila_registro."""
@@ -618,6 +651,8 @@ def guardar_totales(games, season, week):
         ab = ((x.get("lines") or {}).get("open") or {}).get("total")
         if ab is not None:
             r["abre"] = ab
+        if x.get("clin"):                          # clasificado / eliminado al empezar, para medir si sirve
+            r.update(clin=x["clin"], hcp=m.get("spreadHome"), pCub=m.get("pCoverHome"), pGan=m.get("pWinHome"))
         if x.get("state") == "post":
             r["final"] = [x["sh"], x["sa"]]
     if R and json.dumps(R, sort_keys=True) != antes:
@@ -642,6 +677,11 @@ def main():
         log("   viento:", e)
     if stype == 2:
         model_for(games, season, week, prev)
+        if week >= 14:
+            try:
+                poner_clasif(games, prev, leer_clasif(get("https://site.api.espn.com/apis/v2/sports/football/nfl/standings", tries=2, timeout=20)))
+            except Exception as e:  # noqa: BLE001  (el aviso nunca debe tumbar lo demás)
+                log("   clasificación:", e)
         guardar_totales(games, season, week)
     inj = injuries(playing)
     log(f"   lesiones: {len(inj)}")
