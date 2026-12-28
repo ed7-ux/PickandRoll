@@ -274,7 +274,7 @@
     if (KL.tot) rows += filaT(g, mas(c, KL.tot.L), KL.tot.L, "Total · Kalshi", (o) => `Esperamos ${mc.a + mc.h} · Kalshi ${pc(o ? KL.tot.p : 1 - KL.tot.p)}%`, (o) => (o ? KL.tot.p : 1 - KL.tot.p));
     else if (L.total != null) rows += filaT(g, mas(c, L.total), L.total, "Total · línea de antes", () => `Esperamos ${mc.a + mc.h} puntos`);
     const falta = c.T - g.sh - g.sa, two = (a, b, x, y) => `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>${a}<b>${x}</b></div><div>${b}<b>${y}</b></div></div>`;
-    let cajas = ""; if (!c.ot && g.period <= 1 && !ps) { const s1 = c.seg - 1200, h1 = falta * s1 * 0.473 / (s1 * 0.473 + 1200 * 0.527); cajas = two("Resto de la 1ª mitad", "2ª mitad", `${Math.round(h1)} pts`, `${Math.round(falta - h1)} pts`); } else if (!c.ot && !ps) cajas = two("Faltan por anotar", "Total esperado", `${Math.round(falta)} pts`, `${Math.round(c.T)} pts`);
+    let cajas = ""; if (!c.ot && g.period <= 1 && !ps) { const s1 = c.seg - 1200, h1 = falta * s1 * 0.473 / (s1 * 0.473 + 1200 * 0.527); const van = (g.sh || 0) + (g.sa || 0), m1 = van + Math.round(h1); cajas = two(`1ª mitad termina con <small>(van ${van})</small>`, "2ª mitad", `${m1} pts`, `${mc.a + mc.h - m1} pts`); } else if (!c.ot && !ps) cajas = two("Faltan por anotar", "Total esperado", `${Math.round(falta)} pts`, `${Math.round(c.T)} pts`);
     const ana = `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small>se actualiza solo</small></div>${rows}${cajas}</section>${valor(g, c, pH, KL, null, "VALOR EN VIVO")}`, hd = descanso(g);
     return board + (ps === "Medio tiempo" && hd ? hd : ana + hd);
   }
