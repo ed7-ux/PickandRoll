@@ -2,7 +2,7 @@
 
 Análisis de partidos y props de **NBA**, **NFL** y **básquet colegial**, antes del partido y en vivo.
 
-### 👉 [Abrir la app](https://ed7-ux.github.io/PickandRoll/)
+### 👉 [Abrir la Web](https://ed7-ux.github.io/PickandRoll/)
 
 Funciona solo en la web: no hay nada que descargar ni programas que correr.
 
