@@ -16,6 +16,7 @@ DISP = {"s": 8., "t": 8., "g": 8.}                              # qué tanto var
 CAL = {'s': {1: (-0.028, 0.989), 2: (-0.031, 0.978), 3: (-0.097, 0.967), 4: (-0.302, 0.93), 5: (-0.37, 0.947)}, 't': {1: (-0.041, 1.005), 2: (-0.096, 0.985), 3: (-0.253, 0.99)}, 'g': {1: (-0.126, 0.958), 2: (-0.027, 1.026)}}                            # ajuste fino del % por línea (a, b), medido en el estudio
 FRAC = [0.0, 0.0042, 0.0115, 0.0194, 0.0284, 0.0399, 0.0486, 0.0579, 0.0674, 0.0782, 0.0869, 0.0964, 0.1077, 0.1176, 0.1266, 0.1359, 0.1434, 0.1541, 0.1635, 0.1726, 0.1803, 0.1894, 0.1988, 0.2059, 0.2162, 0.2254, 0.2343, 0.2418, 0.2501, 0.2597, 0.267, 0.2769, 0.2884, 0.2972, 0.3085, 0.319, 0.3307, 0.341, 0.3523, 0.3597, 0.3696, 0.3785, 0.39, 0.3995, 0.4083, 0.4485, 0.4567, 0.467, 0.4797, 0.4922, 0.5057, 0.5174, 0.5271, 0.5374, 0.5513, 0.5626, 0.5729, 0.5848, 0.5961, 0.6068, 0.6199, 0.633, 0.6445, 0.6546, 0.664, 0.6731, 0.6838, 0.6965, 0.707, 0.7183, 0.7296, 0.7387, 0.7479, 0.757, 0.7663, 0.776, 0.7877, 0.7969, 0.8102, 0.8203, 0.8288, 0.8387, 0.8508, 0.8603, 0.8713, 0.881, 0.8901, 0.8984, 0.9105, 0.9179, 1.0]                                            # parte de los goles que ya cayó en cada minuto
 ROJA = (.68, 1.12)                                             # con uno menos: lo que baja su gol y lo que sube el del rival
+VENTAJA = {-3: 1.03, -2: 1.07, -1: 1.13, 0: 1.0, 1: 1.0, 2: .96, 3: .98}      # 2º tiempo: cuánto más (o menos) mete un equipo según su ventaja al descanso (4,433 partidos)
 MAXG = 10
 
 
@@ -160,19 +161,38 @@ def esperado(T, w, o, L, b):
     return (*max((p, k) for k, p in T.items() if (0 if k[0] > k[1] else 1 if k[0] == k[1] else 2) == w)[1], False)
 
 
+def descanso(m, sh, sa, ro=(0, 0), K=None):
+    """Análisis al medio tiempo. m: análisis de antes; ro: rojas de cada equipo; K: Kalshi en vivo. Kalshi pesa 70%, como en las otras ligas.
+    rh y ra son los goles que faltan de cada equipo: de ahí sale todo lo que enseña la tarjeta, así nada se contradice.
+    Medido con 4,433 partidos sin Kalshi: total de cada equipo dice 60% y acierta 60%, dice 80% y acierta 80%."""
+    K = K or {}; q = quedan(45, *ro); d = max(-3, min(3, sh - sa)); rh, ra = max(.02, m["mh"] * q[0] * VENTAJA[d]), max(.02, m["ma"] * q[1] * VENTAJA[-d]); T = tabla(rh, ra, sh, sa); van = sh + sa
+    t = min((r for r in K.get("total") or [] if r[0] > van and abs(r[1] - .5) < .35), key=lambda r: abs(r[1] - .5), default=None); L = t[0] if t else min((van + .5 + i for i in range(5)), key=lambda x: abs(mas(T, x) - .5)); w = K.get("win")
+    if w or t:                                                 # los goles que faltan que mejor explican la mezcla
+        p3 = [.3 * x + .7 * y for x, y in zip(tres(T), w)] if w else tres(T); pm = .3 * mas(T, L) + .7 * t[1] if t else mas(T, L); a, b = math.log(rh), math.log(ra)
+        def f(a, b):
+            T = tabla(math.exp(a), math.exp(b), sh, sa); q = tres(T)
+            return [q[0] - p3[0], q[2] - p3[2], mas(T, L) - pm]
+        for _ in range(15):
+            r = f(a, b); e = 1e-3; ja, jb = [(x - y) / e for x, y in zip(f(a + e, b), r)], [(x - y) / e for x, y in zip(f(a, b + e), r)]
+            A, B, C = sum(x * x for x in ja) + 1e-4, sum(x * y for x, y in zip(ja, jb)), sum(x * x for x in jb) + 1e-4; u, v = sum(x * y for x, y in zip(ja, r)), sum(x * y for x, y in zip(jb, r)); D = A * C - B * B
+            a = max(-4, min(1.5, a - max(-.4, min(.4, (C * u - B * v) / D)))); b = max(-4, min(1.5, b - max(-.4, min(.4, (A * v - B * u) / D))))
+        rh, ra = math.exp(a), math.exp(b)
+    return {"h": sh, "a": sa, "rh": round(rh, 3), "ra": round(ra, 3), "L": L, "k": bool(w or t), "kw": w, "kt": t[1] if t else None}
+
+
 def analiza(R, h, a, L):
     """Análisis de antes del partido. L: {h, d, a, total, over, under, si, no, cl, cmas, cmenos}"""
     L = L or {}; mh, ma = espera(R, h, a, "g"); p3 = limpia([L.get("h"), L.get("d"), L.get("a")]); pm = limpia([L.get("over"), L.get("under")]) if L.get("total") else None
     if p3:
         kh, ka = del_mercado(p3, L.get("total"), pm[0] if pm else None)
         mh, ma = (math.exp(W_APP * math.log(x) + (1 - W_APP) * math.log(y)) for x, y in ((mh, kh), (ma, ka)))
-    T = tabla(mh, ma); q = tres(T); lt = L.get("total") or 2.5; po_, b = mas(T, lt), ambos(T); pb = limpia([L.get("si"), L.get("no")])
+    T = tabla(mh, ma); q = tres(T); lt = L.get("total") or 2.5; po_, b = round(mas(T, lt), 3), ambos(T); pb = limpia([L.get("si"), L.get("no")])
     if pb:
         b = .4 * b + .6 * pb[0]
     ch, ca = espera(R, h, a, "c"); lc = L.get("cl") or 9.5; pc = poisson_mas(ch + ca, lc); pk = limpia([L.get("cmas"), L.get("cmenos")])
     if pk:
         pc = .4 * pc + .6 * pk[0]
-    w = max(range(3), key=lambda i: q[i]); x = esperado(T, w, po_ >= .5, lt, b >= .5)
+    b = round(b, 3); w = max(range(3), key=lambda i: q[i]); x = esperado(T, w, po_ >= .5, lt, b >= .5)
     if not x[2] and abs(b - .5) < .08:                          # no contradecirse: si el marcador no cabe con «ambos anotan», se queda parejo del otro lado
         b = .499 if b >= .5 else .501; x = esperado(T, w, po_ >= .5, lt, b >= .5)
     r = lambda v: round(v, 3)  # noqa: E731

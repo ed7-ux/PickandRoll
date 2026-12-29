@@ -301,7 +301,7 @@ def guardar_dias(games, teams):
         for g in L:
             if g["id"] in D["games"]:
                 continue
-            x = {k: g.get(k) for k in ("id", "lg", "utc", "home", "away", "state", "done", "sh", "sa", "period", "lines", "model", "box", "kalshi")}
+            x = {k: g.get(k) for k in ("id", "lg", "utc", "home", "away", "state", "done", "sh", "sa", "period", "lines", "model", "box", "kalshi", "half")}
             x["pl"] = {k: [{q: v for q, v in j.items() if q != "u"} for j in g["pl"][k] if j.get("r")] for k in "ha"} if g.get("pl") else None
             D["games"][g["id"]] = x
             for t in (g["home"], g["away"]):
@@ -385,6 +385,9 @@ def main():
         log("   Kalshi fútbol: error", type(e).__name__, e)
     for g in games:
         g["kalshi"] = kal.get(g["id"]) or (old.get(g["id"]) or {}).get("kalshi")
+    vv = U.get("https://api.cubehero.us/cbb_vivo.json", tries=1, timeout=15); H = ((vv.get("fut") or {}).get("half") or {}) if isinstance(vv, dict) else {}
+    for g in games:                                            # análisis de medio tiempo, que hace la VPS
+        g["half"] = H.get(g["id"]) or (old.get(g["id"]) or {}).get("half")
     try:
         guardar_dias(games, teams)
     except Exception as e:  # noqa: BLE001

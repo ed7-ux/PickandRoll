@@ -15,6 +15,19 @@ for c, j in zip(cs, J):
     T = M.tabla(*c[:4]); q = M.tres(T); o, b = M.mas(T, c[4]), M.ambos(T); x = M.esperado(T, q.index(max(q)), o >= .5, c[4], b >= .5)
     assert all(abs(u - v) < 1e-9 for u, v in zip([*q, o, b, *M.quedan(*c[5:]), *x[:2]], j)), (c, j)
 
+# 1b) medio tiempo: Python = JavaScript, y ninguna selección contradice el final esperado
+cs = []
+for _ in range(150):
+    sh, sa = rg.choice([0, 0, 1, 1, 2, 3]), rg.choice([0, 0, 0, 1, 1, 2]); m = {"mh": rg.uniform(.5, 2.8), "ma": rg.uniform(.4, 2.5)}; T = M.tabla(m["mh"] * rg.uniform(.35, .7), m["ma"] * rg.uniform(.35, .7), sh, sa); van = sh + sa
+    K = rg.choice([None, {"win": M.tres(T)}, {"win": M.tres(T), "total": [[van + .5 + i, round(M.mas(T, van + .5 + i), 3), 900] for i in range(4)], "si": .4}]); cs.append([m, sh, sa, [rg.randint(0, 1), 0], K])
+js = "const F=require(process.argv[1]);const L=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(JSON.stringify(L.map(c=>{const h=F._medio(...c),v=F._lee(h);return [h.rh,h.ra,h.L,v.w,v.o,v.x,v.hc,v.p]})))"
+J = json.loads(subprocess.run(["node", "-e", js, os.path.join(ROOT, "js", "futbol.js")], input=json.dumps(cs), capture_output=True, text=True, check=True).stdout)
+for c, (rh, ra, L, w, o, x, hc, p) in zip(cs, J):
+    h = M.descanso(*c); assert abs(h["rh"] - rh) < .002 and abs(h["ra"] - ra) < .002 and h["L"] == L, (c, h, rh, ra, L)
+    assert x[0] >= c[1] and x[1] >= c[2] and (0 if x[0] > x[1] else 1 if x[0] == x[1] else 2) == w and (x[0] + x[1] > L) == o and hc and hc["s"] * (x[0] - x[1]) + hc["l"] > 0 and .5 <= hc["p"] <= 1, (c, x, w, o, hc)
+    if c[4]:
+        assert max(abs(a - .3 * b - .7 * k) for a, b, k in zip(p, M.tres(M.tabla(*(max(.02, z * q) for z, q in zip((c[0]["mh"], c[0]["ma"]), M.quedan(45, *c[3]))), c[1], c[2])), c[4]["win"])) < .06      # sigue a Kalshi
+
 # 2) antes del partido: sigue a la cuota y no se contradice
 FZ = os.path.join(ROOT, "data", "fut_fuerza"); RR = {f[:-5]: json.load(open(os.path.join(FZ, f))) for f in os.listdir(FZ)}; assert set(RR) == set(C.LIGAS) == set(C.K_SERIES)
 ui = open(os.path.join(ROOT, "js", "futbol.js"), encoding="utf-8").read(); assert all(f'"{k}": ["' in ui for k in C.LIGAS)      # cada liga tiene nombre y bandera en la app
@@ -22,7 +35,7 @@ R = RR["eng.1"]; eqs = [t for t in R["E"]]
 for _ in range(300):
     a, b = rg.sample(eqs, 2); T = M.tabla(rg.uniform(.5, 2.6), rg.uniform(.4, 2.4)); q = M.tres(T); L = {k: 1 / p / 1.05 for k, p in zip("hda", q)}; o = M.mas(T, 2.5); L.update(total=2.5, over=1 / o / 1.05, under=1 / (1 - o) / 1.05, cl=10.5, cmas=1.9, cmenos=1.8)
     m = M.analiza(R, a, b, L); h, v = m["marc"]; w = m["p"].index(max(m["p"])); assert abs(sum(m["p"]) - 1) < .003 and max(abs(x - y) for x, y in zip(m["p"], q)) < .12
-    assert (0 if h > v else 1 if h == v else 2) == w and (h + v > 2.5) == (m["pOver"] >= .5)
+    assert (0 if h > v else 1 if h == v else 2) == w and (h + v > 2.5) == (m["pOver"] >= .5), m
 m = M.analiza(R, eqs[0], eqs[1], {}); assert abs(sum(m["p"]) - 1) < .003                                    # sin cuotas también da análisis
 for i in list(R["J"])[:80]:
     mu = M.jugador(R, eqs[0], eqs[1], True, i, "F", "s"); p = [M.p_mas(mu, "s", n) for n in range(1, 6)]; assert p == sorted(p, reverse=True) and 0 < p[4] < p[0] < 1
@@ -65,6 +78,13 @@ ind = json.load(open(os.path.join(C.DIAS, "indice.json"))); v = next(iter(ind.va
 r2 = json.load(open(RF)); assert r2["hechos"][-1] == "77" and r2["J"][jug[H][0]]["u"][-1][1:] == [60, 1, 2, 0, 1]
 C.main(); r3 = json.load(open(RF)); assert r3["J"][jug[H][0]] == r2["J"][jug[H][0]]               # no aprende dos veces
 C.U.get = lambda *a, **k: None; C.main(); assert len(json.load(open(C.OUT))["games"]) == 1                      # ESPN caído: se queda lo último
+
+# 3b) medio tiempo en la VPS: se actualiza en el descanso, queda fijo al empezar el 2º tiempo y ya no cambia
+import vivo_fut as VF  # noqa: E402
+G1 = {"id": "9", "lg": "eng.1", "utc": "2026-12-29T18:00Z", "home": "1", "away": "2", "model": {"mh": 1.5, "ma": 1.1}}; S9 = {"id": "9", "home": "1", "away": "2", "state": "in", "tname": "STATUS_FIRST_HALF", "period": 1, "sh": 0, "sa": 0}
+C.tablero = lambda *a: {"9": dict(S9)}; C.resumen = lambda *a: {"eq": {"1": {"ro": 1}, "2": {"ro": 0}}, "jug": []}; D9 = {"games": [G1]}
+assert VF.medios(D9, [G1], {}, {}, "t") == {}; S9.update(tname="STATUS_HALFTIME", sa=1); H9 = VF.medios(D9, [G1], {}, {}, "t1"); assert H9["9"]["a"] == 1 and not H9["9"].get("fijo") and H9["9"]["rh"] < H9["9"]["ra"] * 1.4
+H9 = VF.medios(D9, [G1], {"9": {"win": [.1, .3, .6]}}, H9, "t2"); assert H9["9"]["k"] and H9["9"]["t"] == "t2"; S9.update(tname="STATUS_SECOND_HALF", period=2, sh=2); H9 = VF.medios(D9, [G1], {}, H9, "t3"); assert H9["9"]["fijo"] and H9["9"]["h"] == 0 and H9["9"]["t"] == "t2"
 
 # 4) Kalshi: reconoce a los equipos aunque escriba distinto y no los cruza
 import kalshi as K0  # noqa: E402

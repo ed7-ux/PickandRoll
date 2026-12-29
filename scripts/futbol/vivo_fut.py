@@ -1,6 +1,7 @@
 """Pick&Roll · Kalshi de Fútbol en vivo en la VPS -> <carpeta>/.fut_vivo.json (scripts/cbb/vivo_cbb.py lo publica dentro de cbb_vivo.json).
 
-El marcador lo pide la app directo a ESPN; aquí solo se leen los precios de Kalshi mientras hay partidos.
+El marcador lo pide la app directo a ESPN; aquí se leen los precios de Kalshi mientras hay partidos y se hace el análisis de
+medio tiempo, que se actualiza durante el descanso y queda fijo al empezar el 2º tiempo.
 """
 import os, sys, time
 
@@ -27,12 +28,36 @@ def en_juego(D, now):
     return [g for g in D.get("games") or [] if g.get("state") != "post" and -120 <= now - C.ts(g["utc"]) <= 8100]
 
 
+def en_descanso(g):
+    return g["state"] == "in" and (g["tname"] or "").upper().endswith("HALFTIME")
+
+
+def medios(D, G, K, H, t):
+    """H: {id: análisis de medio tiempo}. G: partidos en juego según el último archivo; K: precios de Kalshi."""
+    por = {}
+    for g in G:
+        if g.get("model"):
+            por.setdefault((g["lg"], g["utc"][:10].replace("-", "")), {})[g["id"]] = g
+    for (lg, dia), L in por.items():
+        for gid, x in C.tablero(lg, [dia], {}).items():
+            if gid not in L:
+                continue
+            h = H.get(gid)
+            if en_descanso(x) and not (h or {}).get("fijo"):
+                e = C.resumen(lg, gid)["eq"]; ro = [(e.get(x[k]) or {}).get("ro") or 0 for k in ("home", "away")]
+                H[gid] = dict(C.M.descanso(L[gid]["model"], x["sh"], x["sa"], ro, K.get(gid)), t=t)
+            elif h and not h.get("fijo") and (x["state"] == "post" or x["period"] >= 2 and not en_descanso(x)):
+                h["fijo"] = True
+    ids = {g["id"] for g in D.get("games") or []}
+    return {k: v for k, v in H.items() if k in ids}
+
+
 def main():
     if ya_corre():
         return
     with open(PID, "w") as f:
         f.write(str(os.getpid()))
-    src = [os.path.join(HERE, f) for f in ("vivo_fut.py", "update_fut.py", "fut_model.py")]; ver = [os.path.getmtime(f) for f in src]; t0 = time.time()
+    src = [os.path.join(HERE, f) for f in ("vivo_fut.py", "update_fut.py", "fut_model.py")]; ver = [os.path.getmtime(f) for f in src]; t0 = time.time(); V = C.load(OUT, {})
     while time.time() - t0 < 6 * 3600:
         espera = 60
         try:
@@ -40,9 +65,18 @@ def main():
                 break
             D = C.load(C.OUT, {}); G = en_juego(D, time.time())
             if G:
-                k = C.kalshi(G, D["teams"]); espera = 25
-                if k:
-                    C.escribe(OUT, {"updated": C.U.now_iso(), "games": k})
+                k, espera, H = {}, 25, V.get("half") or {}
+                try:
+                    k = C.kalshi(G, D["teams"])
+                except Exception as e:  # noqa: BLE001  (sin Kalshi el medio tiempo sale igual)
+                    print("Fútbol vivo: Kalshi", type(e).__name__, e, flush=True)
+                try:
+                    H = medios(D, G, k, H, C.U.now_iso())
+                except Exception as e:  # noqa: BLE001
+                    print("Fútbol vivo: medio tiempo", type(e).__name__, e, flush=True)
+                if k or H != (V.get("half") or {}):
+                    V = {"updated": C.U.now_iso() if k else V.get("updated"), "games": k or V.get("games") or {}, "half": H}
+                    C.escribe(OUT, V)
         except OSError:
             break
         except Exception as e:  # noqa: BLE001  (un fallo no lo detiene)

@@ -316,7 +316,7 @@
     const B = g.box; if (!B || !B.a || !B.h) return "";
     const fila = (k, a, h, x, y) => { const w = x + y > 0 ? x / (x + y) * 100 : 50; return `<div class="nhs"><div><b>${a}</b><span>${k}</span><b>${h}</b></div><i><s style="width:${Math.max(3, Math.min(97, w)).toFixed(1)}%;background:${col[0]}"></s><s style="flex:1;background:${col[1]}"></s></i></div>`; };
     const gk = (t, L) => { const x = (L || [])[(L || []).length - 1]; return x ? `<div><small>${crest(t, "s")}${e(x[0])}</small><b>${x[1]} de ${x[2]}</b> paradas</div>` : ""; }, G = gk(g.away, B.a.gk) + gk(g.home, B.h.gk);
-    return `<section class="nf-card"><div class="nf-h"><b>${g.done ? "Cómo fue el partido" : "Cómo va el partido"}</b></div>${fila("Tiros a puerta", B.a.s, B.h.s, B.a.s, B.h.s)}${fila("Goles en power play", `${B.a.pp[0]} de ${B.a.pp[1]}`, `${B.h.pp[0]} de ${B.h.pp[1]}`, B.a.pp[0], B.h.pp[0])}${B.a.fo || B.h.fo ? fila("Face-offs ganados", `${B.a.fo}%`, `${B.h.fo}%`, B.a.fo, B.h.fo) : ""}${G ? `<div class="nhg">${G}</div>` : ""}</section>`;
+    return `<section class="nf-card"><div class="nf-h"><b>Estadísticas</b></div>${fila("Tiros a puerta", B.a.s, B.h.s, B.a.s, B.h.s)}${fila("Goles en power play", `${B.a.pp[0]} de ${B.a.pp[1]}`, `${B.h.pp[0]} de ${B.h.pp[1]}`, B.a.pp[0], B.h.pp[0])}${B.a.fo || B.h.fo ? fila("Face-offs ganados", `${B.a.fo}%`, `${B.h.fo}%`, B.a.fo, B.h.fo) : ""}${G ? `<div class="nhg">${G}</div>` : ""}</section>`;
   }
   function liveView(g) {
     if (g.state === "pre") { const n = D.games.filter((x) => x.state === "in").length; return empty(`${n ? `Hay ${n} partido${n > 1 ? "s" : ""} en vivo: elígelo arriba.<br>` : ""}<b>${e(nm(g.away))} @ ${e(nm(g.home))}</b> empieza ${e(when(g.utc))}.<br>El análisis en vivo aparece al empezar.`); }

@@ -23,7 +23,7 @@
     "bra.1": ["Brasileirão", '<rect width="30" height="30" fill="#009739"/><path d="M15 4L27 15 15 26 3 15z" fill="#FEDD00"/><circle cx="15" cy="15" r="5" fill="#012169"/>'],
     "usa.1": ["MLS", Array.from({ length: 10 }, (_, i) => `<rect y="${i * 3}" width="30" height="3" fill="${i % 2 ? "#FFFFFF" : "#B22234"}"/>`).join("") + '<rect width="15" height="15" fill="#3C3B6E"/><path d="M4 4h.1M8 4h.1M12 4h.1M6 7.500h.1M10 7.500h.1M4 11h.1M8 11h.1M12 11h.1" stroke="#FFFFFF" stroke-width="1.700" stroke-linecap="round"/>'] };
   const flag = (k, s = 26) => `<svg class="ftf" width="${s}" height="${s}" viewBox="0 0 30 30" aria-hidden="true">${(LIG[k] || [])[1] || ""}</svg>`;
-  let D = null, loading = null, on = false, timers = false;
+  let D = null, cargado = 0, loading = null, on = false, timers = false;
   const st = { tab: "ia", sec: "partido", lg: "eng.1", gid: null, lado: "h", pid: null, k: "s", ligas: false, oK: "h", manual: false };
 
   // ---------------------------------------------------------------- la fórmula en vivo (la misma cuenta de scripts/futbol/fut_model.py)
@@ -48,6 +48,24 @@
     return T.filter(([h, a]) => cual(h, a) === w).reduce((x, y) => (y[2] > x[2] ? y : x)).slice(0, 2);
   }
   const quedan = (mn, rh = 0, ra = 0) => { const f = 1 - FRAC[Math.max(0, Math.min(90, Math.trunc(mn)))]; return [f * ROJA[0] ** rh * ROJA[1] ** ra, f * ROJA[0] ** ra * ROJA[1] ** rh]; };
+  // Análisis al medio tiempo (fut_model.descanso): casi siempre llega hecho de la VPS; esto cubre los segundos antes de que llegue
+  const VENT = { "-3": 1.03, "-2": 1.07, "-1": 1.13, 0: 1, 1: 1, 2: 0.96, 3: 0.98 };
+  function medio(m, sh, sa, ro, K) {
+    K = K || {}; const q = quedan(45, ro[0], ro[1]), d = Math.max(-3, Math.min(3, sh - sa)); let rh = Math.max(0.02, m.mh * q[0] * VENT[d]), ra = Math.max(0.02, m.ma * q[1] * VENT[-d]); const T = tabla(rh, ra, sh, sa), van = sh + sa, cerca = (l, f) => l.reduce((b, x) => (b == null || Math.abs(f(x) - 0.5) < Math.abs(f(b) - 0.5) ? x : b), null);
+    const t = cerca((K.total || []).filter((r) => r[0] > van && Math.abs(r[1] - 0.5) < 0.35), (r) => r[1]), L = t ? t[0] : cerca([0, 1, 2, 3, 4].map((i) => van + 0.5 + i), (x) => mas(T, x)), w = K.win;
+    if (w || t) {
+      const p3 = tres(T).map((x, i) => (w ? 0.3 * x + 0.7 * w[i] : x)), pm = t ? 0.3 * mas(T, L) + 0.7 * t[1] : mas(T, L), f = (a, b) => { const Z = tabla(Math.exp(a), Math.exp(b), sh, sa), z = tres(Z); return [z[0] - p3[0], z[2] - p3[2], mas(Z, L) - pm]; }, S = (x, y) => x.reduce((s, v, i) => s + v * y[i], 0), cl = (x, a, b) => Math.max(a, Math.min(b, x)); let a = Math.log(rh), b = Math.log(ra);
+      for (let n = 0; n < 15; n++) { const r = f(a, b), h = 1e-3, ja = f(a + h, b).map((x, i) => (x - r[i]) / h), jb = f(a, b + h).map((x, i) => (x - r[i]) / h), A = S(ja, ja) + 1e-4, B = S(ja, jb), C = S(jb, jb) + 1e-4, u = S(ja, r), v = S(jb, r), Dt = A * C - B * B; a = cl(a - cl((C * u - B * v) / Dt, -0.4, 0.4), -4, 1.5); b = cl(b - cl((A * v - B * u) / Dt, -0.4, 0.4), -4, 1.5); }
+      rh = Math.exp(a); ra = Math.exp(b);
+    }
+    return { h: sh, a: sa, rh, ra, L, k: !!(w || t), kw: w || null, kt: t ? t[1] : null };
+  }
+  // De los goles que faltan sale todo: ganador (o empate), total, marcador esperado y un hándicap que nunca contradice al ganador
+  function lee(h) {
+    const T = tabla(h.rh, h.ra, h.h, h.a), p = tres(T), w = mejor(p), po_ = mas(T, h.L), o = po_ >= 0.5, x = esperado(T, w, o, h.L, ambos(T) >= 0.5); let hc = null;
+    for (const s of [1, -1]) for (let l = -3.5; l <= 3.5; l++) { if (l === -0.5 && w === (s > 0 ? 0 : 2)) continue; if (s * (x[0] - x[1]) + l <= 0) continue; const q = suma_(T, (a, b) => s * (a - b) + l > 0); if (q >= 0.5 && (!hc || q < hc.p)) hc = { s, l, p: q }; }
+    return { T, p, w, o, pO: po_, x, hc };
+  }
   const poMas = (m, L) => { let s = 0; for (let k = 0; k <= Math.floor(L); k++) s += po(m, k); return 1 - s; };
 
   // ---------------------------------------------------------------- datos
@@ -55,7 +73,7 @@
   const mins = (g) => (Date.parse(g.utc) - Date.now()) / 6e4;
   const minuto = (g) => { const a = String(g.clock || "").match(/\d+/g); return a ? +a[0] : 0; };
   const extra = (g) => { const a = String(g.clock || "").match(/\d+/g); return a && a[1] ? +a[1] : 0; };
-  const descansa = (g) => g.state === "in" && /HALFTIME/i.test(g.tname || "");
+  const descansa = (g) => g.state === "in" && /HALFTIME$/i.test(g.tname || "");
   const avance = (g) => (g.state === "post" ? 1e6 : g.state === "in" ? (g.period || 1) * 1000 + minuto(g) + extra(g) / 60 + (descansa(g) ? 500 : 0) : 0);
   const EST = { totalShots: "s", shotsOnTarget: "t", wonCorners: "c", possessionPct: "pos" };
   function pon(g, x) {                                       // nunca retrocede
@@ -71,8 +89,8 @@
     if (!n && !D && window.caches) { try { const c = await caches.match("data/futbol.json"); if (c) n = await c.json(); } catch (x) { /* sin copia */ } }
     if (!n) return !!D;
     const old = new Map((D ? D.games : []).map((g) => [g.id, g]));
-    for (const g of n.games) { const o = old.get(g.id); if (o && avance(o) >= avance(g) && o.state !== "pre") for (const k of ["state", "done", "sh", "sa", "period", "clock", "tname", "vT", "box", "rojas", "kv", "kvT"]) if (o[k] != null && !(k === "box" && g.box && g.done)) g[k] = o[k]; }
-    D = n; return true;
+    for (const g of n.games) { const o = old.get(g.id); if (o && avance(o) >= avance(g) && o.state !== "pre") for (const k of ["state", "done", "sh", "sa", "period", "clock", "tname", "vT", "box", "rojas", "kv", "kvT", "half"]) if (o[k] != null && !(k === "box" && g.box && g.done)) g[k] = o[k]; }
+    D = n; cargado = Date.now(); return true;
   }
   // Marcadores de la liga que estás viendo: cada minuto si hay partidos cerca o en juego
   async function marcadores() {
@@ -86,8 +104,10 @@
   // Kalshi en vivo: lo manda la VPS dentro del archivo de Colegial
   async function kalshiVivo() {
     if (!on || !D || document.hidden || !D.games.some((g) => !g.done && mins(g) < 5 && mins(g) > -200)) return;
-    const x = await j("https://api.cubehero.us/cbb_vivo.json?_=" + Date.now()), V = x && x.fut; if (!V || !V.games || Date.now() - Date.parse(V.updated) > 3e5) return;
-    let ch = false; for (const g of D.games) { const k = V.games[g.id]; if (k && !g.done) { ch = ch || JSON.stringify(k) !== JSON.stringify(g.kv); g.kv = k; g.kvT = Date.parse(V.updated); } } if (ch) pantalla();
+    const x = await j("https://api.cubehero.us/cbb_vivo.json?_=" + Date.now()), V = x && x.fut; if (!V) return; let ch = false;
+    for (const g of D.games) { const h = (V.half || {})[g.id]; if (h && JSON.stringify(h) !== JSON.stringify(g.half)) { g.half = h; ch = true; } }
+    if (!V.games || Date.now() - Date.parse(V.updated) > 3e5) { if (ch) pantalla(); return; }
+    for (const g of D.games) { const k = V.games[g.id]; if (k && !g.done) { ch = ch || JSON.stringify(k) !== JSON.stringify(g.kv); g.kv = k; g.kvT = Date.parse(V.updated); } } if (ch) pantalla();
   }
   let R = null;
   const rp = () => R || (R = rapido({
@@ -107,7 +127,7 @@
       if (!timers) {
         timers = true; document.addEventListener("click", (x) => { if (!on || !st.ligas || (x.target.closest && x.target.closest(".ftb, .ftpop"))) return; st.ligas = false; const q = $(".ftpop"), b = $(".ftb"); if (q) q.remove(); if (b) b.setAttribute("aria-expanded", "false"); }, true); setInterval(marcadores, 6e4); setInterval(kalshiVivo, 3e4); kalshiVivo(); setInterval(() => rp().pulso(), 2e3);
         setInterval(async () => { if (on && !escribiendo() && document.visibilityState === "visible") { await load(); pantalla(); } }, 3e5);
-        const wake = () => { if (on && document.visibilityState === "visible") { marcadores(); kalshiVivo(); rp().ya(); } }; document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
+        const wake = () => { if (on && document.visibilityState === "visible") { marcadores(); kalshiVivo(); rp().ya(); if (Date.now() - cargado > 12e4) load().then(pantalla); } }; document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
       }
     })();
     return loading;
@@ -183,8 +203,8 @@
     if (!dias.includes(st.cDay)) { st.cDay = dias[dias.length - 1]; st.cGid = null; } const hoyD = st.cDay; trae(hoyD);
     const DD = dia[hoyD], larga = (k) => { const x = rdFmt(k, "long"); return x.charAt(0).toUpperCase() + x.slice(1); }, cls = (a) => (a && a[1] ? (a[0] / a[1] >= 0.5 ? "up" : "dn") : ""), g = DD && st.cGid && DD.games[st.cGid];
     if (g) {
-      const op = [["partido", "Partido", cuenta(g)], ["props", "Props", null]].filter((o) => o[0] === "partido" || (g.pl && (g.pl.h.length || g.pl.a.length))), sel = op.some((o) => o[0] === st.cSec) ? st.cSec : "partido";
-      return `<button class="pback" data-cback="1">‹ Volver a ${e(larga(hoyD))}</button>${op.length > 1 ? seg("csec", op.map((o) => [o[0], o[1]]), sel) : ""}${sel === "partido" ? partido(g) + caja(g) : props(g)}`;
+      const op = [["partido", "Partido", cuenta(g)], ["mt", "Medio tiempo", null], ["props", "Props", null]].filter((o) => o[0] === "partido" || (o[0] === "mt" ? g.half : (g.pl && (g.pl.h.length || g.pl.a.length)))), sel = op.some((o) => o[0] === st.cSec) ? st.cSec : "partido";
+      return `<button class="pback" data-cback="1">‹ Volver a ${e(larga(hoyD))}</button>${op.length > 1 ? seg("csec", op.map((o) => [o[0], o[1]]), sel) : ""}${sel === "partido" ? partido(g) + caja(g) : sel === "mt" ? medioHTML(g) : props(g)}`;
     }
     const rows = dias.flatMap((k) => { const [a, n] = ind[k][st.lg]; return Array.from({ length: n }, (_, i) => ({ day: k, ok: i < a })); }), S = st.cS || (st.cS = {});
     const html = `<section class="nf-card">${rdCal(rows, dias.slice().reverse(), hoyD, S)}<div class="nf-note">% de ganador, total, ambos anotan y esquinas acertados</div></section>`; if (!DD) return html + empty("Cargando los partidos de ese día…");
@@ -196,7 +216,7 @@
   function caja(g) {
     const B = g.box; if (!B || !B.h || B.h.s == null) return ""; const col = colores(g);
     const f = (k, h, a, u = "") => { const w = h + a > 0 ? h / (h + a) * 100 : 50; return `<div class="nhs"><div><b>${h}${u}</b><span>${k}</span><b>${a}${u}</b></div><i><s style="width:${Math.max(3, Math.min(97, w)).toFixed(1)}%;background:${col[0]}"></s><s style="flex:1;background:${col[1]}"></s></i></div>`; };
-    return `<section class="nf-card"><div class="nf-h"><b>${g.done ? "Cómo fue el partido" : "Cómo va el partido"}</b></div>${f("Tiros", B.h.s, B.a.s)}${f("Tiros a puerta", B.h.t, B.a.t)}${f("Tiros de esquina", B.h.c, B.a.c)}${f("Posesión", B.h.pos, B.a.pos, "%")}${B.h.am + B.a.am ? f("Tarjetas amarillas", B.h.am, B.a.am) : ""}${B.h.ro + B.a.ro ? f("Tarjetas rojas", B.h.ro, B.a.ro) : ""}</section>`;
+    return `<section class="nf-card"><div class="nf-h"><b>Estadísticas</b></div>${f("Tiros", B.h.s, B.a.s)}${f("Tiros a puerta", B.h.t, B.a.t)}${f("Tiros de esquina", B.h.c, B.a.c)}${f("Posesión", B.h.pos, B.a.pos, "%")}${B.h.am + B.a.am ? f("Tarjetas amarillas", B.h.am, B.a.am) : ""}${B.h.ro + B.a.ro ? f("Tarjetas rojas", B.h.ro, B.a.ro) : ""}</section>`;
   }
   function ahora(g) {
     const m = g.model, B = g.box, ro = B && B.h ? [B.h.ro || 0, B.a.ro || 0] : g.rojas || [0, 0], mn = descansa(g) ? 45 : Math.min(90, minuto(g)), q = quedan(mn, ro[0], ro[1]), rh = m.mh * q[0], ra = m.ma * q[1], Z = tabla(rh, ra, g.sh, g.sa), van = g.sh + g.sa;
@@ -207,17 +227,32 @@
     const p = tres(Z).map((x, i) => (K.win ? mz(x, K.win[i]) : x)), pO = tot ? mz(mas(Z, L), tot[1]) : mas(Z, L), b = K.si != null && !(g.sh && g.sa) ? mz(ambos(Z), K.si) : ambos(Z);
     return { mn, K, kt: tot && tot[1], T: Z, p, L, pO, b, sig, ro, fr: Math.max(0, 1 - mn / 93) };
   }
+  const deMedio = (g) => g.half || (descansa(g) && g.model ? medio(g.model, g.sh, g.sa, g.box && g.box.h ? [g.box.h.ro || 0, g.box.a.ro || 0] : g.rojas || [0, 0], g.kv && Date.now() - (g.kvT || 0) < 3e5 ? g.kv : null) : null);
+  const eqMT = (g, h, v, res) => totEquipo({ a: { ic: crest(g.home), nm: e(nm(g.home)) }, h: { ic: crest(g.away), nm: e(nm(g.away)) }, ya: [h.h, h.a], fin: v.x, b: [h.h + h.rh, h.a + h.ra], mas: (l, z) => poMas(l ? h.ra : h.rh, z - (l ? h.a : h.h)), res });
+  function medioHTML(g) {
+    const h = deMedio(g); if (!h) return ""; const v = lee(h), fin = !!g.done, M = g.sh - g.sa, T = g.sh + g.sa, ok = (b) => (fin ? (b ? "ok" : "ko") : null), nw = (x) => `<span class="nw">${x}</span>`, t = (i) => (i ? g.away : g.home), P = [];
+    P.push({ k: "GANADOR", v: v.w === 1 ? "Empate" : e(nm(t(v.w))), p: v.p[v.w], kp: h.kw && h.kw[v.w], r: ok(v.w === cual(g.sh, g.sa)) });
+    if (v.hc) P.push({ k: "HÁNDICAP", v: `${e(nm(v.hc.s > 0 ? g.home : g.away))} ${nw((v.hc.l > 0 ? "+" : "−") + r1(Math.abs(v.hc.l)))}`, p: v.hc.p, r: ok(v.hc.s * M + v.hc.l > 0) });
+    P.push({ k: "TOTAL", v: `${v.o ? "Más" : "Menos"} de ${nw(r1(h.L))}`, p: v.o ? v.pO : 1 - v.pO, kp: h.kt == null ? null : v.o ? h.kt : 1 - h.kt, r: ok(T > h.L === v.o) });
+    const K0 = g.kalshi || {}, L = g.lines || {}, q0 = [L.h, L.d, L.a].every(Boolean) ? [L.h, L.d, L.a].map((x) => 1 / x) : null, w0 = K0.win || (q0 && q0.map((x) => x / (q0[0] + q0[1] + q0[2]))), t0 = (K0.total || []).reduce((b, x) => (!b || Math.abs(x[1] - 0.5) < Math.abs(b[1] - 0.5) ? x : b), null), f = h.kw ? (h.kw[2] > h.kw[0] ? 2 : 0) : 0, te = v.x[0] + v.x[1];
+    return mtCard({ uni: te === 1 ? "gol" : "goles", a: { ic: crest(g.home) }, h: { ic: crest(g.away) }, as: h.h, hs: h.a, fin: fin ? [g.sh, g.sa] : null, fijo: h.fijo, win: fin ? (M > 0 ? "a" : M < 0 ? "h" : "") : ["a", "", "h"][v.w],
+      C: [["1er tiempo", [h.h], [h.a]], ["2º tiempo", [fin ? g.sh - h.h : null, v.x[0] - h.h], [fin ? g.sa - h.a : null, v.x[1] - h.a]], ["Final", [fin ? g.sh : null, v.x[0]], [fin ? g.sa : null, v.x[1]]]],
+      P, E: eqMT(g, h, v, fin ? [g.sh, g.sa] : null), te, nota: h.k ? "" : "Todavía sin precios de Kalshi",
+      kal: h.k ? { t: h.t, tot: h.kt != null && t0 ? [t0[0], h.L] : null, gan: h.kw && w0 ? [crest(t(f)), e(nm(t(f))), pc(w0[f]), pc(h.kw[f])] : null } : null });
+  }
   function liveView(g) {
     if (g.state === "pre") { const n = deLiga().filter((x) => x.state === "in").length; return empty(`${n ? `Hay ${n} partido${n > 1 ? "s" : ""} en vivo: elígelo arriba.<br>` : ""}<b>${e(nm(g.home))} vs ${e(nm(g.away))}</b> empieza ${e(when(g.utc))}.<br>El análisis en vivo aparece al empezar.`); }
     const fin = g.done || g.state === "post", ds = descansa(g), v = fin || !g.model ? null : ahora(g), mt = String(g.clock || "").replace(/'\+/, "+"), q = fin ? "Final" : ds ? "Medio tiempo" : `${g.period === 1 ? "1er" : "2º"} tiempo · ${e(mt)}`, old = Date.now() - (g.vT || Date.parse(D.updated)) > 9e4;
     const tm = (a) => `<div class="nftm">${crest(a, "l")}<span>${e(nm(a))}</span></div>`, roj = v && (v.ro[0] || v.ro[1]) ? `<div class="nhpp" style="background:#3B0A0A;border-color:#DC2626;color:#FECACA"><b>Tarjeta roja</b> · ${v.ro[0] ? e(nm(g.home)) : ""}${v.ro[0] && v.ro[1] ? " y " : ""}${v.ro[1] ? e(nm(g.away)) : ""} con ${v.ro[0] + v.ro[1] > 1 && !(v.ro[0] && v.ro[1]) ? "menos jugadores" : "uno menos"}</div>` : "";
     const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ds ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${q}</span><span style="flex-grow:1"></span><span>${fin ? "" : old ? "⟳ actualizando…" : rp().txt()}</span></div><div class="nfsc">${tm(g.home)}<div class="nfbig">${g.sh}<span>–</span>${g.sa}</div>${tm(g.away)}</div>${roj}${v ? `<div class="ftd">${tresHTML(g, v.p, null, null, v.K.win)}</div>` : ""}</section>`;
-    if (fin) return board + (g.model ? partido(g) : "") + caja(g); if (!v) return board + caja(g);
-    const o = v.pO >= 0.5, b = v.b >= 0.5, x = esperado(v.T, mejor(v.p), o, v.L, b), s = mejor(v.sig), van = g.sh + g.sa; let rows = row(sum, "Total", `${o ? "Más" : "Menos"} de ${r1(v.L)} goles`, `van ${van} · mínima <b>${minima(o ? v.pO : 1 - v.pO)}</b>${kTxt(v.kt, o)}`, o ? v.pO : 1 - v.pO);
+    const hd = g.model ? medioHTML(g) : ""; if (hd && ds && v) { const h = deMedio(g), z = lee(h); Object.assign(v, { T: z.T, p: z.p, L: h.L, pO: z.pO, b: ambos(z.T) }); }      // en el descanso manda el análisis de medio tiempo
+    if (fin) return board + (g.model ? partido(g) : "") + hd + caja(g); if (!v) return board + caja(g);
+    const o = v.pO >= 0.5, x = esperado(v.T, mejor(v.p), o, v.L, v.b >= 0.5); if ((Math.min(...x) > 0) !== v.b >= 0.5 && Math.abs(v.b - 0.5) < 0.08) v.b = v.b >= 0.5 ? 0.499 : 0.501;      // casi parejo: del lado del final esperado
+    const b = v.b >= 0.5, s = mejor(v.sig), van = g.sh + g.sa; let rows = ds && hd ? "" : row(sum, "Total", `${o ? "Más" : "Menos"} de ${r1(v.L)} goles`, `van ${van} · mínima <b>${minima(o ? v.pO : 1 - v.pO)}</b>${kTxt(v.kt, o)}`, o ? v.pO : 1 - v.pO);
     rows += row(s === 2 ? sum : crest(s ? g.away : g.home), "Próximo gol", s === 2 ? "Ya no caen goles" : e(nm(s ? g.away : g.home)), s === 2 ? "" : `ninguno más: ${pc(v.sig[2])}%`, v.sig[s]);
     if (!(g.sh && g.sa)) rows += row(sum, "Ambos anotan", b ? "Sí" : "No", `mínima <b>${minima(b ? v.b : 1 - v.b)}</b>${kTxt(v.K.si, b)}`, b ? v.b : 1 - v.b);
     if (g.box && g.box.h) { const c = g.box.h.c + g.box.a.c, r = (g.model.ce[0] + g.model.ce[1]) * v.fr, f = (l) => poMas(r, l - c); let l = c + 0.5; for (let y = c + 0.5; y < c + 14; y++) if (Math.abs(f(y) - 0.5) < Math.abs(f(l) - 0.5)) l = y; const p = f(l), k = p >= 0.5; rows += row(sum, "Tiros de esquina", `${k ? "Más" : "Menos"} de ${r1(l)}`, `van ${c} · mínima <b>${minima(k ? p : 1 - p)}</b>`, k ? p : 1 - p); }
-    return board + `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small style="white-space:nowrap">final esperado <b style="color:var(--txt);font-size:inherit">${x.join(" – ")}</b></small></div>${rows}</section>` + caja(g);
+    return board + (ds ? hd : "") + `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small style="white-space:nowrap">final esperado <b style="color:var(--txt);font-size:inherit">${x.join(" – ")}</b></small></div>${rows}</section>` + (ds ? caja(g) : caja(g) + hd);
   }
 
   // ---------------------------------------------------------------- Odds
@@ -257,6 +292,6 @@
     each("[data-rdd]", (d) => { st.cDay = +d.rdd; }); each("[data-rdm]", (d) => { const S = st.cS; let y = Math.floor(S.rdYm / 100), q = S.rdYm % 100 + +d.rdm; if (q < 1) { q = 12; y--; } if (q > 12) { q = 1; y++; } S.rdMes = y * 100 + q; });
     const s = $("#ftG", el); if (s) s.addEventListener("change", () => { st.gid = s.value; st.manual = true; st.pid = null; st.ligas = false; s.blur(); render(); }); const p = $("#ftP", el); if (p) p.addEventListener("change", () => { st.pid = p.value; p.blur(); render(); });
   }
-  const FUT = { start, stop: () => { on = false; }, logo: LOGO, _tabla: tabla, _tres: tres, _mas: mas, _ambos: ambos, _esperado: esperado, _quedan: quedan };
+  const FUT = { start, stop: () => { on = false; }, logo: LOGO, _tabla: tabla, _tres: tres, _mas: mas, _ambos: ambos, _esperado: esperado, _quedan: quedan, _medio: medio, _lee: lee };
   if (typeof window !== "undefined") window.FUT = FUT; if (typeof module !== "undefined" && module.exports) module.exports = FUT;
 })();
