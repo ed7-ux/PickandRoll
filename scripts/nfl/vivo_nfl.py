@@ -174,6 +174,17 @@ def half_analysis(g, pre, kl, dl, rec=0):
         out["sp"] = {"tm": g["home"] if home else g["away"], "line": round(-X if home else X, 1), "x": X, "p": round(max(p, 1 - p), 3),
                      "src": "Kalshi en vivo" if kM is not None else "DraftKings en vivo" if dM is not None else "antes del partido"}
     pw = pHome(0); out["win"] = {"tm": g["home"] if pw >= 0.5 else g["away"], "p": round(max(pw, 1 - pw), 3)}
+    # Precio de Kalshi de cada selección, para mostrar la cuota al descanso
+    kw = ((kl or {}).get("win") or {}).get(out["win"]["tm"])
+    if kw:
+        out["win"]["kp"] = kw
+    for r in (kl or {}).get("total") or []:
+        if kT is not None and r[0] == kT and "tot" in out:
+            out["tot"]["kp"] = round(r[1] if out["tot"]["over"] else 1 - r[1], 3)
+    for r in (kl or {}).get("spread") or []:
+        if kM is not None and "sp" in out and r[0] in (g["home"], g["away"]) and (r[1] if r[0] == g["home"] else -r[1]) == kM:
+            ph = r[2] if r[0] == g["home"] else 1 - r[2]
+            out["sp"]["kp"] = round(ph if out["sp"]["tm"] == g["home"] else 1 - ph, 3)
     # ★ Valor 1.7+ en todas las líneas en vivo
     best = None
     def tv(o):

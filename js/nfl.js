@@ -759,9 +759,9 @@
   function halfCard(g, s) {
     const h = g.half || (D.half || {})[g.id]; if (!h) return "";
     const fin = s.state === "post" || s.done, M = fin ? s.sh - s.sa : null, T = fin ? s.sh + s.sa : null, r = (d) => (!fin ? null : d === 0 ? "push" : d > 0 ? "ok" : "ko"), n = (t) => e(tShort(t)), nw = (x) => `<span class="nw">${x}</span>`, P = [];
-    if (h.win) P.push({ k: "GANADOR", v: n(h.win.tm), p: h.win.p, r: r(h.win.tm === g.home ? M : -M) });
-    if (h.sp) P.push({ k: "HÁNDICAP", v: `${n(h.sp.tm)} ${nw(sg(h.sp.line))}`, p: h.sp.p, r: r(h.sp.tm === g.home ? M - h.sp.x : h.sp.x - M) });
-    if (h.tot) P.push({ k: "TOTAL", v: `${h.tot.over ? "Más" : "Menos"} de ${nw(r1(h.tot.L))}`, p: h.tot.p, r: r(h.tot.over ? T - h.tot.L : h.tot.L - T) });
+    if (h.win) P.push({ k: "GANADOR", v: n(h.win.tm), p: h.win.p, kp: h.win.kp, r: r(h.win.tm === g.home ? M : -M) });
+    if (h.sp) P.push({ k: "HÁNDICAP", v: `${n(h.sp.tm)} ${nw(sg(h.sp.line))}`, p: h.sp.p, kp: h.sp.kp, r: r(h.sp.tm === g.home ? M - h.sp.x : h.sp.x - M) });
+    if (h.tot) P.push({ k: "TOTAL", v: `${h.tot.over ? "Más" : "Menos"} de ${nw(r1(h.tot.L))}`, p: h.tot.p, kp: h.tot.kp, r: r(h.tot.over ? T - h.tot.L : h.tot.L - T) });
     const lq = s.lq || g.lq || {}, R = (k, i) => (fin && (lq[k] || []).length > i ? lq[k][i] : null), FA = Math.round((h.Tf - h.Mf) / 2), FH = Math.round((h.Tf + h.Mf) / 2);
     const Q = (i) => ["a", "h"].map((k) => [(lq[k] || []).length > i ? lq[k][i] : "–"]);
     const L = g.lines || {}, A = kMain(g), kz = (x) => x && x.src === "Kalshi en vivo", t0 = A.tot ? A.tot.L : L.total, x0 = A.sp ? A.sp.x : L.spreadHome != null ? -L.spreadHome : null, fv = h.sp && h.sp.x >= 0 ? g.home : g.away, hc = (x) => (x == null ? null : fv === g.home ? -x : x);

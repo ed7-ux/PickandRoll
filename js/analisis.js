@@ -262,17 +262,17 @@ function halfCardHTML(c) {
   const fuT = !!kT && !has(my.t) && Math.abs(h1 + T2s - kT[0]) >= 2.5, fuM = !!kM && !has(my.s) && Math.abs(m1 + M2s - kM[0]) >= 1;
   if (tLine != null) {
     const po = pOverT(tLine), ov = po >= 0.5, p = ov ? po : 1 - po;
-    rows.push({ k: `TOTAL ${src(has(my.t))} · ${r1(tLine)}`, crest: "", v: `${ov ? "Más" : "Menos"} de ${r1(tLine)}`, sub: `Esperamos ${Math.round(Tf)}`, fu: fuT, p, chk: (T) => (T === tLine ? "push" : (T > tLine) === ov ? "ok" : "ko") });
+    rows.push({ k: `TOTAL ${src(has(my.t))} · ${r1(tLine)}`, crest: "", v: `${ov ? "Más" : "Menos"} de ${r1(tLine)}`, kp: kT && kT[0] === tLine ? (ov ? kT[1] : 1 - kT[1]) : null, sub: `Esperamos ${Math.round(Tf)}`, fu: fuT, p, chk: (T) => (T === tLine ? "push" : (T > tLine) === ov ? "ok" : "ko") });
   }
   if (mLine != null) {
     const ph = pHomeBy(mLine), homeSide = ph >= 0.5, p = homeSide ? ph : 1 - ph;
     const tm = homeSide ? P.home : P.away, hc = homeSide ? -mLine : mLine;  // hándicap del equipo elegido
     const nm = homeSide ? H : A, need = Math.floor(Math.abs(hc)) + 1;
     const expl = hc < 0 ? `Gana por ${need} o más` : hc > 0 ? (need > 1 ? `Gana, o pierde por ${need - 1} o menos` : "Gana") : "Gana";
-    rows.push({ k: `HÁNDICAP ${src(has(my.s))} · ${sgn(hc)}`, crest: photoTeam(tm), v: `${esc(nm)} ${sgn(hc)}`, sub: expl, fu: fuM, p, chk: (T, M) => (M === mLine ? "push" : (M > mLine) === homeSide ? "ok" : "ko") });
+    rows.push({ k: `HÁNDICAP ${src(has(my.s))} · ${sgn(hc)}`, crest: photoTeam(tm), v: `${esc(nm)} ${sgn(hc)}`, kp: kM && kM[0] === mLine ? (homeSide ? kM[1] : 1 - kM[1]) : null, sub: expl, fu: fuM, p, chk: (T, M) => (M === mLine ? "push" : (M > mLine) === homeSide ? "ok" : "ko") });
   }
   const pH = Phi(Mf / sdM2), favH = pH >= 0.5;
-  rows.push({ k: "GANADOR", crest: photoTeam(favH ? P.home : P.away), v: `${esc(favH ? H : A)} gana`, sub: "", p: favH ? pH : 1 - pH, chk: (T, M) => ((M > 0) === favH ? "ok" : "ko") });
+  rows.push({ k: "GANADOR", crest: photoTeam(favH ? P.home : P.away), v: `${esc(favH ? H : A)} gana`, kp: ((kal || {}).win || {})[favH ? P.home : P.away], sub: "", p: favH ? pH : 1 - pH, chk: (T, M) => ((M > 0) === favH ? "ok" : "ko") });
   // Valor con cuota de 1.7 a 2.2 en todas las líneas de Kalshi en vivo (las que pagan más casi siempre fallaron)
   let best = null;
   // Valor creíble: diferencia de 3 a 12 puntos (más grande casi siempre es que el mercado sabe algo) y línea con volumen en Kalshi
@@ -298,7 +298,7 @@ function halfCardHTML(c) {
   const gOver = c.past || !!(g.done || (liveBox[g.id] && liveBox[g.id].done));
   const chk = (o) => (fin && o.chk ? o.chk(fin.T, fin.M) : null), favLive = kM ? (kM[0] >= 0 ? P.home : P.away) : null, hcOf = (m) => (m == null ? null : favLive === P.home ? -m : m);
   // Se califican solo ganador, hándicap y total; el Valor lleva su propia marca y no suma
-  const pick = (k) => { const x = rows.find((o) => o.k.startsWith(k)); return x ? [{ k, v: k === "GANADOR" ? x.v.replace(/ gana$/, "") : x.v, p: x.p, r: chk(x), fu: x.fu }] : []; };
+  const pick = (k) => { const x = rows.find((o) => o.k.startsWith(k)); return x ? [{ k, v: k === "GANADOR" ? x.v.replace(/ gana$/, "") : x.v, p: x.p, kp: x.kp, r: chk(x), fu: x.fu }] : []; };
   const q4 = fin && fin.qa.length >= 4 && fin.qh.length >= 4, Q = (i) => [(tA.q || [])[i] ?? "–", (tH.q || [])[i] ?? "–"], [a1, h1q] = Q(0), [a2, h2q] = Q(1);
   return mtCard({ a: { ic: photoTeam(P.away) }, h: { ic: photoTeam(P.home) }, as, hs, fin: fin ? [RS.as, RS.hs] : null, fijo: frozen || gOver, win: fin ? (RS.hs > RS.as ? "h" : "a") : FH > FA ? "h" : "a",
     C: [["Q1", [a1], [h1q]], ["Q2", [a2], [h2q]], ["Q3", [q4 ? fin.qa[2] : null, Q3[1]], [q4 ? fin.qh[2] : null, Q3[0]]], ["Q4", [q4 ? fin.qa[3] : null, Q4[1]], [q4 ? fin.qh[3] : null, Q4[0]]], ["Final", [fin ? RS.as : null, FA], [fin ? RS.hs : null, FH]]],

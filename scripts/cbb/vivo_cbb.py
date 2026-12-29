@@ -100,7 +100,9 @@ def descanso(g, m, K):
     k = (K.get("win") or {}).get(g["home"] if pw >= .5 else g["away"])
     if k:
         tv({"k": "G", "tm": g["home"] if pw >= .5 else g["away"]}, max(pw, 1 - pw), k, None)
-    return {"val": val, "h": g["sh"], "a": g["sa"], "T": round(T, 1), "M": round(Mg, 1),
+    # Precio de Kalshi de cada selección (ganador, hándicap, total), para mostrar la cuota
+    kp = [round(k, 3) if k else None, round(s[1] if pc >= .5 else 1 - s[1], 3) if s else None, round(t[1] if po >= .5 else 1 - t[1], 3) if t else None]
+    return {"val": val, "kp": kp, "h": g["sh"], "a": g["sa"], "T": round(T, 1), "M": round(Mg, 1),
             "win": [g["home"] if pw >= .5 else g["away"], round(max(pw, 1 - pw), 3)],
             "tot": [lt, "o" if po >= .5 else "u", round(max(po, 1 - po), 3)],
             "sp": [g["home"] if pc >= .5 else g["away"], -ls if pc >= .5 else ls, round(max(pc, 1 - pc), 3)],
