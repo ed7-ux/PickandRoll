@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v235";
+const APP_VER = "propsnba-v236";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -250,6 +250,42 @@ document.addEventListener("keydown", (e) => {
   if (e.target.tagName === "SELECT" && (e.key === "Enter" || e.key === " " || (e.altKey && e.key === "ArrowDown"))) { e.preventDefault(); abrirLista(e.target, true); }
   else if (lista && lista.box.contains(e.target) && /^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); const b = [...lista.box.querySelectorAll("button")], i = b.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1); if (b[i]) b[i].focus(); }
 }, true);
+// ---- Marcador rápido (NBA, NFL y Colegial): el partido que estás viendo, directo de ESPN cada 2 s (unos 3 KB)
+const ligaVista = () => { try { return localStorage.getItem("pr_lg") || "nba"; } catch (e) { return "nba"; } };
+let espnOtra = false;      // si una dirección de ESPN no contesta, se queda con la otra
+async function espnEvento(ruta, id) {
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const r = await fetch(`https://site.${espnOtra ? "web." : ""}api.espn.com/apis/site/v2/sports/${ruta}/scoreboard/${id}?_=${Date.now()}`, { cache: "no-store", signal: ctl.signal }); if (!r.ok) throw 0;
+    const x = await r.json(), ev = x.events ? x.events[0] : x, c = ((ev || {}).competitions || [])[0]; if (!c) return null;
+    const s = c.status || ev.status || {}, ty = s.type || {}, S = {}; (c.competitors || []).forEach((k) => { S[k.homeAway] = k; }); if (!S.home || !S.away || !ty.state || ty.state === "pre") return null;
+    const lq = (k) => (k.linescores || []).map((q) => +(q.value != null ? q.value : q.displayValue) || 0), lp = (c.situation || {}).lastPlay || {};
+    return { ev, state: ty.state, done: !!ty.completed, sh: +S.home.score || 0, sa: +S.away.score || 0, period: +s.period || 0, clock: String(s.displayClock || ""), tname: ty.name || "", detail: ty.shortDetail || "", lq: { h: lq(S.home), a: lq(S.away) }, lp: String((lp.type || {}).text || lp.text || "") + (/ makes /.test(lp.text || "") ? " makes" : "") };
+  } catch (e) { espnOtra = !espnOtra; return null; } finally { clearTimeout(tm); }
+}
+// o = { juego() → partido a pedir o null, pide(g) → true si llegó }. Si falla 4 veces seguidas insiste cada 6 s y mientras siguen los datos de la VPS
+function rapido(o) {
+  let ocupado = false, pausa = 0, fallos = 0;
+  const R = { txt: () => (fallos < 4 ? "act. cada 2 s" : "reconectando…"), mal: () => fallos >= 4, ya() { fallos = pausa = 0; R.pulso(); },
+    async pulso() {
+      const g = !document.hidden && !ocupado && Date.now() > pausa ? o.juego() : null; if (!g) return;
+      ocupado = true; try { if (await o.pide(g)) fallos = 0; else if (++fallos >= 4) pausa = Date.now() + 6e3; } finally { ocupado = false; }
+    } };
+  return R;
+}
+// Reloj corrido en básquet: ESPN solo manda la hora en cada jugada (salta 10 s en promedio, a veces 25). Entre jugadas corre solo, segundo a segundo,
+// y se detiene en faltas, tiempos fuera, balones perdidos y tiros libres. Es solo para la vista: el análisis usa el reloj de ESPN
+// r = { lp: última jugada, dT: último dato, ckT: cuándo cambió la hora }, p: periodo, b: segundos según ESPN, fin: último tramo, donde la canasta también lo detiene
+const PARA_RELOJ = /foul|time ?out|turnover|free ?throw|dead ball|end |violation|jump ?ball|not available|review|challenge|subst|bounds|delay|eject/i;
+function relojCorre(r, p, b, fin) {
+  const corre = !!r.lp && b > 0 && Date.now() - (r.dT || 0) < 15e3 && !PARA_RELOJ.test(r.lp) && !(fin && /makes/.test(r.lp));
+  if (corre && (!r.corria || !r.ckT)) r.ckT = Date.now(); r.corria = corre;      // se reanudó: cuenta desde ahora
+  const x = corre ? Math.max(1, b - Math.min(25, Math.floor((Date.now() - r.ckT) / 1000))) : b, m = r.ckM;
+  if (corre && m && m.p === p && x > m.v && x - m.v <= 8 && Date.now() - m.t < 12e3) return m.v;      // nos adelantamos un poco: espera, no retrocede
+  if (!m || m.p !== p || m.v !== x) r.ckM = { p, v: x, t: Date.now() }; return x;
+}
+const minSeg = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
+const ponTxt = (id, t) => { const s = document.getElementById(id); if (s && s.textContent !== t) s.textContent = t; };
 // ¿Está escribiendo o eligiendo en una lista? Mientras tanto no se redibuja la pantalla (con la lista abierta, 30 s como máximo: el marcador en vivo no puede quedarse detenido)
 const escribiendo = () => {
   if (lista) { if (lista.sel.isConnected && Date.now() - lista.t < 30000) return true; cerrarLista(); }

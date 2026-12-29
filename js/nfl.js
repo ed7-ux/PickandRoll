@@ -108,9 +108,9 @@
       if (D.games.some((x) => x.state === "in")) st.tab = "live";
       render();
       tick();
-      setInterval(tick, 20000);
+      setInterval(tick, 20000); setInterval(() => rp().pulso(), 2000); setInterval(() => { if (getLg() === "nfl" && !document.hidden) ponTxt("nfAct", rp().txt()); }, 1000); rp().pulso();
       // Al volver a la app (pantalla apagada, otra app): actualiza YA, sin esperar los 20 s, y reintenta pronto si la red aún no despierta
-      const wake = () => { if (document.visibilityState !== "visible" || getLg() !== "nfl") return; vivoT = 0; live.sbT = 0; live.sumT = 0; tick(); setTimeout(() => { if (Date.now() - vivoT > 15000) { vivoT = 0; tick(); } }, 4000); };
+      const wake = () => { if (document.visibilityState !== "visible" || getLg() !== "nfl") return; vivoT = 0; live.sbT = 0; live.sumT = 0; tick(); rp().ya(); setTimeout(() => { if (Date.now() - vivoT > 15000) { vivoT = 0; tick(); } }, 4000); };
       document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
       setInterval(async () => { if (getLg() === "nfl" && !typing() && !document.hidden) { const y = window.scrollY; await load(); await loadVivo(); render(); window.scrollTo(0, y); } }, 5 * 60000);
     })();
@@ -137,6 +137,23 @@
     return s.state === "in" && !s.period ? Object.assign({}, s, { period: 1, clock: s.clock && s.clock !== "0:00" ? s.clock : "15:00" }) : s; };
 
   // ---------------------------------------------------------------- en vivo (ESPN directo)
+  // Un partido de ESPN. La lista de la semana a veces llega más atrasada que el partido directo: nunca retrocede
+  function ponSb(ev, directo) {
+    const c = (ev.competitions || [])[0] || {}; const ty = ((c.status || ev.status || {}).type) || {};
+    const side = {}; (c.competitors || []).forEach((x) => { side[x.homeAway] = x; });
+    const sit = c.situation || {};
+    const n = { t: Date.now(), state: ty.state, done: !!ty.completed, detail: ty.shortDetail, tname: ty.name || "", period: (c.status || {}).period || 0, clock: (c.status || {}).displayClock || "",
+      sh: +((side.home || {}).score || 0), sa: +((side.away || {}).score || 0), poss: sit.possession, possText: sit.possessionText || "", dd: sit.downDistanceText || sit.shortDownDistanceText || "",
+      red: !!sit.isRedZone, last: (sit.lastPlay || {}).text || "", el: clkSec((((sit.lastPlay || {}).drive || {}).timeElapsed || {}).displayValue), homeId: ((side.home || {}).team || {}).id, awayId: ((side.away || {}).team || {}).id,
+      lq: { h: ((side.home || {}).linescores || []).map((q) => +q.value || 0), a: ((side.away || {}).linescores || []).map((q) => +q.value || 0) } };
+    const o = live.sb[ev.id]; if (!directo && o && o.dir && Date.now() - o.dir < 2e4 && prog(n) < prog(o)) return;
+    n.dir = directo ? Date.now() : (o || {}).dir; live.sb[ev.id] = n;
+  }
+  let R = null;
+  const rp = () => R || (R = rapido({
+    juego: () => { const g = getLg() === "nfl" && D && st.tab === "live" ? game() : null, t = g && Date.parse(g.utc); return g && (lvState(g) === "in" || (lvState(g) !== "post" && Date.now() > t && Date.now() < t + 5 * 36e5)) ? g : null; },
+    async pide(g) { const x = await espnEvento("football/nfl", g.id); if (!x) return false; const foto = () => { const s = Object.assign({}, live.sb[g.id]); delete s.t; delete s.dir; return JSON.stringify(s); }, a = foto(); ponSb(x.ev, true); if (foto() !== a && getLg() === "nfl" && !typing()) { const y = window.scrollY; render(); window.scrollTo(0, y); } return true; }
+  }));
   async function tick() {
     if (getLg() !== "nfl" || !D) return;
     if (document.hidden && (!D.games.some((g) => lvState(g) === "in") || Date.now() - vivoT < 55000)) return;   // segundo plano: una vez por minuto y solo con partido en juego
@@ -149,13 +166,7 @@
       const r = await fetch(`${ESPN}/scoreboard?week=${D.week}&seasontype=2&_=${Date.now()}`, { cache: "no-store", signal: ctl.signal }); clearTimeout(tm);
       const j = await r.json(); live.sbT = Date.now();
       for (const ev of j.events || []) {
-        const c = (ev.competitions || [])[0] || {}; const ty = ((c.status || ev.status || {}).type) || {};
-        const side = {}; (c.competitors || []).forEach((x) => { side[x.homeAway] = x; });
-        const sit = c.situation || {};
-        live.sb[ev.id] = { t: Date.now(), state: ty.state, done: !!ty.completed, detail: ty.shortDetail, tname: ty.name || "", period: (c.status || {}).period || 0, clock: (c.status || {}).displayClock || "",
-          sh: +((side.home || {}).score || 0), sa: +((side.away || {}).score || 0), poss: sit.possession, possText: sit.possessionText || "", dd: sit.downDistanceText || sit.shortDownDistanceText || "",
-          red: !!sit.isRedZone, last: (sit.lastPlay || {}).text || "", el: clkSec((((sit.lastPlay || {}).drive || {}).timeElapsed || {}).displayValue), homeId: ((side.home || {}).team || {}).id, awayId: ((side.away || {}).team || {}).id,
-          lq: { h: ((side.home || {}).linescores || []).map((q) => +q.value || 0), a: ((side.away || {}).linescores || []).map((q) => +q.value || 0) } };
+        ponSb(ev);
       }
       if (!st.manual) { const lv = D.games.find((x) => lvState(x) === "in"); if (lv && lvState(game()) !== "in") st.gid = lv.id; }
       const g = game();
@@ -855,7 +866,7 @@
     const posH = !pause(s) && s.poss && s.poss === s.homeId, posA = !pause(s) && s.poss && s.poss === s.awayId;
     const ps = !fin && pause(s);
     const qTxt = fin ? "Final" : ps || (s.period > 4 ? "Tiempo extra · " + clkTxt(s.clock) : `${ordC(s.period)} cuarto · ${clkTxt(s.clock)}`);
-    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ps ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${e(qTxt)}</span><span style="flex-grow:1"></span><span>${fin ? "" : liveAge(g) > 90 ? "⟳ actualizando…" : "act. cada 20 s"}</span></div>
+    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ps ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${e(qTxt)}</span><span style="flex-grow:1"></span><span>${fin ? "" : liveAge(g) > 90 ? "⟳ actualizando…" : `<span id="nfAct">${rp().txt()}</span>`}</span></div>
       <div class="nfsc"><div class="nftm">${crest(g.away, "l")}<span>${e(tShort(g.away))}${posA ? " 🏈" : ""}</span></div><div class="nfbig">${s.sa}<span>–</span>${s.sh}</div><div class="nftm">${crest(g.home, "l")}<span>${e(tShort(g.home))}${posH ? " 🏈" : ""}</span></div></div>
       ${!fin && !ps && s.dd ? `<div class="nfdd"><b>${e(s.dd)}</b><span>${e(s.possText)}${s.red ? " · zona roja" : ""}</span></div>` : ""}
       ${c && !fin ? `<div class="nfwp"><div><span>${c.ot ? "Ganar" : "Probabilidad de ganar"}</span><b>${e(g.away)} ${pc(c.pA)}% · ${c.ot && 100 - pc(c.pA) - pc(c.pH) > 0 ? `<em style="color:${empCol(g)}">empate ${100 - pc(c.pA) - pc(c.pH)}%</em> · ` : ""}${e(g.home)} ${pc(c.pH)}%</b></div><i style="background:${barCols(g)[1]}${c.ot ? ";display:flex" : ""}"><s style="width:${pc(c.pA)}%;background:${barCols(g)[0]}"></s>${c.ot ? `<s class="emp" style="width:${100 - pc(c.pA) - pc(c.pH)}%;background:${empCol(g)}"></s>` : ""}</i></div>` : ""}</section>`;

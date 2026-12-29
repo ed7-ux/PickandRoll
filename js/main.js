@@ -183,11 +183,11 @@ async function start(saved) {
     rapidoOcupado = true;
     try { if (await marcadorRapido()) pend = true; if (pend && st.tab === "live" && !typing()) { pend = false; const y = window.scrollY; renderVivo(); window.scrollTo(0, y); } } finally { rapidoOcupado = false; }
   };
-  setInterval(pulso, 5000);
+  setInterval(pulso, 5000); setInterval(() => vvRapido().pulso(), 2000); setInterval(vvPinta, 1000);
   const bNBA = document.querySelector('#lgSw [data-lg="nba"]');
   if (bNBA) bNBA.addEventListener("click", () => { if (Date.now() - lastRefresh > 20 * 1000) refresh(true); });
   // Al volver a la app (desde otra app, al desbloquear el celular o al cambiar de pestaña): actualizar ya
-  const onBack = () => { pulso(); if (!document.hidden && enNBA() && Date.now() - lastRefresh > 20 * 1000) refresh(true); };
+  const onBack = () => { pulso(); if (!document.hidden) vvRapido().ya(); if (!document.hidden && enNBA() && Date.now() - lastRefresh > 20 * 1000) refresh(true); };
   document.addEventListener("visibilitychange", onBack);
   window.addEventListener("pageshow", onBack);
   window.addEventListener("focus", onBack);
@@ -266,8 +266,8 @@ const avance = (x) => { if (!x) return -1; if (x.done || x.state === "post") ret
 function ponMarcador(id, n) {
   const prev = liveBox[id] || { ps: {} };
   if (avance(n) < avance(prev)) return false;
-  const v = (x) => JSON.stringify([x.state, !!x.done, x.clk || null, x.tname || ""]), ch = v(n) !== v(prev);
-  liveBox[id] = { ...prev, ...n, done: !!n.done || !!prev.done, lq: n.lq && (n.lq.h || []).length ? n.lq : prev.lq, t: Date.now() };
+  const v = (x) => JSON.stringify([x.state, !!x.done, x.clk || null, x.tname || ""]), ch = v(n) !== v(prev), kk = (x) => (x.clk ? x.clk.p + "|" + x.clk.c : "");
+  liveBox[id] = { ...prev, ...n, done: !!n.done || !!prev.done, lq: n.lq && (n.lq.h || []).length ? n.lq : prev.lq, t: Date.now(), ckT: kk(n) !== kk(prev) ? Date.now() : prev.ckT };
   return ch;
 }
 // Marcador de la VPS: el rápido (nba_marcador.json, cada 5 s) o el que viene dentro de titulares.json

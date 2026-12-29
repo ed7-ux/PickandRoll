@@ -48,6 +48,20 @@ function vvClock(lb) {
   return { p, r: brk ? 0 : r, brk, half: p === 2 && (brk || /HALFTIME/.test(nm)), seg: p > 4 ? r : (4 - p) * 720 + (brk ? 0 : r), ot: p > 4,
     txt: brk ? (p === 2 ? "Medio tiempo" : `Fin del ${p === 1 ? "1er" : "3er"} cuarto`) : `${p > 4 ? (p > 5 ? `${p - 4}º tiempo extra` : "Tiempo extra") : ["1er", "2º", "3er", "4º"][p - 1] + " cuarto"} · ${esc(clkTxt(ck.c))}` };
 }
+// El partido que estás viendo, directo de ESPN cada 2 s; la VPS (cada 5 s) trae los demás y es el respaldo
+const vvSel = () => (st.game && (D && D.today || []).find((x) => x.home === st.game.home && x.away === st.game.away)) || null;
+let vvR = null;
+const vvRapido = () => vvR || (vvR = rapido({
+  juego: () => { const g = ligaVista() === "nba" && st.tab === "live" && !st.vvRend ? vvSel() : null, t = g && Date.parse(g.utc); return g && vvState(g) !== "post" && t <= Date.now() && Date.now() - t < 4 * 36e5 ? g : null; },
+  async pide(g) {
+    const x = await espnEvento("basketball/nba", g.id); if (!x) return false;
+    const ch = ponMarcador(g.id, { state: x.state, done: x.done, clk: { p: x.period, c: x.clock, h: x.sh, a: x.sa }, tname: x.tname, lq: x.lq }), lb = liveBox[g.id]; if (lb) { lb.lp = x.lp; lb.dT = Date.now(); }
+    if (ch && st.tab === "live" && ligaVista() === "nba" && !escribiendo()) { const y = window.scrollY; renderVivo(); window.scrollTo(0, y); } return true;
+  }
+}));
+const vvAct = () => (vvRapido().mal() && Date.now() - rapidoT < 2e4 ? "act. cada 5 s" : vvRapido().txt());
+const vvReloj = (lb, ck) => minSeg(relojCorre(lb, ck.p, ck.r, ck.r < 60 || (ck.p >= 4 && ck.r < 120)));
+function vvPinta() { const g = !document.hidden && ligaVista() === "nba" && st.tab === "live" && vvSel(), lb = g && liveBox[g.id]; if (!lb || !lb.clk) return; const ck = vvClock(lb); if (!ck.brk) ponTxt("vvCk", vvReloj(lb, ck)); ponTxt("vvAct", vvAct()); }
 // Cálculo del partido en juego (core.js: 30% nuestra fórmula, 70% Kalshi en vivo)
 const vv99 = (p) => Math.max(0.01, Math.min(0.99, p));      // con el partido en juego nada está decidido: tope de 99%
 function vvCalc(g) {
@@ -140,7 +154,7 @@ function vivoHTML(g) {
   const sh = lb.clk && lb.clk.h != null ? lb.clk.h : res ? res.hs : 0, sa = lb.clk && lb.clk.a != null ? lb.clk.a : res ? res.as : 0;
   if (!lb.lq && res && res.q) lb.lq = { a: res.q[0], h: res.q[1] };
   const c = fin || !lb.clk ? null : vvCalc(g), col = vvCols(g), viejo = Date.now() - (lb.t || 0) > 9e4;
-  const board = `<section class="nf-live"><div class="nfst">${fin ? '<em style="background:#2B313B">FINAL</em>' : ck.brk ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${fin ? esc(new Date(g.utc).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(/ de /g, " ").replace(",", "")) : ck.txt}</span><span style="flex-grow:1"></span><span>${fin ? "" : viejo ? "⟳ actualizando…" : `act. cada ${Date.now() - rapidoT < 2e4 ? 5 : 20} s`}</span></div>
+  const board = `<section class="nf-live"><div class="nfst">${fin ? '<em style="background:#2B313B">FINAL</em>' : ck.brk ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${fin ? esc(new Date(g.utc).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "").replace(/ de /g, " ").replace(",", "")) : ck.brk ? ck.txt : `${ck.txt.replace(/ · [^·]*$/, "")} · <span id="vvCk">${vvReloj(lb, ck)}</span>`}</span><span style="flex-grow:1"></span><span>${fin ? "" : viejo ? "⟳ actualizando…" : `<span id="vvAct">${vvAct()}</span>`}</span></div>
     <div class="nfsc"><div class="nftm">${vvCrest(g.away, "l")}<span>${esc(A)}</span></div><div class="nfbig">${sa}<span>–</span>${sh}</div><div class="nftm">${vvCrest(g.home, "l")}<span>${esc(H)}</span></div></div>
     ${c ? `<div class="nfwp"><div><span>Probabilidad de ganar</span><b>${esc(g.away)} ${100 - Math.round(c.pH * 100)}% · ${esc(g.home)} ${Math.round(c.pH * 100)}%</b></div><i style="background:${col[1]}"><s style="width:${100 - Math.round(c.pH * 100)}%;background:${col[0]}"></s></i></div>` : ""}</section>`;
   const B = vvBase(g), props = `<button class="nf-more" id="vvProps">Ver props ${fin ? "" : "en vivo "}de este partido ›</button>`;

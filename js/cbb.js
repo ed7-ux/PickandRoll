@@ -13,7 +13,7 @@
   const erf = (x) => { const s = Math.sign(x); x = Math.abs(x); const t = 1 / (1 + 0.3275911 * x); return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x)); };
   const Phi = (z) => 0.5 * (1 + erf(z / Math.SQRT2));
   const sg = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v));
-  const VPS = "https://api.cubehero.us/cbb_vivo.json", ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball";
+  const VPS = "https://api.cubehero.us/cbb_vivo.json";
   const SDT = 16.623, SDM = 11.232;
   // Curva en vivo, la misma de scripts/cbb/cbb_params.json (18,693 partidos): [segundos que faltan, 6 pesos del total, desviación, 2 pesos de la ventaja, desviación]
   const LIVE = [[2340,0.9567,0.0497,0.0623,2.7995,-2.7427,5.7,15.355,1.0161,-0.3561,10.961],[2280,0.9568,0.064,0.0603,1.4846,-1.4113,5.6631,15.251,1.0184,-0.3546,10.908],[2220,0.9568,0.064,0.0603,1.4846,-1.4113,5.6631,15.251,1.0184,-0.3546,10.908],[2160,0.9554,0.079,0.0562,0.4919,-0.4203,5.9241,15.049,1.0233,-0.3551,10.802],[2100,0.9509,0.0985,0.0523,0.2606,-0.1743,6.4803,14.832,1.0278,-0.3522,10.688],[2040,0.9474,0.1174,0.0486,0.0548,0.0289,6.9844,14.607,1.0333,-0.3512,10.574],[1980,0.9459,0.1281,0.0457,-0.0189,0.099,7.2788,14.389,1.0385,-0.3482,10.452],[1920,0.9432,0.14,0.0433,-0.0505,0.1252,7.7278,14.164,1.0438,-0.3461,10.326],[1860,0.9422,0.1542,0.0403,-0.0473,0.1203,7.9631,13.929,1.0499,-0.3465,10.197],[1800,0.9449,0.1695,0.0372,-0.0589,0.1222,7.8225,13.688,1.0556,-0.3472,10.067],[1740,0.9488,0.1817,0.0331,-0.0318,0.0979,7.5391,13.447,1.0614,-0.3499,9.934],[1680,0.9513,0.1953,0.0271,-0.0123,0.0797,7.4,13.195,1.0678,-0.3554,9.801],[1620,0.9544,0.2077,0.0214,-0.0021,0.0681,7.1858,12.937,1.0732,-0.3603,9.663],[1560,0.9606,0.2202,0.0158,0.0052,0.0594,6.6612,12.669,1.0779,-0.364,9.518],[1500,0.9668,0.2301,0.0096,0.0273,0.0439,6.1193,12.398,1.0834,-0.3705,9.372],[1440,0.9594,0.2381,0.0049,0.0304,0.0423,6.7231,12.122,1.0884,-0.3753,9.219],[1380,0.9549,0.2423,0.0015,0.0548,0.0234,6.9892,11.849,1.0941,-0.382,9.058],[1320,0.9579,0.2428,-0.0031,0.0736,0.0065,6.6666,11.585,1.1016,-0.3903,8.895],[1260,0.9616,0.2455,-0.0068,0.0875,-0.009,6.2902,11.305,1.1105,-0.398,8.714],[1200,0.9369,0.2442,-0.0109,0.083,-0.0057,8.0981,11.053,1.1227,-0.4089,8.547],[1140,0.9383,0.2419,-0.0156,0.0774,-0.0052,8.0107,10.811,1.1322,-0.4206,8.377],[1080,0.9723,0.2352,-0.0202,0.0776,-0.0099,5.8302,10.588,1.1428,-0.4381,8.216],[1020,0.9772,0.2298,-0.0235,0.0836,-0.0192,5.3532,10.337,1.1443,-0.4507,8.028],[960,0.9703,0.2228,-0.027,0.0908,-0.0284,5.5843,10.084,1.1467,-0.4622,7.83],[900,0.9603,0.216,-0.031,0.1008,-0.0365,5.9616,9.818,1.1458,-0.4675,7.605],[840,0.9615,0.2103,-0.0363,0.1151,-0.0447,5.7411,9.547,1.1508,-0.4799,7.381],[780,0.9682,0.2079,-0.0403,0.1445,-0.0592,5.1945,9.252,1.1556,-0.4947,7.144],[720,0.9114,0.2047,-0.0432,0.172,-0.0711,7.3307,8.948,1.1622,-0.5149,6.905],[660,0.9142,0.2097,-0.0443,0.1703,-0.0745,7.0659,8.619,1.1712,-0.5277,6.66],[600,0.8994,0.2109,-0.0455,0.1769,-0.0798,7.3263,8.291,1.1717,-0.5486,6.395],[540,0.8896,0.204,-0.0485,0.2163,-0.1065,7.1758,7.957,1.1776,-0.5701,6.104],[480,0.858,0.2082,-0.056,0.2376,-0.1195,7.5943,7.617,1.1788,-0.6057,5.786],[420,0.8403,0.2032,-0.0529,0.2563,-0.1397,7.542,7.233,1.2075,-0.6495,5.506],[360,0.8298,0.1991,-0.0531,0.2467,-0.1487,7.3032,6.832,1.2105,-0.6938,5.148],[300,0.8368,0.1907,-0.0531,0.2628,-0.1658,6.4899,6.398,1.1967,-0.729,4.766],[240,0.7862,0.1909,-0.0521,0.2675,-0.1822,6.5907,5.938,1.2331,-0.8395,4.346],[210,0.8001,0.1926,-0.0538,0.2628,-0.1888,6.1068,5.693,1.2646,-0.888,4.111],[180,0.829,0.1929,-0.0484,0.2644,-0.196,5.4579,5.457,1.2934,-0.9324,3.855],[150,0.821,0.1874,-0.043,0.2496,-0.1984,5.2928,5.187,1.2911,-1.005,3.602],[120,0.8027,0.1713,-0.0408,0.2247,-0.1956,5.1642,4.885,1.3294,-1.0871,3.313],[90,0.8003,0.1866,-0.0344,0.174,-0.1855,4.8837,4.501,1.4138,-1.1955,2.954],[60,0.8672,0.2746,-0.023,0.0585,-0.1515,4.4155,3.949,1.5611,-1.4961,2.529],[45,0.7614,0.3459,-0.0166,-0.0301,-0.1183,4.4666,3.504,1.7335,-1.7366,2.257],[30,0.5153,0.5097,-0.0101,-0.119,-0.0747,4.2769,2.873,1.8518,-2.1671,1.896]];
@@ -29,20 +29,8 @@
   const avance = (x) => (x.state === "post" ? 1e6 : x.state === "in" ? (x.period || 1) * 2000 - (reloj(x.clock) ?? 1200) : 0);
   // Nunca retrocede: solo se acepta un dato que va igual o más adelante en el partido
   function pon(g, v, t) { if (avance(v) < avance(g) && Date.now() - (g.vT || 0) < 12e4) return; const ck0 = g.clock, p0 = g.period; for (const k of LK) if (v[k] != null) g[k] = v[k]; g.vT = t || Date.now(); if (g.clock !== ck0 || g.period !== p0) g.ckT = Date.now(); }
-  // Reloj corrido: ESPN solo manda la hora en cada jugada (salta 10 s en promedio, a veces 25). Entre jugadas corre solo, segundo a segundo,
-  // y se detiene en faltas, tiempos fuera, balones perdidos y tiros libres. Es solo para la vista: el análisis usa el reloj de ESPN
-  const PARA = /foul|time ?out|turnover|free ?throw|dead ball|end |violation|jumpball|not available|review|challenge|subst/i;
-  function relojVivo(g) {
-    const b = reloj(g.clock) || 0; if (g.state !== "in" || !b || pausa(g)) return b;
-    const fin = g.period >= 2 && b < 60 && /shot|dunk|layup|made/i.test(g.lp || ""), corre = !!g.lp && Date.now() - (g.dT || 0) < 15e3 && !PARA.test(g.lp) && !fin;      // en el último minuto la canasta también lo detiene
-    if (corre && (!g.corria || !g.ckT)) g.ckT = Date.now(); g.corria = corre;      // se reanudó: cuenta desde ahora
-    const x = corre ? Math.max(1, b - Math.min(25, Math.floor((Date.now() - g.ckT) / 1000))) : b, m = g.ckM;
-    if (corre && m && m.p === g.period && x > m.v && x - m.v <= 8 && Date.now() - m.t < 12e3) return m.v;      // nos adelantamos un poco: espera, no retrocede
-    if (!m || m.p !== g.period || m.v !== x) g.ckM = { p: g.period, v: x, t: Date.now() }; return x;
-  }
-  const relojTxt = (g) => { const x = relojVivo(g); return `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`; };
-  function pinta() { const s = on && D && !document.hidden && document.getElementById("cbCk"), g = s && game(); if (g) { const t = relojTxt(g); if (s.textContent !== t) s.textContent = t; }
-    const a = on && document.getElementById("cbAct"); if (a && a.textContent !== actTxt()) a.textContent = actTxt(); }
+  const relojTxt = (g) => { const b = reloj(g.clock) || 0; return minSeg(g.state !== "in" || pausa(g) ? b : relojCorre(g, g.period, b, g.period >= 2 && b < 60)); };
+  function pinta() { const g = on && D && !document.hidden && st.tab === "live" && game(); if (g) { ponTxt("cbCk", relojTxt(g)); ponTxt("cbAct", rp().txt()); } }
   async function load() {
     let n = null;
     for (let i = 0; i < 3 && !n; i++) { n = await j("data/cbb.json?h=" + Math.floor(Date.now() / 12e4) + (i ? "&r=" + i : "")); if (!n) await new Promise((ok) => setTimeout(ok, 700 * (i + 1))); }
@@ -65,24 +53,16 @@
     if (Date.parse(V.kalshiUpdated) > (Date.parse(D.kalshiUpdated) || 0)) D.kalshiUpdated = V.kalshiUpdated;
     D.vivoUpdated = V.updated; return true;
   }
-  // Directo de ESPN, solo el partido elegido (unos 3 KB): marcador rápido, y respaldo si no responde la VPS
+  // Directo de ESPN, solo el partido elegido: marcador rápido (cada 2 s mientras ves En vivo), y respaldo si no responde la VPS
   async function espn(g) {
-    const x = await j(`${otra ? ESPN.replace("//site.api", "//site.web.api") : ESPN}/scoreboard/${g.id}?_=${Date.now()}`, 5e3); if (!x) { otra = !otra; return false; }      // si una dirección de ESPN falla, se queda con la otra espT = Date.now();
-    const ev = x.events ? x.events[0] : x, c = ((ev || {}).competitions || [])[0]; if (!c) return;
-    const s = c.status || ev.status || {}, ty = s.type || {}, S = {}; (c.competitors || []).forEach((k) => { S[k.homeAway] = k; }); if (!S.home || !S.away || !ty.state || ty.state === "pre") return;
-    const lq = (k) => (k.linescores || []).map((q) => +q.value || 0);
-    const lp = ((c.situation || {}).lastPlay || {}); g.lp = String((lp.type || {}).text || lp.text || "");
-    pon(g, { state: ty.state, done: !!ty.completed, sh: +S.home.score || 0, sa: +S.away.score || 0, period: s.period || 0, clock: s.displayClock || "", tname: ty.name || "", detail: ty.shortDetail || "", lq: { h: lq(S.home), a: lq(S.away) } }, Date.now()); g.dT = Date.now(); return true;
+    const x = await espnEvento("basketball/mens-college-basketball", g.id); if (!x) return false; espT = Date.now();
+    g.lp = x.lp; pon(g, x, Date.now()); g.dT = Date.now(); return true;
   }
-  // Marcador rápido: cada 3 s mientras ves En vivo; si ESPN falla 4 veces seguidas, insiste cada 6 s y mientras sigue la VPS
-  let pulsando = false, pausaT = 0, fallos = 0, otra = false;
-  const actTxt = () => fallos < 4 ? "act. cada 3 s" : "reconectando…";
-  async function pulso() {
-    const g = on && D && st.tab === "live" && !document.hidden && !pulsando && Date.now() > pausaT ? game() : null;
-    if (!g || !(g.state === "in" || (g.state === "pre" && mins(g) < 0 && mins(g) > -240))) return;
-    pulsando = true; const foto = () => JSON.stringify([LK.map((k) => g[k]), !!g.dT]), a = foto();
-    try { const r = await espn(g); fallos = r === true ? 0 : fallos + 1; if (r === false) { if (fallos >= 4) pausaT = Date.now() + 6e3; } else if (foto() !== a && on && !typing()) { const y = window.scrollY; render(); window.scrollTo(0, y); } } finally { pulsando = false; }
-  }
+  let R = null;
+  const rp = () => R || (R = rapido({
+    juego: () => { const g = on && D && st.tab === "live" ? game() : null; return g && (g.state === "in" || (g.state === "pre" && mins(g) < 0 && mins(g) > -240)) ? g : null; },
+    async pide(g) { const foto = () => JSON.stringify([LK.map((k) => g[k]), !!g.dT]), a = foto(), ok = await espn(g); if (ok && foto() !== a && on && !typing()) { const y = window.scrollY; render(); window.scrollTo(0, y); } return ok; }
+  }));
   const typing = () => escribiendo();      // está en base.js (en GitHub este archivo corre solo, sin pantalla)
   async function tick(force) {
     if (!on || !D) return;
@@ -103,11 +83,11 @@
       await vivo();
       if (D.games.some((x) => x.state === "in")) st.tab = "live";
       if (!lista().length) st.big = false;
-      elige(); if (on) render(); tick(true); pulso();
+      elige(); if (on) render(); tick(true); rp().pulso();
       if (!timers) {
-        timers = true; setInterval(tick, 2e4); setInterval(pulso, 3e3); setInterval(pinta, 1e3);
+        timers = true; setInterval(tick, 2e4); setInterval(() => rp().pulso(), 2e3); setInterval(pinta, 1e3);
         setInterval(async () => { if (on && !typing() && document.visibilityState === "visible") { const y = window.scrollY; await load(); await vivo(); render(); window.scrollTo(0, y); } }, 3e5);
-        const wake = () => { if (on && document.visibilityState === "visible") { fallos = pausaT = 0; tick(true); pulso(); } };      // al volver a la app se empieza de cero
+        const wake = () => { if (on && document.visibilityState === "visible") { tick(true); rp().ya(); } };      // al volver a la app se empieza de cero
         document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
       }
     })();
@@ -312,7 +292,7 @@
     const fin = g.done || g.state === "post", ps = pausa(g), KL = g.kalshiLive && !fin && Date.now() - Date.parse(g.kalshiLive.t) < 18e4 ? kMain(g, g.kalshiLive) : kMain(g, null), _ = ["sp", "tot"].forEach((k) => { if (!sirve(KL[k])) delete KL[k]; }), c0 = fin ? null : ahora(g), c = c0 && mezcla(g, c0, KL), hf = ps === "Medio tiempo" ? (D.half || {})[g.id] : null, pH = c && (hf ? (hf.win[0] === g.home ? hf.win[1] : 1 - hf.win[1]) : c.pH), col = colores(g), ck = `<span id="cbCk">${relojTxt(g)}</span>`;
     const q = fin ? "Final" : ps || (g.period > 2 ? `${g.period > 3 ? `${g.period - 2}º tiempo` : "Tiempo"} extra · ` + ck : `${g.period || 1}ª mitad · ${ck}`), old = Date.now() - (g.vT || Date.parse(D.updated)) > 9e4;
     const tm = (a) => `<div class="nftm">${crest(a, "l")}<span>${nmR(a)}</span></div>`;
-    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ps ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${q}</span><span style="flex-grow:1"></span><span>${fin ? "" : old ? "⟳ actualizando…" : `<span id="cbAct">${actTxt()}</span>`}</span></div>
+    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ps ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${q}</span><span style="flex-grow:1"></span><span>${fin ? "" : old ? "⟳ actualizando…" : `<span id="cbAct">${rp().txt()}</span>`}</span></div>
       <div class="nfsc">${tm(g.away)}<div class="nfbig">${g.sa}<span>–</span>${g.sh}</div>${tm(g.home)}</div>
       ${c ? `<div class="nfwp"><div><span>Probabilidad de ganar</span><b>${e(T(g.away).ab)} ${pc(1 - pH)}% · ${e(T(g.home).ab)} ${pc(pH)}%</b></div><i style="background:${col[1]}"><s style="width:${pc(1 - pH)}%;background:${col[0]}"></s></i></div>` : ""}</section>`;
     if (fin) { const m = g.model; return board + `<section class="nf-card"><div class="nf-h"><b>¿Se cumplió el análisis de antes?</b></div>${filaG(g, m.pWinHome)}${m.pCoverHome != null ? filaH(g, m.pCoverHome, -m.spreadHome, "Hándicap") : ""}${m.pOver != null ? filaT(g, m.pOver, m.total, "Total") : ""}</section>` + descanso(g); }
