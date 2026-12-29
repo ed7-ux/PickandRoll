@@ -40,6 +40,15 @@
     if (nfl) start();
   }
 
+  // Punto rojo en las ligas con partidos en vivo (lo cuenta la VPS)
+  async function ligasVivo() {
+    if (document.hidden) return;
+    let L = null;
+    try { const r = await fetch("https://api.cubehero.us/nba_marcador.json?l=" + Date.now(), { cache: "no-store" }); if (r.ok) L = (await r.json()).ligas; } catch (x) { return; }
+    if (!L || Date.now() - Date.parse(L.t) > 6e5) L = {};
+    document.querySelectorAll("#lgSw [data-lg]").forEach((b) => { const n = b.dataset.nm || (b.dataset.nm = b.getAttribute("aria-label")), v = L[b.dataset.lg] > 0; b.toggleAttribute("data-vivo", v); b.setAttribute("aria-label", v ? n + ", con partidos en vivo" : n); });
+  }
+
   // ---------------------------------------------------------------- datos
   async function load() {
     for (let i = 0; i < 3; i++) {
@@ -1159,7 +1168,7 @@
   function init() {
     const sw = $("#lgSw"); if (!sw || !$("#nflView")) return;
     sw.querySelectorAll("[data-lg]").forEach((b) => b.addEventListener("click", () => setLg(b.dataset.lg)));
-    setLg(getLg());
+    setLg(getLg()); ligasVivo(); setInterval(ligasVivo, 6e4); document.addEventListener("visibilitychange", ligasVivo);
   }
   // Para GitHub (scripts/nfl/props_run.js): las mismas props que muestra la app, antes del partido y al medio tiempo
   function propsRegistro(datos, ent) {
