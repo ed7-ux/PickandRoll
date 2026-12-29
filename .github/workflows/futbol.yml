@@ -38,6 +38,7 @@ jobs:
             inicio=$(date +%s)
             git pull -q --rebase --autostash -X theirs origin main || git rebase --abort 2>/dev/null
             if python scripts/futbol/update_fut.py; then
+              timeout 420 python scripts/futbol/fotos.py || echo "::warning::Fotos: se intenta en la siguiente vuelta"
               git add -A data/fut*
               if [ -d data/registro ]; then git add data/registro; fi
               if ! git diff --staged --quiet; then

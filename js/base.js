@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v246";
+const APP_VER = "propsnba-v247";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -220,12 +220,14 @@ function abrirLista(sel, teclado) {
     const b = document.createElement("button"), i = o.text.lastIndexOf(" · "), der = o.dataset.t || (i > 0 ? o.text.slice(i + 3) : ""), n = document.createElement("span");
     b.type = "button"; b.setAttribute("role", "option"); b.setAttribute("aria-selected", String(o.selected)); b.disabled = o.disabled;
     n.textContent = i > 0 ? o.text.slice(0, i) : o.text; b.append(n);
+    if (o.dataset.s) { const x = document.createElement("em"); x.textContent = o.dataset.s; n.append(x); }
+    if (sel._foto) b.insertAdjacentHTML("afterbegin", sel._foto(o.value));                          // jugadores: su foto a la izquierda
     if (der) { const d = document.createElement("small"); d.textContent = der; if (/^(vivo|en vivo|desc|medio)/i.test(der)) d.className = "vv"; b.append(d); }
     b.addEventListener("click", (e) => { e.stopPropagation(); const cambia = sel.value !== o.value; cerrarLista(); if (cambia) { sel.value = o.value; sel.dispatchEvent(new Event("change", { bubbles: true })); } });
     return b;
   };
   [...sel.children].forEach((c) => { if (c.tagName === "OPTGROUP") { if (!c.children.length) return; const h = document.createElement("div"); h.className = "lsth"; h.textContent = c.label; box.append(h, ...[...c.children].map(una)); } else box.append(una(c)); });
-  if (fila) { (fila.closest(".vvtop, .ftsel") || fila).after(box); fila.classList.add("ab"); }                 // lista de partidos: a todo lo ancho, debajo
+  if (fila) { (fila.closest(".vvtop, .ftsel, .fthero") || fila).after(box); fila.classList.add("ab"); }                 // lista de partidos: a todo lo ancho, debajo
   else {                                                                                            // menús chicos: flotando junto al botón
     const r = sel.getBoundingClientRect(), an = document.documentElement.clientWidth; document.body.append(box);
     box.style.minWidth = Math.min(Math.max(r.width, 170), an - 24) + "px";
