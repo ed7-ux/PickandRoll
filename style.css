@@ -1713,6 +1713,7 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .mtq > span { min-height: 46px; border-radius: 9px; background: #F4F5F7; display: flex; flex-direction: column; align-items: center; justify-content: center; font: 700 16px/1.15 var(--display); box-sizing: border-box; } .mtq > span small { font: 500 11px Inter, sans-serif; color: var(--muted); }
 .mtq > span.p { background: none; border: 1px dashed #C9CED6; color: #5B6472; } .mtq > span.w { background: #F6FCF8; border: 1px solid #15803D; color: #15803D; }
 .mt3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mt3.dos { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mt3.dos .mtp > b { min-height: 0; }
 .mt2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .mt2 > small { grid-column: 1 / -1; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: .4px; color: var(--muted); } .mt2 .mtp > b { min-height: 0; font-size: 14.5px; }
 .mtp .tm { display: flex; align-items: center; justify-content: center; gap: 7px; max-width: 100%; font-size: 13px; font-weight: 600; line-height: 1.2; } .mt .mtp .tm .tlogo, .mt .mtp .tm .nf-crest { width: 24px; height: 24px; font-size: 6px; }
 .mtp { border: 1px solid var(--line2); background: var(--bg2); border-radius: 14px; padding: 11px 4px; display: flex; flex-direction: column; align-items: center; text-align: center; } .mtp.ok { border-color: #BFE5CB; background: #F6FCF8; } .mtp.ko { border-color: #F3C6C6; background: #FFF7F7; }

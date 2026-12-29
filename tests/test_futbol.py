@@ -20,11 +20,13 @@ cs = []
 for _ in range(150):
     sh, sa = rg.choice([0, 0, 1, 1, 2, 3]), rg.choice([0, 0, 0, 1, 1, 2]); m = {"mh": rg.uniform(.5, 2.8), "ma": rg.uniform(.4, 2.5)}; T = M.tabla(m["mh"] * rg.uniform(.35, .7), m["ma"] * rg.uniform(.35, .7), sh, sa); van = sh + sa
     K = rg.choice([None, {"win": M.tres(T)}, {"win": M.tres(T), "total": [[van + .5 + i, round(M.mas(T, van + .5 + i), 3), 900] for i in range(4)], "si": .4}]); cs.append([m, sh, sa, [rg.randint(0, 1), 0], K])
-js = "const F=require(process.argv[1]);const L=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(JSON.stringify(L.map(c=>{const h=F._medio(...c),v=F._lee(h);return [h.rh,h.ra,h.L,v.w,v.o,v.x,v.hc,v.p]})))"
+js = "const F=require(process.argv[1]);const L=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(JSON.stringify(L.map(c=>{const h=F._medio(...c),v=F._lee(h);return [h.rh,h.ra,h.L,v.w,v.o,v.x,v.hc,v.p,v.L,v.dc,v.eq]})))"
 J = json.loads(subprocess.run(["node", "-e", js, os.path.join(ROOT, "js", "futbol.js")], input=json.dumps(cs), capture_output=True, text=True, check=True).stdout)
-for c, (rh, ra, L, w, o, x, hc, p) in zip(cs, J):
+for c, (rh, ra, L, w, o, x, hc, p, Lp, dc, eq) in zip(cs, J):
     h = M.descanso(*c); assert abs(h["rh"] - rh) < .002 and abs(h["ra"] - ra) < .002 and h["L"] == L, (c, h, rh, ra, L)
-    assert x[0] >= c[1] and x[1] >= c[2] and (0 if x[0] > x[1] else 1 if x[0] == x[1] else 2) == w and (x[0] + x[1] > L) == o and hc and hc["s"] * (x[0] - x[1]) + hc["l"] > 0 and .5 <= hc["p"] <= 1, (c, x, w, o, hc)
+    assert x[0] >= c[1] and x[1] >= c[2] and (0 if x[0] > x[1] else 1 if x[0] == x[1] else 2) == w and (x[0] + x[1] > Lp) == o and Lp > c[1] + c[2] and bool(hc) != bool(dc), (c, x, w, o, hc, dc)
+    assert not hc or (hc["s"] * (x[0] - x[1]) + hc["l"] > 0 and hc["p"] >= .6 and p[w] >= .6), (c, hc); assert not dc or (dc["p"] >= .6 and w in (dc["s"], 1)), (c, dc)      # «gana o empata» en lugar de un hándicap repetido
+    assert all(q is None or (q["p"] >= .6 and (x[i] > q["x"]) == q["o"] and q["x"] > c[1 + i]) for i, q in enumerate(eq)), (c, eq)      # ninguna selección baja de 60% ni contradice el final
     if c[4]:
         assert max(abs(a - .3 * b - .7 * k) for a, b, k in zip(p, M.tres(M.tabla(*(max(.02, z * q) for z, q in zip((c[0]["mh"], c[0]["ma"]), M.quedan(45, *c[3]))), c[1], c[2])), c[4]["win"])) < .06      # sigue a Kalshi
 

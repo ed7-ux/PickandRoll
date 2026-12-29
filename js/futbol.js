@@ -58,13 +58,23 @@
       for (let n = 0; n < 15; n++) { const r = f(a, b), h = 1e-3, ja = f(a + h, b).map((x, i) => (x - r[i]) / h), jb = f(a, b + h).map((x, i) => (x - r[i]) / h), A = S(ja, ja) + 1e-4, B = S(ja, jb), C = S(jb, jb) + 1e-4, u = S(ja, r), v = S(jb, r), Dt = A * C - B * B; a = cl(a - cl((C * u - B * v) / Dt, -0.4, 0.4), -4, 1.5); b = cl(b - cl((A * v - B * u) / Dt, -0.4, 0.4), -4, 1.5); }
       rh = Math.exp(a); ra = Math.exp(b);
     }
-    return { h: sh, a: sa, rh, ra, L, k: !!(w || t), kw: w || null, kt: t ? t[1] : null };
+    return { n: 2, h: sh, a: sa, rh, ra, L, k: !!(w || t), kw: w || null, kt: t ? t[1] : null, tl: (K.total || []).filter((r) => r[0] > van) };
   }
   // De los goles que faltan sale todo: ganador (o empate), total, marcador esperado y un hándicap que nunca contradice al ganador
+  // Desde la v249 (h.n = 2) escoge selecciones de 60% o más: antes tomaba la línea más pareja y un ganador aunque fueran empatados. Medido en 5,233 partidos: total 56% → 72%,
+  // ganador de los empatados 44% → «gana o empata» 78%. Los análisis de antes se quedan con su regla para no cambiar lo ya calificado
+  const SEG = 0.6, segura = (q, van, vale = () => true) => { let m = null; for (let i = 0; i < 7; i++) { const x = van + 0.5 + i, z = q(x); for (const o of [true, false]) { const p = o ? z : 1 - z; if (p >= SEG && vale(x, o) && (!m || p < m.p)) m = { x, o, p }; } } return m; };
   function lee(h) {
-    const T = tabla(h.rh, h.ra, h.h, h.a), p = tres(T), w = mejor(p), po_ = mas(T, h.L), o = po_ >= 0.5, x = esperado(T, w, o, h.L, ambos(T) >= 0.5); let hc = null;
+    const T = tabla(h.rh, h.ra, h.h, h.a), p = tres(T), w = mejor(p), van = h.h + h.a;
+    if (h.n === 2) {
+      const t = segura((l) => mas(T, l), van) || { x: van + 0.5, o: mas(T, van + 0.5) >= 0.5 }, x = esperado(T, w, t.o, t.x, ambos(T) >= 0.5), s = w === 1 ? (p[0] >= p[2] ? 0 : 2) : w, dc = p[w] < SEG ? { s, p: p[s] + p[1] } : null; let hc = null;
+      if (!dc) for (const s of [1, -1]) for (let l = -3.5; l <= 3.5; l++) { if (l === -0.5 && w === (s > 0 ? 0 : 2)) continue; if (s * (x[0] - x[1]) + l <= 0) continue; const q = suma_(T, (a, b) => s * (a - b) + l > 0); if (q >= SEG && (!hc || q < hc.p)) hc = { s, l, p: q }; }
+      const eq = [[h.rh, h.h], [h.ra, h.a]].map(([r, ya], i) => segura((l) => poMas(r, l - ya), ya, (l, o) => x[i] > l === o));
+      return { T, p, w, o: t.o, L: t.x, pO: mas(T, t.x), x, hc, dc, eq };
+    }
+    const L = h.L, po_ = mas(T, h.L), o = po_ >= 0.5, x = esperado(T, w, o, h.L, ambos(T) >= 0.5); let hc = null;
     for (const s of [1, -1]) for (let l = -3.5; l <= 3.5; l++) { if (l === -0.5 && w === (s > 0 ? 0 : 2)) continue; if (s * (x[0] - x[1]) + l <= 0) continue; const q = suma_(T, (a, b) => s * (a - b) + l > 0); if (q >= 0.5 && (!hc || q < hc.p)) hc = { s, l, p: q }; }
-    return { T, p, w, o, pO: po_, x, hc };
+    return { T, p, w, o, L, pO: po_, x, hc };
   }
   const poMas = (m, L) => { let s = 0; for (let k = 0; k <= Math.floor(L); k++) s += po(m, k); return 1 - s; };
 
@@ -262,12 +272,13 @@
   }
   const pg = (o, p) => (o ? cta(o) : `mínima <b>${minima(p)}</b>`);
   const deMedio = (g) => g.half || (descansa(g) && g.model ? medio(g.model, g.sh, g.sa, g.box && g.box.h ? [g.box.h.ro || 0, g.box.a.ro || 0] : g.rojas || [0, 0], g.kv && Date.now() - (g.kvT || 0) < 3e5 ? g.kv : null) : null);
-  const eqMT = (g, h, v, res) => totEquipo({ a: { ic: crest(g.home), nm: e(nm(g.home)) }, h: { ic: crest(g.away), nm: e(nm(g.away)) }, ya: [h.h, h.a], fin: v.x, b: [h.h + h.rh, h.a + h.ra], mas: (l, z) => poMas(l ? h.ra : h.rh, z - (l ? h.a : h.h)), res });
+  const eqMT = (g, h, v, res) => totEquipo({ a: { ic: crest(g.home), nm: e(nm(g.home)) }, h: { ic: crest(g.away), nm: e(nm(g.away)) }, ya: [h.h, h.a], fin: v.x, b: [h.h + h.rh, h.a + h.ra], mas: (l, z) => poMas(l ? h.ra : h.rh, z - (l ? h.a : h.h)), K: v.eq && v.eq.map((q) => q && { x: q.x, p: null }), res });
   function medioHTML(g) {
-    const h = deMedio(g); if (!h) return ""; const v = lee(h), fin = !!g.done, M = g.sh - g.sa, T = g.sh + g.sa, ok = (b) => (fin ? (b ? "ok" : "ko") : null), nw = (x) => `<span class="nw">${x}</span>`, t = (i) => (i ? g.away : g.home), P = [], dk = h.t ? h.dk : fresco(g), O = pagan(dk, { win: h.kw, total: h.kt == null ? [] : [[h.L, h.kt]], sp: h.t ? h.sp : (g.kv || {}).sp });
-    P.push({ k: "GANADOR", v: v.w === 1 ? "Empate" : e(nm(t(v.w))), p: v.p[v.w], od: O.gana(v.w), r: ok(v.w === cual(g.sh, g.sa)) });
+    const h = deMedio(g); if (!h) return ""; const v = lee(h), fin = !!g.done, M = g.sh - g.sa, T = g.sh + g.sa, ok = (b) => (fin ? (b ? "ok" : "ko") : null), nw = (x) => `<span class="nw">${x}</span>`, t = (i) => (i ? g.away : g.home), P = [], dk = h.t ? h.dk : fresco(g), O = pagan(dk, { win: h.kw, total: h.tl || (h.kt == null ? [] : [[h.L, h.kt]]), sp: h.t ? h.sp : (g.kv || {}).sp });
+    if (v.dc) P.push({ k: "GANA O EMPATA", v: `${e(nm(t(v.dc.s)))} ${nw("o empate")}`, p: v.dc.p, od: O.hand(v.dc.s ? -1 : 1, 0.5), r: ok(v.dc.s ? M <= 0 : M >= 0) });
+    else P.push({ k: "GANADOR", v: v.w === 1 ? "Empate" : e(nm(t(v.w))), p: v.p[v.w], od: O.gana(v.w), r: ok(v.w === cual(g.sh, g.sa)) });
     if (v.hc) P.push({ k: "HÁNDICAP", v: `${e(nm(v.hc.s > 0 ? g.home : g.away))} ${nw((v.hc.l > 0 ? "+" : "−") + r1(Math.abs(v.hc.l)))}`, p: v.hc.p, od: O.hand(v.hc.s, v.hc.l), r: ok(v.hc.s * M + v.hc.l > 0) });
-    P.push({ k: "TOTAL", v: `${v.o ? "Más" : "Menos"} de ${nw(r1(h.L))}`, p: v.o ? v.pO : 1 - v.pO, od: O.total(h.L, v.o), r: ok(T > h.L === v.o) });
+    P.push({ k: "TOTAL", v: `${v.o ? "Más" : "Menos"} de ${nw(r1(v.L))}`, p: v.o ? v.pO : 1 - v.pO, od: O.total(v.L, v.o), r: ok(T > v.L === v.o) });
     const K0 = g.kalshi || {}, L = g.lines || {}, q0 = [L.h, L.d, L.a].every(Boolean) ? [L.h, L.d, L.a].map((x) => 1 / x) : null, w0 = K0.win || (q0 && q0.map((x) => x / (q0[0] + q0[1] + q0[2]))), t0 = (K0.total || []).reduce((b, x) => (!b || Math.abs(x[1] - 0.5) < Math.abs(b[1] - 0.5) ? x : b), null), f = h.kw ? (h.kw[2] > h.kw[0] ? 2 : 0) : 0, te = v.x[0] + v.x[1];
     return mtCard({ uni: te === 1 ? "gol" : "goles", a: { ic: crest(g.home) }, h: { ic: crest(g.away) }, as: h.h, hs: h.a, fin: fin ? [g.sh, g.sa] : null, fijo: h.fijo, win: fin ? (M > 0 ? "a" : M < 0 ? "h" : "") : ["a", "", "h"][v.w],
       C: [["1er tiempo", [h.h], [h.a]], ["2º tiempo", [fin ? g.sh - h.h : null, v.x[0] - h.h], [fin ? g.sa - h.a : null, v.x[1] - h.a]], ["Final", [fin ? g.sh : null, v.x[0]], [fin ? g.sa : null, v.x[1]]]],
@@ -279,7 +290,7 @@
     const fin = g.done || g.state === "post", ds = descansa(g), v = fin || !g.model ? null : ahora(g), mt = String(g.clock || "").replace(/'\+/, "+"), q = fin ? "Final" : ds ? "Medio tiempo" : `${g.period === 1 ? "1er" : "2º"} tiempo · ${e(mt)}`, old = Date.now() - (g.vT || Date.parse(D.updated)) > 9e4;
     const tm = (a) => `<div class="nftm">${crest(a, "l")}<span>${e(nm(a))}</span></div>`, roj = v && (v.ro[0] || v.ro[1]) ? `<div class="nhpp" style="background:#3B0A0A;border-color:#DC2626;color:#FECACA"><b>Tarjeta roja</b> · ${v.ro[0] ? e(nm(g.home)) : ""}${v.ro[0] && v.ro[1] ? " y " : ""}${v.ro[1] ? e(nm(g.away)) : ""} con ${v.ro[0] + v.ro[1] > 1 && !(v.ro[0] && v.ro[1]) ? "menos jugadores" : "uno menos"}</div>` : "";
     const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ds ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${q}</span><span style="flex-grow:1"></span><span>${fin ? "" : old ? "⟳ actualizando…" : rp().txt()}</span></div><div class="nfsc">${tm(g.home)}<div class="nfbig">${g.sh}<span>–</span>${g.sa}</div>${tm(g.away)}</div>${roj}${v ? `<div class="ftd">${tresHTML(g, v.p, [0, 1, 2].map(pagan(fresco(g), v.K).gana), null, v.K.win)}</div>` : ""}</section>`;
-    const hd = g.model ? medioHTML(g) : ""; if (hd && ds && v) { const h = deMedio(g), z = lee(h); Object.assign(v, { T: z.T, p: z.p, L: h.L, pO: z.pO, b: ambos(z.T) }); }      // en el descanso manda el análisis de medio tiempo
+    const hd = g.model ? medioHTML(g) : ""; if (hd && ds && v) { const h = deMedio(g), z = lee(h); Object.assign(v, { T: z.T, p: z.p, L: z.L, pO: z.pO, b: ambos(z.T) }); }      // en el descanso manda el análisis de medio tiempo
     if (fin) return board + (g.model ? partido(g) : "") + hd + caja(g); if (!v) return board + caja(g);
     const o = v.pO >= 0.5, x = esperado(v.T, mejor(v.p), o, v.L, v.b >= 0.5); if ((Math.min(...x) > 0) !== v.b >= 0.5 && Math.abs(v.b - 0.5) < 0.08) v.b = v.b >= 0.5 ? 0.499 : 0.501;      // casi parejo: del lado del final esperado
     const b = v.b >= 0.5, s = mejor(v.sig), van = g.sh + g.sa, O = pagan(fresco(g), v.K); let rows = ds && hd ? "" : row(sum, "Total", `${o ? "Más" : "Menos"} de ${r1(v.L)} goles`, `van ${van} · ${pg(O.total(v.L, o), o ? v.pO : 1 - v.pO)}${kTxt(v.kt, o)}`, o ? v.pO : 1 - v.pO);

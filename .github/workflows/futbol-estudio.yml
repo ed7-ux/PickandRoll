@@ -11,6 +11,9 @@ on:
       fechas:
         description: "Rangos de fechas"
         default: "20250801-20260531,20260801-20261229"
+      tiros:
+        description: "si = solo los tiros con su minuto, de todas las ligas"
+        default: "no"
 
 permissions:
   contents: write
@@ -22,7 +25,7 @@ concurrency:
 jobs:
   bajar:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       LIGA: ${{ inputs.liga }}
       FECHAS: ${{ inputs.fechas }}
@@ -31,7 +34,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python scripts/futbol/bajar_historial.py "$LIGA" "$FECHAS" "/tmp/$LIGA.json.gz"
+      - if: ${{ inputs.tiros != 'si' }}
+        run: python scripts/futbol/bajar_historial.py "$LIGA" "$FECHAS" "/tmp/$LIGA.json.gz"
+      - if: ${{ inputs.tiros == 'si' }}
+        run: |
+          for l in eng.1 eng.2 por.1 uefa.champions esp.1 ita.1 ger.1 fra.1 ned.1; do python scripts/futbol/bajar_tiros.py "$l" 20250801-20260531,20260801-20261229 "/tmp/tiros-$l.json.gz"; done
+          python scripts/futbol/bajar_tiros.py mex.1 20250701-20260531,20260701-20261229 /tmp/tiros-mex.1.json.gz
+          for l in bra.1 usa.1; do python scripts/futbol/bajar_tiros.py "$l" 20260101-20261229 "/tmp/tiros-$l.json.gz"; done
       - name: Guardar en la rama aparte
         run: |
           ls -la /tmp/*.json.gz

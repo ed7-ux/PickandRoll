@@ -40,7 +40,7 @@ function totEquipo({ a, h, ya, fin, b, K, Ks, mas, res }) {
     const q = (z) => Math.min(0.99, Math.max(0.01, mas(i === 1, z))), k = K && K[i] && K[i].x > ya[i] ? K[i] : Ks ? parejaEq(Ks[i], ya[i], fin[i], q) : null; let x = k ? k.x : Math.max(ya[i], Math.floor(b[i])) + 0.5;
     for (let n = 0; !k && n < 12; n++) { const o = q(x) >= 0.5; if (o && fin[i] <= x) { if (x - 1 > ya[i] && q(x + 1) >= 0.5) x--; else x++; } else if (!o && fin[i] >= x) x++; else break; }
     const o = q(x) >= 0.5, p = o ? q(x) : 1 - q(x), R = res ? res[i] : null;
-    return { tm: `${t.ic}${t.nm}`, v: `${o ? "Más" : "Menos"} de ${r1(x)}`, p, kp: k ? (o ? k.p : 1 - k.p) : null, x, o, r: R == null ? null : R === x ? "push" : R > x === o ? "ok" : "ko" };
+    return { tm: `${t.ic}${t.nm}`, v: `${o ? "Más" : "Menos"} de ${r1(x)}`, p, kp: k && k.p != null ? (o ? k.p : 1 - k.p) : null, x, o, r: R == null ? null : R === x ? "push" : R > x === o ? "ok" : "ko" };
   });
 }
 const sumaE = (E) => E.filter((x) => x.r === "ok" || x.r === "ko").map((x) => x.r === "ok");
@@ -68,7 +68,7 @@ function mtCard(o) {
     : `<div class="mtv ${v.r || ""}"><div><span>★ VALOR · CUOTA ${v.lim}</span><span>+${Math.round((v.p - v.kp) * 100)} pts</span></div><p>${v.ic}<span><b>${v.v}</b><small>Paga <b>${(+v.odds).toFixed(2)}</b> · ${v.bk || "Kalshi"} ${P100(v.kp)}%</small></span><span class="x"><b>${P100(v.p)}%</b>${res(v.r)}</span></p></div>`;
   return `<section class="mt"><header><div><b>${o.tit || "Análisis IA al medio tiempo"}</b>${tag}</div><div class="s">${o.a.ic}<div><b>${o.as} – ${o.hs}</b>${o.fin ? `<small>Final ${o.fin[0]} – ${o.fin[1]}</small>` : ""}</div>${o.h.ic}</div></header>
     <div class="mtc"><div class="mtq" style="grid-template-columns:30px repeat(${o.C.length},minmax(0,1fr))"><i></i>${o.C.map((c) => `<small class="${c[1][1] != null ? "pp" : ""}">${c[0]}</small>`).join("")}${fila(o.a, 1, "a")}${fila(o.h, 2, "h")}</div>
-    <div class="mt3">${o.P.map(pick).join("")}</div>${o.E ? `<div class="mt2"><small>TOTAL POR EQUIPO</small>${o.E.map(pick).join("")}</div>` : ""}${o.nota ? `<div class="mtn">${o.nota}</div>` : ""}
+    <div class="mt3${o.P.length === 2 ? " dos" : ""}">${o.P.map(pick).join("")}</div>${o.E ? `<div class="mt2"><small>TOTAL POR EQUIPO</small>${o.E.map(pick).join("")}</div>` : ""}${o.nota ? `<div class="mtn">${o.nota}</div>` : ""}
     ${barras || o.mio ? `<div class="hlive"><div class="hlh"><b>${barras ? "Líneas en vivo · Kalshi" : "Kalshi sin línea en vivo"}</b><small>${barras ? hora || "al descanso" : "se usan las de antes del partido"}</small></div>${barras}${o.mio || ""}</div>` : ""}
     ${val}<div class="mte">Total esperado<b>${o.te} ${o.uni || "pts"}</b></div>${o.info || ""}</div></section>`;
 }
