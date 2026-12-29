@@ -180,6 +180,54 @@ def extras(lg, gid):
     return E, J
 
 
+def dk_vivo(c, b, home, away):
+    """Cuotas EN VIVO de DraftKings (casa 200 de ESPN). c: la línea principal; b: los demás mercados. Cada pareja viene como Más/Sí y luego Menos/No.
+    {g: [local, empate, visita], sp: [hándicap del local, local, visita], tot: [línea, más, menos], dc: [local o empate, visita o empate], si: [sí, no], eq: {h|a: {línea: [más, menos]}}, c: {línea: [más, menos]}}"""
+    c, r = c or {}, {}; h, a = c.get("homeTeamOdds") or {}, c.get("awayTeamOdds") or {}; g = [dec(h.get("moneyLine")), dec((c.get("drawOdds") or {}).get("moneyLine")), dec(a.get("moneyLine"))]
+    if any(g):
+        r["g"] = g
+    num = lambda v: float(v) if re.fullmatch(r"[+-]?\d+(\.\d+)?", str(v or "")) else None  # noqa: E731
+    s = num((((h.get("current") or {}).get("pointSpread")) or {}).get("american")); u = [dec(h.get("spreadOdds")), dec(a.get("spreadOdds"))]
+    if s is not None and all(u):
+        r["sp"] = [s, *u]
+    t = [dec(c.get("overOdds")), dec(c.get("underOdds"))]
+    if num(c.get("overUnder")) and all(t):
+        r["tot"] = [num(c["overUnder"]), *t]
+    par, dc = {}, {}
+    for x in b or []:
+        k = str((x.get("type") or {}).get("id")); y = x.get("current") or {}; o = (y.get("over") or {}).get("decimal"); n = (y.get("target") or {}).get("value"); e = (((x.get("team") or {}).get("$ref") or "").split("?")[0].rsplit("/", 1)[-1])
+        if not o or x.get("athlete"):
+            continue
+        if k in ("152", "253", "257"):
+            par.setdefault((k, e, n), []).append(round(o, 2))
+        elif k == "282" and e:
+            dc[e] = round(o, 2)
+    if dc.get(home) or dc.get(away):
+        r["dc"] = [dc.get(home), dc.get(away)]
+    for (k, e, n), v in par.items():
+        if len(v) != 2:                                        # sin su pareja no se sabe cuál lado es
+            continue
+        if k == "152":
+            r["si"] = v
+        elif n is not None and k == "257":
+            r.setdefault("c", {})[f"{n:g}"] = v
+        elif n is not None and e in (home, away):
+            r.setdefault("eq", {}).setdefault("h" if e == home else "a", {})[f"{n:g}"] = v
+    return r or None
+
+
+def dks_vivo(G):
+    """{id: cuotas en vivo de DraftKings, con su hora} de los partidos en juego. Sin reintentos: la siguiente vuelta es en segundos."""
+    def una(g):
+        try:
+            u = f"{CORE}/{g['lg']}/events/{g['id']}/competitions/{g['id']}/odds/200"; r = dk_vivo(U.get(u, tries=1, timeout=8), (U.get(u + "/propBets?limit=1000", tries=1, timeout=12) or {}).get("items"), g["home"], g["away"])
+            return g["id"], dict(r, t=U.now_iso()) if r else None
+        except Exception:  # noqa: BLE001
+            return g["id"], None
+    with ThreadPoolExecutor(6) as ex:
+        return {k: v for k, v in ex.map(una, G) if v}
+
+
 # ---------------------------------------------------------------- Kalshi
 def limpio(s):
     s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode().lower().replace("utd", "united").replace("nottm", "nottingham")
@@ -195,8 +243,8 @@ def parecido(a, t):
     return m
 
 
-def kalshi(games, teams, diag=None):
-    """{id: {win: [local, empate, visita], total: [[línea, p, vol]], si: p}}"""
+def kalshi(games, teams, diag=None, vivo=False):
+    """{id: {win: [local, empate, visita], total: [[línea, p, vol]], si: p, sp: [[x, P(el local gana por más de x), vol]]}}. sp solo en vivo"""
     import kalshi as K
     out = {}
     for lg, base in K_SERIES.items():
@@ -207,7 +255,7 @@ def kalshi(games, teams, diag=None):
             ms = K._markets(base + "GAME")
         except Exception as e:  # noqa: BLE001
             log(f"   Kalshi {lg}:", type(e).__name__); continue
-        ev, por, malos = {}, {}, []
+        ev, cod, por, malos = {}, {}, {}, []
         for m in ms:
             por.setdefault((m.get("event_ticker") or "").split("-")[-1], []).append(m)
         for tail, M_ in por.items():
@@ -225,11 +273,11 @@ def kalshi(games, teams, diag=None):
                 if c:
                     malos.append(" / ".join(x[0] for x in eq))
                 continue
-            _, _, g, i, j = c[0]; tie = next((m for m in M_ if m not in (eq[0][1], eq[1][1])), None); p = [K._mid(eq[i][1]), K._mid(tie) if tie else None, K._mid(eq[j][1])]; ev[tail] = g["id"]
+            _, _, g, i, j = c[0]; tie = next((m for m in M_ if m not in (eq[0][1], eq[1][1])), None); p = [K._mid(eq[i][1]), K._mid(tie) if tie else None, K._mid(eq[j][1])]; ev[tail] = g["id"]; cod[tail] = [(eq[k][1].get("ticker") or "").split("-")[-1] for k in (i, j)]
             if None not in p and .85 < sum(p) < 1.15:
                 out[g["id"]] = {"win": [round(x / sum(p), 3) for x in p]}
         n = {}
-        for kind in ("TOTAL", "BTTS"):
+        for kind in ("TOTAL", "BTTS") + (("SPREAD",) if vivo else ()):
             time.sleep(1.2)
             try:
                 mk = K._markets(base + kind)
@@ -242,6 +290,10 @@ def kalshi(games, teams, diag=None):
                     continue
                 if kind == "TOTAL" and m.get("floor_strike") is not None:
                     out.setdefault(i, {}).setdefault("total", []).append([float(m["floor_strike"]), p, K._vol(m)])
+                elif kind == "SPREAD" and m.get("floor_strike") is not None:
+                    e = re.sub(r"\d+$", "", (m.get("ticker") or "").split("-")[-1]); c = cod[m["event_ticker"].split("-")[-1]]; x = float(m["floor_strike"])
+                    if e in c:
+                        out.setdefault(i, {}).setdefault("sp", []).append([x, p, K._vol(m)] if e == c[0] else [-x, round(1 - p, 3), K._vol(m)])
                 elif kind == "BTTS":
                     out.setdefault(i, {})["si"] = p
         log(f"   Kalshi {LIGAS.get(lg, lg)}: {len(por)} partidos, {len(ev)} reconocidos" + (f" · sin reconocer: {', '.join(malos[:4])}" if malos else ""))

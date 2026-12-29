@@ -89,7 +89,7 @@
     if (!n && !D && window.caches) { try { const c = await caches.match("data/futbol.json"); if (c) n = await c.json(); } catch (x) { /* sin copia */ } }
     if (!n) return !!D;
     const old = new Map((D ? D.games : []).map((g) => [g.id, g]));
-    for (const g of n.games) { const o = old.get(g.id); if (o && avance(o) >= avance(g) && o.state !== "pre") for (const k of ["state", "done", "sh", "sa", "period", "clock", "tname", "vT", "box", "rojas", "kv", "kvT", "half"]) if (o[k] != null && !(k === "box" && g.box && g.done)) g[k] = o[k]; }
+    for (const g of n.games) { const o = old.get(g.id); if (o && avance(o) >= avance(g) && o.state !== "pre") for (const k of ["state", "done", "sh", "sa", "period", "clock", "tname", "vT", "box", "rojas", "kv", "kvT", "half", "dk"]) if (o[k] != null && !(k === "box" && g.box && g.done)) g[k] = o[k]; }
     D = n; cargado = Date.now(); return true;
   }
   // Marcadores de la liga que estás viendo: cada minuto si hay partidos cerca o en juego
@@ -105,7 +105,7 @@
   async function kalshiVivo() {
     if (!on || !D || document.hidden || !D.games.some((g) => !g.done && mins(g) < 5 && mins(g) > -200)) return;
     const x = await j("https://api.cubehero.us/cbb_vivo.json?_=" + Date.now()), V = x && x.fut; if (!V) return; let ch = false;
-    for (const g of D.games) { const h = (V.half || {})[g.id]; if (h && JSON.stringify(h) !== JSON.stringify(g.half)) { g.half = h; ch = true; } }
+    for (const g of D.games) { const h = (V.half || {})[g.id]; if (h && JSON.stringify(h) !== JSON.stringify(g.half)) { g.half = h; ch = true; } const q = (V.dk || {})[g.id] || null; if (!g.done && JSON.stringify(q) !== JSON.stringify(g.dk || null)) { g.dk = q; ch = true; } }
     if (!V.games || Date.now() - Date.parse(V.updated) > 3e5) { if (ch) pantalla(); return; }
     for (const g of D.games) { const k = V.games[g.id]; if (k && !g.done) { ch = ch || JSON.stringify(k) !== JSON.stringify(g.kv); g.kv = k; g.kvT = Date.parse(V.updated); } } if (ch) pantalla();
   }
@@ -227,31 +227,49 @@
     const p = tres(Z).map((x, i) => (K.win ? mz(x, K.win[i]) : x)), pO = tot ? mz(mas(Z, L), tot[1]) : mas(Z, L), b = K.si != null && !(g.sh && g.sa) ? mz(ambos(Z), K.si) : ambos(Z);
     return { mn, K, kt: tot && tot[1], T: Z, p, L, pO, b, sig, ro, fr: Math.max(0, 1 - mn / 93) };
   }
+  // Lo que pagan en este momento: DraftKings en vivo; si no tiene ese mercado, el precio de Kalshi (1 / %). null si nadie lo da
+  const fresco = (g) => (g.dk && Date.now() - Date.parse(g.dk.t) < 18e4 ? g.dk : null);
+  function pagan(d, K) {
+    d = d || {}; K = K || {}; const inv = (p) => (p > 0 && p < 1 ? Math.max(1.01, 1 / p) : null), W = K.win, k1 = (l) => String(+l);
+    const o = {
+      gana: (i) => (d.g && d.g[i]) || (W ? inv(W[i]) : null),
+      total: (L, m) => { if (d.tot && d.tot[0] === L) return d.tot[m ? 1 : 2]; const r = (K.total || []).find((x) => x[0] === L); return r ? inv(m ? r[1] : 1 - r[1]) : null; },
+      hand: (s, l) => {                                                                     // s: 1 local, -1 visita · l: su hándicap
+        const h = s > 0 ? l : -l; if (d.sp && d.sp[0] === h) return d.sp[s > 0 ? 1 : 2]; if (l === -0.5) return o.gana(s > 0 ? 0 : 2); if (l === 0.5 && d.dc && d.dc[s > 0 ? 0 : 1]) return d.dc[s > 0 ? 0 : 1];
+        const r = (K.sp || []).find((x) => x[0] === -h); if (r) return inv(s > 0 ? r[1] : 1 - r[1]); return l === 0.5 && W ? inv(1 - W[s > 0 ? 2 : 0]) : null;
+      },
+      equipo: (i, L, m) => { const r = ((d.eq || {})[i ? "a" : "h"] || {})[k1(L)]; return r ? r[m ? 0 : 1] : null; },
+      ambos: (b) => (d.si ? d.si[b ? 0 : 1] : K.si != null ? inv(b ? K.si : 1 - K.si) : null),
+      esquinas: (L, m) => { const r = (d.c || {})[k1(L)]; return r ? r[m ? 0 : 1] : null; },
+    };
+    return o;
+  }
+  const pg = (o, p) => (o ? cta(o) : `mínima <b>${minima(p)}</b>`);
   const deMedio = (g) => g.half || (descansa(g) && g.model ? medio(g.model, g.sh, g.sa, g.box && g.box.h ? [g.box.h.ro || 0, g.box.a.ro || 0] : g.rojas || [0, 0], g.kv && Date.now() - (g.kvT || 0) < 3e5 ? g.kv : null) : null);
   const eqMT = (g, h, v, res) => totEquipo({ a: { ic: crest(g.home), nm: e(nm(g.home)) }, h: { ic: crest(g.away), nm: e(nm(g.away)) }, ya: [h.h, h.a], fin: v.x, b: [h.h + h.rh, h.a + h.ra], mas: (l, z) => poMas(l ? h.ra : h.rh, z - (l ? h.a : h.h)), res });
   function medioHTML(g) {
-    const h = deMedio(g); if (!h) return ""; const v = lee(h), fin = !!g.done, M = g.sh - g.sa, T = g.sh + g.sa, ok = (b) => (fin ? (b ? "ok" : "ko") : null), nw = (x) => `<span class="nw">${x}</span>`, t = (i) => (i ? g.away : g.home), P = [];
-    P.push({ k: "GANADOR", v: v.w === 1 ? "Empate" : e(nm(t(v.w))), p: v.p[v.w], kp: h.kw && h.kw[v.w], r: ok(v.w === cual(g.sh, g.sa)) });
-    if (v.hc) P.push({ k: "HÁNDICAP", v: `${e(nm(v.hc.s > 0 ? g.home : g.away))} ${nw((v.hc.l > 0 ? "+" : "−") + r1(Math.abs(v.hc.l)))}`, p: v.hc.p, r: ok(v.hc.s * M + v.hc.l > 0) });
-    P.push({ k: "TOTAL", v: `${v.o ? "Más" : "Menos"} de ${nw(r1(h.L))}`, p: v.o ? v.pO : 1 - v.pO, kp: h.kt == null ? null : v.o ? h.kt : 1 - h.kt, r: ok(T > h.L === v.o) });
+    const h = deMedio(g); if (!h) return ""; const v = lee(h), fin = !!g.done, M = g.sh - g.sa, T = g.sh + g.sa, ok = (b) => (fin ? (b ? "ok" : "ko") : null), nw = (x) => `<span class="nw">${x}</span>`, t = (i) => (i ? g.away : g.home), P = [], dk = h.t ? h.dk : fresco(g), O = pagan(dk, { win: h.kw, total: h.kt == null ? [] : [[h.L, h.kt]], sp: h.t ? h.sp : (g.kv || {}).sp });
+    P.push({ k: "GANADOR", v: v.w === 1 ? "Empate" : e(nm(t(v.w))), p: v.p[v.w], od: O.gana(v.w), r: ok(v.w === cual(g.sh, g.sa)) });
+    if (v.hc) P.push({ k: "HÁNDICAP", v: `${e(nm(v.hc.s > 0 ? g.home : g.away))} ${nw((v.hc.l > 0 ? "+" : "−") + r1(Math.abs(v.hc.l)))}`, p: v.hc.p, od: O.hand(v.hc.s, v.hc.l), r: ok(v.hc.s * M + v.hc.l > 0) });
+    P.push({ k: "TOTAL", v: `${v.o ? "Más" : "Menos"} de ${nw(r1(h.L))}`, p: v.o ? v.pO : 1 - v.pO, od: O.total(h.L, v.o), r: ok(T > h.L === v.o) });
     const K0 = g.kalshi || {}, L = g.lines || {}, q0 = [L.h, L.d, L.a].every(Boolean) ? [L.h, L.d, L.a].map((x) => 1 / x) : null, w0 = K0.win || (q0 && q0.map((x) => x / (q0[0] + q0[1] + q0[2]))), t0 = (K0.total || []).reduce((b, x) => (!b || Math.abs(x[1] - 0.5) < Math.abs(b[1] - 0.5) ? x : b), null), f = h.kw ? (h.kw[2] > h.kw[0] ? 2 : 0) : 0, te = v.x[0] + v.x[1];
     return mtCard({ uni: te === 1 ? "gol" : "goles", a: { ic: crest(g.home) }, h: { ic: crest(g.away) }, as: h.h, hs: h.a, fin: fin ? [g.sh, g.sa] : null, fijo: h.fijo, win: fin ? (M > 0 ? "a" : M < 0 ? "h" : "") : ["a", "", "h"][v.w],
       C: [["1er tiempo", [h.h], [h.a]], ["2º tiempo", [fin ? g.sh - h.h : null, v.x[0] - h.h], [fin ? g.sa - h.a : null, v.x[1] - h.a]], ["Final", [fin ? g.sh : null, v.x[0]], [fin ? g.sa : null, v.x[1]]]],
-      P, E: eqMT(g, h, v, fin ? [g.sh, g.sa] : null), te, nota: h.k ? "" : "Todavía sin precios de Kalshi",
+      P, E: eqMT(g, h, v, fin ? [g.sh, g.sa] : null).map((x, i) => Object.assign(x, { od: O.equipo(i, x.x, x.o) })), te, nota: dk ? `Cuotas de DraftKings y Kalshi ${h.fijo ? "al descanso" : "en vivo"}` : "",
       kal: h.k ? { t: h.t, tot: h.kt != null && t0 ? [t0[0], h.L] : null, gan: h.kw && w0 ? [crest(t(f)), e(nm(t(f))), pc(w0[f]), pc(h.kw[f])] : null } : null });
   }
   function liveView(g) {
     if (g.state === "pre") { const n = deLiga().filter((x) => x.state === "in").length; return empty(`${n ? `Hay ${n} partido${n > 1 ? "s" : ""} en vivo: elígelo arriba.<br>` : ""}<b>${e(nm(g.home))} vs ${e(nm(g.away))}</b> empieza ${e(when(g.utc))}.<br>El análisis en vivo aparece al empezar.`); }
     const fin = g.done || g.state === "post", ds = descansa(g), v = fin || !g.model ? null : ahora(g), mt = String(g.clock || "").replace(/'\+/, "+"), q = fin ? "Final" : ds ? "Medio tiempo" : `${g.period === 1 ? "1er" : "2º"} tiempo · ${e(mt)}`, old = Date.now() - (g.vT || Date.parse(D.updated)) > 9e4;
     const tm = (a) => `<div class="nftm">${crest(a, "l")}<span>${e(nm(a))}</span></div>`, roj = v && (v.ro[0] || v.ro[1]) ? `<div class="nhpp" style="background:#3B0A0A;border-color:#DC2626;color:#FECACA"><b>Tarjeta roja</b> · ${v.ro[0] ? e(nm(g.home)) : ""}${v.ro[0] && v.ro[1] ? " y " : ""}${v.ro[1] ? e(nm(g.away)) : ""} con ${v.ro[0] + v.ro[1] > 1 && !(v.ro[0] && v.ro[1]) ? "menos jugadores" : "uno menos"}</div>` : "";
-    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ds ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${q}</span><span style="flex-grow:1"></span><span>${fin ? "" : old ? "⟳ actualizando…" : rp().txt()}</span></div><div class="nfsc">${tm(g.home)}<div class="nfbig">${g.sh}<span>–</span>${g.sa}</div>${tm(g.away)}</div>${roj}${v ? `<div class="ftd">${tresHTML(g, v.p, null, null, v.K.win)}</div>` : ""}</section>`;
+    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ds ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${q}</span><span style="flex-grow:1"></span><span>${fin ? "" : old ? "⟳ actualizando…" : rp().txt()}</span></div><div class="nfsc">${tm(g.home)}<div class="nfbig">${g.sh}<span>–</span>${g.sa}</div>${tm(g.away)}</div>${roj}${v ? `<div class="ftd">${tresHTML(g, v.p, fresco(g) && fresco(g).g, null, v.K.win)}</div>` : ""}</section>`;
     const hd = g.model ? medioHTML(g) : ""; if (hd && ds && v) { const h = deMedio(g), z = lee(h); Object.assign(v, { T: z.T, p: z.p, L: h.L, pO: z.pO, b: ambos(z.T) }); }      // en el descanso manda el análisis de medio tiempo
     if (fin) return board + (g.model ? partido(g) : "") + hd + caja(g); if (!v) return board + caja(g);
     const o = v.pO >= 0.5, x = esperado(v.T, mejor(v.p), o, v.L, v.b >= 0.5); if ((Math.min(...x) > 0) !== v.b >= 0.5 && Math.abs(v.b - 0.5) < 0.08) v.b = v.b >= 0.5 ? 0.499 : 0.501;      // casi parejo: del lado del final esperado
-    const b = v.b >= 0.5, s = mejor(v.sig), van = g.sh + g.sa; let rows = ds && hd ? "" : row(sum, "Total", `${o ? "Más" : "Menos"} de ${r1(v.L)} goles`, `van ${van} · mínima <b>${minima(o ? v.pO : 1 - v.pO)}</b>${kTxt(v.kt, o)}`, o ? v.pO : 1 - v.pO);
+    const b = v.b >= 0.5, s = mejor(v.sig), van = g.sh + g.sa, O = pagan(fresco(g), v.K); let rows = ds && hd ? "" : row(sum, "Total", `${o ? "Más" : "Menos"} de ${r1(v.L)} goles`, `van ${van} · ${pg(O.total(v.L, o), o ? v.pO : 1 - v.pO)}${kTxt(v.kt, o)}`, o ? v.pO : 1 - v.pO);
     rows += row(s === 2 ? sum : crest(s ? g.away : g.home), "Próximo gol", s === 2 ? "Ya no caen goles" : e(nm(s ? g.away : g.home)), s === 2 ? "" : `ninguno más: ${pc(v.sig[2])}%`, v.sig[s]);
-    if (!(g.sh && g.sa)) rows += row(sum, "Ambos anotan", b ? "Sí" : "No", `mínima <b>${minima(b ? v.b : 1 - v.b)}</b>${kTxt(v.K.si, b)}`, b ? v.b : 1 - v.b);
-    if (g.box && g.box.h) { const c = g.box.h.c + g.box.a.c, r = (g.model.ce[0] + g.model.ce[1]) * v.fr, f = (l) => poMas(r, l - c); let l = c + 0.5; for (let y = c + 0.5; y < c + 14; y++) if (Math.abs(f(y) - 0.5) < Math.abs(f(l) - 0.5)) l = y; const p = f(l), k = p >= 0.5; rows += row(sum, "Tiros de esquina", `${k ? "Más" : "Menos"} de ${r1(l)}`, `van ${c} · mínima <b>${minima(k ? p : 1 - p)}</b>`, k ? p : 1 - p); }
+    if (!(g.sh && g.sa)) rows += row(sum, "Ambos anotan", b ? "Sí" : "No", `${pg(O.ambos(b), b ? v.b : 1 - v.b)}${kTxt(v.K.si, b)}`, b ? v.b : 1 - v.b);
+    if (g.box && g.box.h) { const c = g.box.h.c + g.box.a.c, r = (g.model.ce[0] + g.model.ce[1]) * v.fr, f = (l) => poMas(r, l - c); let l = c + 0.5; for (let y = c + 0.5; y < c + 14; y++) if (Math.abs(f(y) - 0.5) < Math.abs(f(l) - 0.5)) l = y; const lc = Object.keys((fresco(g) || {}).c || {}).map(Number).filter((y) => y > c && y % 1); if (lc.length) l = lc.reduce((a, y) => (Math.abs(f(y) - 0.5) < Math.abs(f(a) - 0.5) ? y : a)); const p = f(l), k = p >= 0.5; rows += row(sum, "Tiros de esquina", `${k ? "Más" : "Menos"} de ${r1(l)}`, `van ${c} · ${pg(O.esquinas(l, k), k ? p : 1 - p)}`, k ? p : 1 - p); }
     return board + (ds ? hd : "") + `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small style="white-space:nowrap">final esperado <b style="color:var(--txt);font-size:inherit">${x.join(" – ")}</b></small></div>${rows}</section>` + (ds ? caja(g) : caja(g) + hd);
   }
 
@@ -292,6 +310,6 @@
     each("[data-rdd]", (d) => { st.cDay = +d.rdd; }); each("[data-rdm]", (d) => { const S = st.cS; let y = Math.floor(S.rdYm / 100), q = S.rdYm % 100 + +d.rdm; if (q < 1) { q = 12; y--; } if (q > 12) { q = 1; y++; } S.rdMes = y * 100 + q; });
     const s = $("#ftG", el); if (s) s.addEventListener("change", () => { st.gid = s.value; st.manual = true; st.pid = null; st.ligas = false; s.blur(); render(); }); const p = $("#ftP", el); if (p) p.addEventListener("change", () => { st.pid = p.value; p.blur(); render(); });
   }
-  const FUT = { start, stop: () => { on = false; }, logo: LOGO, _tabla: tabla, _tres: tres, _mas: mas, _ambos: ambos, _esperado: esperado, _quedan: quedan, _medio: medio, _lee: lee };
+  const FUT = { start, stop: () => { on = false; }, logo: LOGO, _tabla: tabla, _tres: tres, _mas: mas, _ambos: ambos, _esperado: esperado, _quedan: quedan, _medio: medio, _lee: lee, _pagan: pagan };
   if (typeof window !== "undefined") window.FUT = FUT; if (typeof module !== "undefined" && module.exports) module.exports = FUT;
 })();

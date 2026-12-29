@@ -98,4 +98,18 @@ TM = {str(i): {"n": n, "short": s} for i, (n, s) in enumerate((("Everton", "Ever
 GG = [{"id": f"k{i}", "lg": lg, "utc": "2026-12-29T20:15Z", "home": str(h), "away": str(a)} for i, (lg, h, a) in enumerate((("eng.1", 0, 1), ("eng.1", 2, 3), ("eng.1", 4, 5), ("eng.1", 8, 9), ("por.1", 6, 7)))]
 dg = {}; k = C.kalshi(GG, TM, dg); assert set(k) == {"k0", "k1", "k2", "k4"}, (k, dg)
 assert k["k0"]["win"][2] > .5 and k["k0"]["total"] == [[2.5, .57, 900]] and k["k0"]["si"] == .55 and k["k2"]["win"][0] == .5 and k["k4"]["win"][0] == .4 and dg["eng.1"]["faltan"] == ["Otro Raro / Nadie Mas"]
+X["KXEPLSPREAD"] = [mk(D29 + "EVEMCI", "MCI2", "Man City wins by more than 1.5", .3, "SPREAD", 1.5), mk(D29 + "EVEMCI", "EVE2", "Everton wins by more than 1.5", .1, "SPREAD", 1.5)]
+k = C.kalshi(GG[:1], TM, None, True); assert sorted(k["k0"]["sp"]) == [[-1.5, .7, 900], [1.5, .1, 900]] and "sp" not in C.kalshi(GG[:1], TM)["k0"], k
+
+# 5) cuotas en vivo de DraftKings (respuesta real de Spurs 1-0 Brighton, minuto 12) y lo que enseña la app
+tr = lambda i: {"$ref": f"http://x/teams/{i}?lang=en"}; it = lambda k, o, n=None, e=None: {"type": {"id": k}, "current": {"over": {"decimal": o}, **({"target": {"value": n}} if n is not None else {})}, **({"team": tr(e)} if e else {})}  # noqa: E731
+cd = {"overUnder": 3.5, "overOdds": 101.0, "underOdds": -120.0, "drawOdds": {"moneyLine": 260.0}, "homeTeamOdds": {"moneyLine": -105, "spreadOdds": -120.0, "current": {"pointSpread": {"american": "-0.5"}}}, "awayTeamOdds": {"moneyLine": 275, "spreadOdds": -125.0}}
+bs = [it("72", 1.49, 1.5), it("152", 1.2), it("152", 4.4), it("253", 1.99, 1.5, "331"), it("253", 1.2, .5, "331"), it("253", 1.78, 1.5, "331"), it("253", 4.25, .5, "331"), it("253", 1.47, 1.5, "367"), it("253", 2.57, 1.5, "367"), it("253", 9, 4.5, "367"),
+      it("257", 1.68, 8.5), it("257", 2.1, 8.5), it("282", 1.83, e="331"), it("282", 1.27, e="367"), it("282", 1.28), dict(it("230", 4.4), athlete=tr("9"))]
+q = C.dk_vivo(cd, bs, "367", "331"); assert q == {"g": [1.952, 3.6, 3.75], "sp": [-.5, 1.833, 1.8], "tot": [3.5, 2.01, 1.833], "dc": [1.27, 1.83], "si": [1.2, 4.4], "eq": {"a": {"1.5": [1.99, 1.78], "0.5": [1.2, 4.25]}, "h": {"1.5": [1.47, 2.57]}}, "c": {"8.5": [1.68, 2.1]}}, q
+assert C.dk_vivo(None, None, "1", "2") is None and C.dk_vivo({"overUnder": 2.5}, [it("152", 1.5)], "1", "2") is None
+js = """const P=require(process.argv[1])._pagan,q=JSON.parse(process.argv[2]),K={win:[.5,.25,.25],total:[[2.5,.6,9]],si:.4,sp:[[1.5,.2,9],[-1.5,.8,9]]},d=P(q,K),k=P(null,K),z=P(null,null),r=(x)=>x&&Math.round(x*100)/100;
+console.log(JSON.stringify([d.gana(1),d.total(3.5,false),r(d.total(2.5,true)),d.hand(1,-.5),d.hand(-1,.5),d.hand(1,.5),r(d.hand(1,-1.5)),r(d.hand(-1,1.5)),r(d.hand(1,1.5)),d.equipo(1,1.5,false),d.equipo(0,2.5,true),d.ambos(true),d.esquinas(8.5,true),r(k.hand(1,.5)),r(k.hand(-1,.5)),r(k.gana(0)),k.esquinas(8.5,true),z.gana(0),z.hand(1,.5),z.total(2.5,true)]))"""
+v = json.loads(subprocess.run(["node", "-e", js, os.path.join(ROOT, "js", "futbol.js"), json.dumps(q)], capture_output=True, text=True, check=True).stdout)
+assert v == [3.6, 1.833, 1.67, 1.833, 1.8, 1.27, 5, 1.25, 1.25, 1.78, None, 1.2, 1.68, 1.33, 2, 2, None, None, None, None], v
 print("Fútbol: OK")

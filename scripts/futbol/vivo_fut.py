@@ -1,6 +1,6 @@
 """Pick&Roll · Kalshi de Fútbol en vivo en la VPS -> <carpeta>/.fut_vivo.json (scripts/cbb/vivo_cbb.py lo publica dentro de cbb_vivo.json).
 
-El marcador lo pide la app directo a ESPN; aquí se leen los precios de Kalshi mientras hay partidos y se hace el análisis de
+El marcador lo pide la app directo a ESPN; aquí se leen las cuotas de DraftKings y los precios de Kalshi mientras hay partidos y se hace el análisis de
 medio tiempo, que se actualiza durante el descanso y queda fijo al empezar el 2º tiempo.
 """
 import os, sys, time
@@ -32,7 +32,7 @@ def en_descanso(g):
     return g["state"] == "in" and (g["tname"] or "").upper().endswith("HALFTIME")
 
 
-def medios(D, G, K, H, t):
+def medios(D, G, K, H, t, dk=None):
     """H: {id: análisis de medio tiempo}. G: partidos en juego según el último archivo; K: precios de Kalshi."""
     por = {}
     for g in G:
@@ -45,7 +45,7 @@ def medios(D, G, K, H, t):
             h = H.get(gid)
             if en_descanso(x) and not (h or {}).get("fijo"):
                 e = C.resumen(lg, gid)["eq"]; ro = [(e.get(x[k]) or {}).get("ro") or 0 for k in ("home", "away")]
-                H[gid] = dict(C.M.descanso(L[gid]["model"], x["sh"], x["sa"], ro, K.get(gid)), t=t)
+                H[gid] = dict(C.M.descanso(L[gid]["model"], x["sh"], x["sa"], ro, K.get(gid)), t=t, dk=(dk or {}).get(gid) or (h or {}).get("dk"), sp=(K.get(gid) or {}).get("sp"))      # con las cuotas de ese momento
             elif h and not h.get("fijo") and (x["state"] == "post" or x["period"] >= 2 and not en_descanso(x)):
                 h["fijo"] = True
     ids = {g["id"] for g in D.get("games") or []}
@@ -65,17 +65,17 @@ def main():
                 break
             D = C.load(C.OUT, {}); G = en_juego(D, time.time())
             if G:
-                k, espera, H = {}, 25, V.get("half") or {}
+                k, espera, H, dk = {}, 20, V.get("half") or {}, C.dks_vivo(G)
                 try:
-                    k = C.kalshi(G, D["teams"])
+                    k = C.kalshi(G, D["teams"], vivo=True)
                 except Exception as e:  # noqa: BLE001  (sin Kalshi el medio tiempo sale igual)
                     print("Fútbol vivo: Kalshi", type(e).__name__, e, flush=True)
                 try:
-                    H = medios(D, G, k, H, C.U.now_iso())
+                    H = medios(D, G, k, H, C.U.now_iso(), dk)
                 except Exception as e:  # noqa: BLE001
                     print("Fútbol vivo: medio tiempo", type(e).__name__, e, flush=True)
-                if k or H != (V.get("half") or {}):
-                    V = {"updated": C.U.now_iso() if k else V.get("updated"), "games": k or V.get("games") or {}, "half": H}
+                if k or dk or V.get("dk") or H != (V.get("half") or {}):
+                    V = {"updated": C.U.now_iso() if k else V.get("updated"), "games": k or V.get("games") or {}, "half": H, "dk": dk}
                     C.escribe(OUT, V)
         except OSError:
             break

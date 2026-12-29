@@ -43,7 +43,7 @@ function totEquipo({ a, h, ya, fin, b, K, mas, res }) {
 const sumaE = (E) => E.filter((x) => x.r === "ok" || x.r === "ko").map((x) => x.r === "ok");
 // ---- Análisis IA al medio tiempo: la misma tarjeta para NBA, NFL, NHL y Colegial
 // o = { a, h: {ic, nm}, as, hs (al descanso), fin: [visita, local] | null, fijo, C: [[título, [real, IA] visita, [real, IA] local]], win: "a"|"h",
-//   P: [{k, v, p, kp, r, fu}] (kp: precio de Kalshi al descanso; sin él se muestra la cuota mínima según nuestro %) · E: [visita, local] total por equipo (se califican P y E: "x de 5"), kal: {t, tot: [antes, ahora], hc: [escudo, nombre, antes, ahora], gan: [escudo, nombre, % antes, % ahora] (NHL)}, tit, uni, nota, mio, val, te, info }
+//   P: [{k, v, p, kp, r, fu}] (kp: precio de Kalshi al descanso; sin él se muestra la cuota mínima según nuestro %) · od: cuota real de la casa, si la hay · E: [visita, local] total por equipo (se califican P y E: "x de 5"), kal: {t, tot: [antes, ahora], hc: [escudo, nombre, antes, ahora], gan: [escudo, nombre, % antes, % ahora] (NHL)}, tit, uni, nota, mio, val, te, info }
 function mtCard(o) {
   const cal = [...o.P, ...(o.E || [])].filter((x) => x.r === "ok" || x.r === "ko"), n = cal.filter((x) => x.r === "ok").length, bien = n * 2 >= cal.length, sgn = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v)), P100 = (p) => Math.max(1, Math.min(99, Math.round(p * 100)));
   const res = (r) => (r ? `<em class="hres ${r}">${r === "ok" ? "✓ Se dio" : r === "ko" ? "✕ No se dio" : "= Se devuelve"}</em>` : "");
@@ -51,7 +51,7 @@ function mtCard(o) {
   const cel = ([r, ia], w) => `<span class="${r == null ? "p" : "r"}${w ? " w" : ""}">${r == null ? ia : r}${r != null && ia != null ? `<small>IA ${ia}</small>` : ""}</span>`;
   const fila = (t, i, lado) => `<b>${t.ic}</b>${o.C.map((c, k) => cel(c[i], k === o.C.length - 1 && o.win === lado)).join("")}`;
   const aro = (p) => { const x = P100(p); return `<svg width="66" height="66" viewBox="0 0 64 64" role="img" aria-label="${x}%"><circle cx="32" cy="32" r="27" fill="none" stroke="#E3E6EB" stroke-width="6"/><circle cx="32" cy="32" r="27" fill="none" stroke="${p >= 0.6 ? "#15803D" : "#D97706"}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(1.696 * x).toFixed(1)} 170" transform="rotate(-90 32 32)"/><text x="32" y="37.5" text-anchor="middle" font-size="15.5" font-weight="700" font-family="Space Grotesk, Inter, sans-serif" fill="#0E1116">${x}%</text></svg>`; };
-  const pick = (x) => `<div class="mtp ${x.r || ""}">${x.tm ? `<span class="tm">${x.tm}</span>` : `<small class="k">${x.k}</small>`}${aro(x.p)}<b>${x.v}</b><small>${x.kp > 0 && x.kp < 1 ? `cuota <b>${Math.max(1.01, 1 / x.kp).toFixed(2)}</b>` : `mínimo ${Math.max(1.01, 1 / x.p).toFixed(2)}`}</small>${res(x.r) || (x.fu ? '<em class="hres ok">Fuerte</em>' : "")}</div>`;
+  const pick = (x) => `<div class="mtp ${x.r || ""}">${x.tm ? `<span class="tm">${x.tm}</span>` : `<small class="k">${x.k}</small>`}${aro(x.p)}<b>${x.v}</b><small>${x.od > 1 ? `cuota <b>${(+x.od).toFixed(2)}</b>` : x.kp > 0 && x.kp < 1 ? `cuota <b>${Math.max(1.01, 1 / x.kp).toFixed(2)}</b>` : `mínimo ${Math.max(1.01, 1 / x.p).toFixed(2)}`}</small>${res(x.r) || (x.fu ? '<em class="hres ok">Fuerte</em>' : "")}</div>`;
   // Barra de movimiento: desde antes del partido hasta el descanso (inv: el hándicap más negativo es más favorito)
   const mov = (lbl, a, b, f, inv) => {
     if (a == null || b == null) return "";
