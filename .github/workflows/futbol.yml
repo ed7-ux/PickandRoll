@@ -1,4 +1,4 @@
-# Datos de Fútbol (data/futbol.json): Premier, Championship y Liga Portugal. Partidos, cuotas, análisis, jugadores y fuerza de los equipos.
+# Datos de Fútbol (data/futbol.json): Premier, Champions, La Liga, Serie A, Bundesliga, Ligue 1, Liga MX, Portugal, Championship, Eredivisie, Brasileirão y MLS. Partidos, cuotas, análisis, jugadores y fuerza de los equipos.
 # Igual que el de la NFL: se queda prendido ~5.5 h actualizando cada 20 min y se vuelve a lanzar solo.
 name: Datos Fútbol
 
@@ -38,7 +38,7 @@ jobs:
             inicio=$(date +%s)
             git pull -q --rebase --autostash -X theirs origin main || git rebase --abort 2>/dev/null
             if python scripts/futbol/update_fut.py; then
-              git add data/fut*.json
+              git add -A data/fut*
               if [ -d data/registro ]; then git add data/registro; fi
               if ! git diff --staged --quiet; then
                 git commit -q -m "Datos Fútbol $(date -u +%F' '%H:%M)"

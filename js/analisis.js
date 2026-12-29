@@ -242,7 +242,7 @@ function halfCardHTML(c) {
   const s3 = 0.514, m3 = 0.514;   // reparto real Q3 / Q4
   const q = (T, M, sh, mh) => [Math.round((T * sh + M * mh) / 2), Math.round((T * sh - M * mh) / 2)];  // [local, visita]
   const Q3 = q(T2, M2, s3, m3), Q4 = q(T2, M2, 1 - s3, 1 - m3);
-  const FH = Math.round(hs + (T2 + M2) / 2), FA = Math.round(as + (T2 - M2) / 2);
+  let FH = Math.round(hs + (T2 + M2) / 2), FA = Math.round(as + (T2 - M2) / 2);
   const frozen = c.past || !!(D.resUpdated && Date.parse(D.resUpdated) - Date.parse(hf.t) > 5 * 60000);
   // Antes del partido: Kalshi congelado al inicio (misma casa); si no, DraftKings
   const PRE = hf.pre || GL || {};
@@ -273,6 +273,17 @@ function halfCardHTML(c) {
   }
   const pH = Phi(Mf / sdM2), favH = pH >= 0.5;
   rows.push({ k: "GANADOR", crest: photoTeam(favH ? P.home : P.away), v: `${esc(favH ? H : A)} gana`, kp: ((kal || {}).win || {})[favH ? P.home : P.away], sub: "", p: favH ? pH : 1 - pH, chk: (T, M) => ((M > 0) === favH ? "ok" : "ko") });
+  // Total por equipo: con la línea de Kalshi de cada equipo; si no hay, sale del total y el hándicap. El final esperado no contradice a ninguno
+  const KE = NL.kalshi(kal, P.home, P.away), ke = [P.away, P.home].map((t, i) => { const k = KE && KE.mainE[t]; return k && k.x > [as, hs][i] ? k : null; }), eM = (l, x) => NL.equipoMas(c.calc, l, x);
+  {
+    const xT = tLine, xS = mLine, o = xT != null ? pOverT(xT) >= 0.5 : null, s = xS != null ? pHomeBy(xS) >= 0.5 : null, eA = ke[0] ? [ke[0].x, eM(false, ke[0].x) >= 0.5] : null, eH = ke[1] ? [ke[1].x, eM(true, ke[1].x) >= 0.5] : null, va = (v, x, m) => x == null || (m ? v > x : v < x);
+    if ((favH ? FH <= FA : FA <= FH) || !va(FA + FH, xT, o) || !va(FH - FA, xS, s) || (eA && !va(FA, eA[0], eA[1])) || (eH && !va(FH, eH[0], eH[1]))) {
+      const z = NL.esperado({ T: Tf, M: Mf, sa: as, sh: hs, hw: favH, xS, s, xT, o, eA, eH }); FA = z.a; FH = z.h; Q4[1] = Math.max(0, FA - as - Q3[1]); Q4[0] = Math.max(0, FH - hs - Q3[0]);
+    }
+  }
+  const eT = tLine != null ? tLine : Tf, eS = mLine != null ? mLine : Mf;
+  const eqs = (res) => totEquipo({ a: { ic: photoTeam(P.away), nm: esc(A) }, h: { ic: photoTeam(P.home), nm: esc(H) }, ya: [as, hs], fin: [FA, FH], b: [(eT - eS) / 2, (eT + eS) / 2], K: ke, mas: eM, res });
+  c.calc.ex = { a: FA, h: FH }; { const z = eqs(null); c.calc.eq = { [P.away]: z[0].x, [P.home]: z[1].x }; }
   // Valor con cuota de 1.7 a 2.2 en todas las líneas de Kalshi en vivo (las que pagan más casi siempre fallaron)
   let best = null;
   // Valor creíble: diferencia de 3 a 12 puntos (más grande casi siempre es que el mercado sabe algo) y línea con volumen en Kalshi
@@ -302,7 +313,7 @@ function halfCardHTML(c) {
   const q4 = fin && fin.qa.length >= 4 && fin.qh.length >= 4, Q = (i) => [(tA.q || [])[i] ?? "–", (tH.q || [])[i] ?? "–"], [a1, h1q] = Q(0), [a2, h2q] = Q(1);
   return mtCard({ a: { ic: photoTeam(P.away) }, h: { ic: photoTeam(P.home) }, as, hs, fin: fin ? [RS.as, RS.hs] : null, fijo: frozen || gOver, win: fin ? (RS.hs > RS.as ? "h" : "a") : FH > FA ? "h" : "a",
     C: [["Q1", [a1], [h1q]], ["Q2", [a2], [h2q]], ["Q3", [q4 ? fin.qa[2] : null, Q3[1]], [q4 ? fin.qh[2] : null, Q3[0]]], ["Q4", [q4 ? fin.qa[3] : null, Q4[1]], [q4 ? fin.qh[3] : null, Q4[0]]], ["Final", [fin ? RS.as : null, FA], [fin ? RS.hs : null, FH]]],
-    P: [...pick("GANADOR"), ...pick("HÁNDICAP"), ...pick("TOTAL")], te: FA + FH, nota: has(my.t) || has(my.s) ? "Con la línea de tu casa" : "",
+    P: [...pick("GANADOR"), ...pick("HÁNDICAP"), ...pick("TOTAL")], E: eqs(fin ? [RS.as, RS.hs] : null), te: FA + FH, nota: has(my.t) || has(my.s) ? "Con la línea de tu casa" : "",
     kal: kal ? { t: kal.t || hf.t, tot: kT ? [preT, kT[0]] : null, hc: kM ? [photoTeam(favLive), esc(favLive), hcOf(preM), hcOf(kM[0])] : null } : null,
     val: !kal ? null : best ? { ic: best.crest || '<i class="sg">Σ</i>', v: best.v, p: best.p, kp: best.kp, odds: best.odds, r: chk(best), lim: "1.7 A 2.2" } : fin ? null : "no",
     mio: c.past ? "" : `<details class="hmine"${has(my.t) || has(my.s) ? " open" : ""}><summary>Usar las líneas de mi casa</summary>

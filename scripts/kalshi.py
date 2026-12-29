@@ -95,7 +95,7 @@ def fetch(games, players, log=print, only_game=False, only_props=False, vivo=Fal
     elif only_props:          # en vivo: solo las props de los jugadores (5 consultas)
         kinds = [("prop_" + k, v) for k, v in PROPS.items()]
     else:
-        kinds = list(GAME.items()) if only_game else list(GAME.items()) + list(QTR.items()) + [("prop_" + k, v) for k, v in PROPS.items()]
+        kinds = list(GAME.items()) + list(EQUIPO.items()) if only_game else list(GAME.items()) + list(QTR.items()) + [("prop_" + k, v) for k, v in PROPS.items()]
     for kind, series in kinds:
         if not first:
             time.sleep(GAP)

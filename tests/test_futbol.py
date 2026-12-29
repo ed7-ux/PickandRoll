@@ -16,7 +16,8 @@ for c, j in zip(cs, J):
     assert all(abs(u - v) < 1e-9 for u, v in zip([*q, o, b, *M.quedan(*c[5:]), *x[:2]], j)), (c, j)
 
 # 2) antes del partido: sigue a la cuota y no se contradice
-RR = json.load(open(os.path.join(ROOT, "data", "fut_ratings.json"))); assert set(RR) == set(C.LIGAS)
+FZ = os.path.join(ROOT, "data", "fut_fuerza"); RR = {f[:-5]: json.load(open(os.path.join(FZ, f))) for f in os.listdir(FZ)}; assert set(RR) == set(C.LIGAS) == set(C.K_SERIES)
+ui = open(os.path.join(ROOT, "js", "futbol.js"), encoding="utf-8").read(); assert all(f'"{k}": ["' in ui for k in C.LIGAS)      # cada liga tiene nombre y bandera en la app
 R = RR["eng.1"]; eqs = [t for t in R["E"]]
 for _ in range(300):
     a, b = rg.sample(eqs, 2); T = M.tabla(rg.uniform(.5, 2.6), rg.uniform(.4, 2.4)); q = M.tres(T); L = {k: 1 / p / 1.05 for k, p in zip("hda", q)}; o = M.mas(T, 2.5); L.update(total=2.5, over=1 / o / 1.05, under=1 / (1 - o) / 1.05, cl=10.5, cmas=1.9, cmenos=1.8)
@@ -27,10 +28,10 @@ for i in list(R["J"])[:80]:
     mu = M.jugador(R, eqs[0], eqs[1], True, i, "F", "s"); p = [M.p_mas(mu, "s", n) for n in range(1, 6)]; assert p == sorted(p, reverse=True) and 0 < p[4] < p[0] < 1
 
 # 3) el actualizador completo con un ESPN de mentira
-tmp = tempfile.mkdtemp(); C.OUT, C.RAT, C.DIAS = (os.path.join(tmp, x) for x in ("futbol.json", "rat.json", "dias")); C.LIGAS = {"eng.1": "Premier League"}
+tmp = tempfile.mkdtemp(); C.OUT, C.RAT, C.DIAS = (os.path.join(tmp, x) for x in ("futbol.json", "rat", "dias")); C.LIGAS = {"eng.1": "Premier League"}
 now = datetime.now(timezone.utc).replace(second=0, microsecond=0); H, A = max(((t, sum(1 for j in R["J"].values() if j["e"] == t)) for t in eqs), key=lambda z: z[1])[0], next(t for t in eqs if sum(1 for j in R["J"].values() if j["e"] == t) > 15)
 A = A if A != H else [t for t in eqs if t != H and sum(1 for j in R["J"].values() if j["e"] == t) > 15][0]
-R0 = copy.deepcopy(R); R0["hasta"] = (now - timedelta(days=1)).strftime("%Y-%m-%d"); json.dump({"eng.1": R0}, open(C.RAT, "w"))
+R0 = copy.deepcopy(R); R0["hasta"] = (now - timedelta(days=1)).strftime("%Y-%m-%d"); os.makedirs(C.RAT); RF = os.path.join(C.RAT, "eng.1.json"); json.dump(R0, open(RF, "w"))
 E = {"state": "pre", "t": now + timedelta(minutes=50), "sh": 0, "sa": 0, "ali": True}
 jug = {t: [i for i, j in R["J"].items() if j["e"] == t and j.get("q") != "G"][:14] for t in (H, A)}
 def side(t, k, s):
@@ -61,8 +62,8 @@ E.update(state="in", sh=1); C.main(); g = json.load(open(C.OUT))["games"][0]; as
 E.update(state="post", sh=2, sa=1); C.main(); g = json.load(open(C.OUT))["games"][0]; assert json.dumps(g["model"]) == antes and g["box"]["h"]["c"] == 7 and g["box"]["h"]["pos"] == 51
 assert next(x for x in g["pl"]["h"] if x["i"] == jug[H][0])["r"] == [60, 2, 0, 1] and next(x for x in g["pl"]["h"] if x["i"] == jug[H][12])["r"] is None if any(x["i"] == jug[H][12] for x in g["pl"]["h"]) else True
 ind = json.load(open(os.path.join(C.DIAS, "indice.json"))); v = next(iter(ind.values()))["eng.1"]; assert v[1] == 4 and v[2] == 1
-r2 = json.load(open(C.RAT))["eng.1"]; assert r2["hechos"][-1] == "77" and r2["J"][jug[H][0]]["u"][-1][1:] == [60, 1, 2, 0, 1]
-C.main(); r3 = json.load(open(C.RAT))["eng.1"]; assert r3["J"][jug[H][0]] == r2["J"][jug[H][0]]               # no aprende dos veces
+r2 = json.load(open(RF)); assert r2["hechos"][-1] == "77" and r2["J"][jug[H][0]]["u"][-1][1:] == [60, 1, 2, 0, 1]
+C.main(); r3 = json.load(open(RF)); assert r3["J"][jug[H][0]] == r2["J"][jug[H][0]]               # no aprende dos veces
 C.U.get = lambda *a, **k: None; C.main(); assert len(json.load(open(C.OUT))["games"]) == 1                      # ESPN caído: se queda lo último
 
 # 4) Kalshi: reconoce a los equipos aunque escriba distinto y no los cruza

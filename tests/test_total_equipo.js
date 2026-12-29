@@ -1,0 +1,15 @@
+// Total por equipo al descanso: nunca contradice el final esperado de la tarjeta ni propone una línea que ya se pasó, y se califica bien
+const fs = require("fs"), path = require("path"), assert = require("assert"), src = fs.readFileSync(path.join(__dirname, "../js/aciertos.js"), "utf8");
+const cut = src.slice(src.indexOf("function totEquipo("), src.indexOf("const sumaE")), r1 = (x) => String(Math.round(x * 10) / 10), totEquipo = new Function("r1", cut + "return totEquipo;")(r1);
+const { nbaLive: NL } = require("../core.js"), Phi = (x) => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = Math.exp(-x * x / 2) * 0.3989423, p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x > 0 ? 1 - p : p; };
+let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, T = { ic: "", nm: "X" };
+const pois = (m, n) => { let p = Math.exp(-m), a = 0; for (let k = 0; k <= n; k++) { a += p; p *= m / (k + 1); } return 1 - a; };
+for (let n = 0; n < 6000; n++) {
+  const gol = n % 2, ya = gol ? [rnd() * 5 | 0, rnd() * 5 | 0] : [40 + rnd() * 35 | 0, 40 + rnd() * 35 | 0], E = ya.map((v) => v + (gol ? 0.2 + rnd() * 2.2 : 45 + rnd() * 20)), fin = E.map((v, i) => Math.max(ya[i], Math.round(v + (rnd() - 0.5) * (gol ? 1 : 4))));
+  const mas = (l, x) => { const i = l ? 1 : 0; return gol ? pois(E[i] - ya[i], Math.floor(x) - ya[i]) : 1 - Phi((x - E[i]) / 8.7); }, res = fin.map((v) => v + (rnd() * 3 | 0));
+  totEquipo({ a: T, h: T, ya, fin, b: E.map((v) => v + (gol ? 0 : (rnd() - 0.5) * 6)), mas, res }).forEach((x, i) => {
+    assert(x.x > ya[i] && x.x % 1 === 0.5 && x.p >= 0.5 && x.p <= 0.99); assert(x.o === fin[i] > x.x, JSON.stringify([gol, ya, E, fin, x])); assert.strictEqual(x.r, (res[i] > x.x) === x.o ? "ok" : "ko");
+  });
+}
+const k = totEquipo({ a: T, h: T, ya: [50, 50], fin: [110, 108], b: [109, 109], K: [{ x: 107.5, p: 0.6 }, null], mas: () => 0.55, res: null }); assert(k[0].x === 107.5 && k[0].kp === 0.6 && k[0].r === null && k[1].kp === null);
+assert(NL.equipoMas({ T: 230, M: 4, sdT: 13.75, sdM: 10.6, p0: 0 }, true, 116.9) > 0.5); console.log("✓ Total por equipo al descanso");

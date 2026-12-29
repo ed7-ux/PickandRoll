@@ -123,7 +123,7 @@ function vvHalf(g) {
 function vvEquipos(g, v, sh, sa, ex) {
   st.vvEq = st.vvEq || {}; const my = st.vvEq[g.id] = st.vvEq[g.id] || {}, B = vvBase(g), col = vvCols(g), K = vvKalshi(g);
   const fila = (t, h, ya) => {
-    const e = Math.max(ya, NL.equipo(v, h)), kl = K && K.mainE[t], base = kl ? kl.x : B ? Math.floor((B.L + (h ? B.S : -B.S)) / 2) + 0.5 : Math.floor(e) + 0.5, L = my[t] != null ? my[t] : base, kp = K && (K.eq[t] || []).find((r) => Math.abs(r.x - L) < 0.01);
+    const e = Math.max(ya, NL.equipo(v, h)), kl = K && K.mainE[t], base = v.eq ? v.eq[t] : kl ? kl.x : B ? Math.floor((B.L + (h ? B.S : -B.S)) / 2) + 0.5 : Math.floor(e) + 0.5, L = my[t] != null ? my[t] : base, kp = K && (K.eq[t] || []).find((r) => Math.abs(r.x - L) < 0.01);
     const org = my[t] != null && my[t] !== base ? `tu línea · <button class="vvre" data-eqr="${t}">usar ${kl ? "Kalshi" : "la de antes"} ${r1(base)}</button>` : kl ? "línea de Kalshi en vivo" : "línea de antes del partido";
     const q = ya > L ? 1 : Math.min(0.99, Math.max(0.01, NL.equipoMas(v, h, L))), mas = q >= 0.5, p = mas ? q : 1 - q, falta = Math.max(0, Math.floor(L) + 1 - ya);
     let esp = ex ? (h ? ex.h : ex.a) : Math.round(e); if (mas && esp <= L) esp = Math.floor(L) + 1; else if (!mas && esp >= L) esp = Math.max(ya, Math.ceil(L) - 1);
@@ -166,7 +166,7 @@ function vivoHTML(g) {
   }
   if (!c) return board + `<div class="nf-empty">Este partido no tiene línea guardada; el análisis en vivo necesita la de antes del partido.</div>` + props;
   const Q = vvCuartos(g, B, ck, false), qc = vvQCard(g, Q, ck), hd = ck.half ? vvHalf(g) : "";
-  if (hd) return board + vvEquipos(g, g.vvMT || c.v, sh, sa) + hd + qc + props;                                   // en el descanso manda el análisis de medio tiempo (tiros, triples y ritmo)
+  if (hd) return board + vvEquipos(g, g.vvMT || c.v, sh, sa, g.vvMT && g.vvMT.ex) + hd + qc + props;                                   // en el descanso manda el análisis de medio tiempo (tiros, triples y ritmo)
   const K = c.K, f = c.pH >= 0.5, P = (x) => Math.round(x * 100);
   // Marcador esperado: nunca contradice al ganador, el hándicap, el total ni los puntos por equipo que se marcan abajo
   const xS = K && K.mainS ? K.mainS.x : B.S, xT = K && K.mainT ? K.mainT.x : B.L, me = (t, h) => { const k = K && K.mainE[t]; return k ? [k.x, NL.equipoMas(c.v, h, k.x) >= 0.5] : null; };

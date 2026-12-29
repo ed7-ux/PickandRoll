@@ -417,7 +417,7 @@
   }
   const modo = () => `<div class="bmode gmode" role="group" aria-label="Ver">${[["sem", `Semana ${D.week}`], ["cal", '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendario']].map(([k, l]) => `<button data-gm="${k}" aria-pressed="${(st.gm || "sem") === k}">${l}</button>`).join("")}</div>`;
   const cuenta = (g) => { const v = gameView(g) || {}, r = [v.win, v.sp, v.tot].filter((x) => x && x.res && x.res !== "push"); return [r.filter((x) => x.res === "ok").length, r.length]; };
-  const cuentaMT = (g) => { const h = g.half, M = g.sh - g.sa, T = g.sh + g.sa, r = []; if (!h) return null; if (h.tot && T !== h.tot.L) r.push(h.tot.over === T > h.tot.L); if (h.sp && M !== h.sp.x) r.push((h.sp.tm === g.home) === M > h.sp.x); if (h.win && M) r.push((h.win.tm === g.home) === M > 0); return [r.filter(Boolean).length, r.length]; };
+  const cuentaMT = (g) => { const h = g.half, M = g.sh - g.sa, T = g.sh + g.sa, r = []; if (!h) return null; if (h.tot && T !== h.tot.L) r.push(h.tot.over === T > h.tot.L); if (h.sp && M !== h.sp.x) r.push((h.sp.tm === g.home) === M > h.sp.x); if (h.win && M) r.push((h.win.tm === g.home) === M > 0); r.push(...sumaE(eqMT(g, h, finMT(h), [g.sa, g.sh]))); return [r.filter(Boolean).length, r.length]; };
   function calView() {
     loadDias(); if (!diN) return '<div class="nf-empty">Cargando los partidos anteriores…</div>';
     for (const k in diE) if (!D.teams[k]) D.teams[k] = diE[k];      // equipos que ya no juegan esta semana
@@ -768,6 +768,12 @@
     return { M, pH, pA: 1 - pH, T, sdT, f, curQ, nextQ, p, half, q3: m.exp * SH[2], q4: m.exp * SH[3] };
   }
 
+  // Total por equipo al medio tiempo. Medido con 224 partidos de 2026 (448 equipos): dice 75% y acierta 75%; dice 87% y acierta 87%
+  function eqMT(g, h, fin, res) {
+    const T0 = h.tot ? h.tot.L : h.Tf, S0 = h.sp ? h.sp.x : h.Mf, s = (t) => ({ ic: crest(t), nm: e(tShort(t)) });
+    return totEquipo({ a: s(g.away), h: s(g.home), ya: [h.as, h.hs], fin, b: [(T0 - S0) / 2, (T0 + S0) / 2], mas: (l, x) => 1 - Phi((x - (h.Tf + (l ? h.Mf : -h.Mf)) / 2) / 6.7), res });
+  }
+  const finMT = (h) => finalMT(h.Tf, h.Mf, h.tot && h.tot.over, h.tot && h.tot.L);
   // Análisis al medio tiempo (lo hace la VPS en el descanso y se congela al empezar el 3er cuarto)
   function halfCard(g, s) {
     const h = g.half || (D.half || {})[g.id]; if (!h) return "";
@@ -775,14 +781,14 @@
     if (h.win) P.push({ k: "GANADOR", v: n(h.win.tm), p: h.win.p, kp: h.win.kp, r: r(h.win.tm === g.home ? M : -M) });
     if (h.sp) P.push({ k: "HÁNDICAP", v: `${n(h.sp.tm)} ${nw(sg(h.sp.line))}`, p: h.sp.p, kp: h.sp.kp, r: r(h.sp.tm === g.home ? M - h.sp.x : h.sp.x - M) });
     if (h.tot) P.push({ k: "TOTAL", v: `${h.tot.over ? "Más" : "Menos"} de ${nw(r1(h.tot.L))}`, p: h.tot.p, kp: h.tot.kp, r: r(h.tot.over ? T - h.tot.L : h.tot.L - T) });
-    const lq = s.lq || g.lq || {}, R = (k, i) => (fin && (lq[k] || []).length > i ? lq[k][i] : null), [FA, FH] = finalMT(h.Tf, h.Mf, h.tot && h.tot.over, h.tot && h.tot.L);
+    const lq = s.lq || g.lq || {}, R = (k, i) => (fin && (lq[k] || []).length > i ? lq[k][i] : null), [FA, FH] = finMT(h);
     const Q = (i) => ["a", "h"].map((k) => [(lq[k] || []).length > i ? lq[k][i] : "–"]);
     const L = g.lines || {}, A = kMain(g), kz = (x) => x && x.src === "Kalshi en vivo", t0 = A.tot ? A.tot.L : L.total, x0 = A.sp ? A.sp.x : L.spreadHome != null ? -L.spreadHome : null, fv = h.sp && h.sp.x >= 0 ? g.home : g.away, hc = (x) => (x == null ? null : fv === g.home ? -x : x);
     const v = h.val; let val = null;
     if (v) { const d = !fin ? 0 : v.k === "TOTAL" ? (v.over ? T - v.L : v.L - T) : v.tm === g.home ? M - v.x : v.x - M; val = { ic: v.tm ? crest(v.tm) : '<i class="sg">Σ</i>', v: v.k === "TOTAL" ? e(v.txt) : `${n(v.tm)} ${sg(v.line)}`, p: v.p, kp: v.kp, odds: v.odds, bk: v.bk === "DraftKings" ? "DraftKings" : "Kalshi", r: r(d), lim: "1.7+" }; }
     return mtCard({ a: { ic: crest(g.away) }, h: { ic: crest(g.home) }, as: h.as, hs: h.hs, fin: fin ? [s.sa, s.sh] : null, fijo: h.frozen, win: (fin ? M : h.Mf) >= 0 ? "h" : "a",
       C: [["Q1", ...Q(0)], ["Q2", ...Q(1)], ["Q3", [R("a", 2), Math.round(h.q3[1])], [R("h", 2), Math.round(h.q3[0])]], ["Q4", [R("a", 3), Math.round(h.q4[1])], [R("h", 3), Math.round(h.q4[0])]], ["Final", [fin ? s.sa : null, FA], [fin ? s.sh : null, FH]]],
-      P, te: FA + FH, nota: h.tot && !kz(h.tot) ? `Con la línea de ${e(h.tot.src)}` : "", kal: kz(h.tot) || kz(h.sp) ? { t: h.t, tot: kz(h.tot) ? [t0, h.tot.L] : null, hc: kz(h.sp) ? [crest(fv), e(fv), hc(x0), hc(h.sp.x)] : null } : null, val });
+      P, E: eqMT(g, h, [FA, FH], fin ? [s.sa, s.sh] : null), te: FA + FH, nota: h.tot && !kz(h.tot) ? `Con la línea de ${e(h.tot.src)}` : "", kal: kz(h.tot) || kz(h.sp) ? { t: h.t, tot: kz(h.tot) ? [t0, h.tot.L] : null, hc: kz(h.sp) ? [crest(fv), e(fv), hc(x0), hc(h.sp.x)] : null } : null, val });
   }
   // Colores de la barra: si los dos equipos usan tonos oscuros o parecidos, el local usa su color alterno
   function barCols(g) {

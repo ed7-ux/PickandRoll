@@ -12,8 +12,17 @@
   const minima = (p) => (Math.ceil(100 / Math.max(0.01, p)) / 100).toFixed(2);      // cuota desde la que ya paga lo justo
   const LOGO = '<svg width="40" height="40" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#0E1116"/><circle cx="20" cy="20" r="11" fill="none" stroke="#FF6A1A" stroke-width="2.4"/><path d="M20 14.500l5.200 3.800-2 6.200h-6.400l-2-6.200z" fill="#FF6A1A"/><path d="M20 14.500V9M25.200 18.300l5.200-1.800M23.200 24.500l3.300 4.500M16.800 24.500L13.500 29M14.800 18.300l-5.200-1.800" stroke="#FF6A1A" stroke-width="2"/></svg>';
   const ENG = '<rect width="30" height="30" fill="#fff"/><path d="M15 0v30M0 15h30" stroke="#CE1124" stroke-width="6"/>';
-  const LIG = { "eng.1": ["Premier League", "PRE", ENG], "eng.2": ["Championship", "CHA", ENG], "por.1": ["Liga Portugal Betclic", "POR", '<rect width="30" height="30" fill="#DA291C"/><rect width="12" height="30" fill="#046A38"/><circle cx="12" cy="15" r="5" fill="#FFE900"/><circle cx="12" cy="15" r="2.600" fill="#DA291C"/>'] };
-  const flag = (k, s = 26) => `<svg class="ftf" width="${s}" height="${s}" viewBox="0 0 30 30" aria-hidden="true">${(LIG[k] || [])[2] || ""}</svg>`;
+  const fr = (a, b, c, h) => (h ? `<rect width="30" height="10" fill="${a}"/><rect y="10" width="30" height="10" fill="${b}"/><rect y="20" width="30" height="10" fill="${c}"/>` : `<rect width="10" height="30" fill="${a}"/><rect x="10" width="10" height="30" fill="${b}"/><rect x="20" width="10" height="30" fill="${c}"/>`);
+  const LIG = { "eng.1": ["Premier League", ENG],
+    "uefa.champions": ["Champions League", '<rect width="30" height="30" fill="#0B1F6B"/>' + Array.from({ length: 12 }, (_, i) => `<circle cx="${(15 + 9 * Math.sin(i * Math.PI / 6)).toFixed(1)}" cy="${(15 - 9 * Math.cos(i * Math.PI / 6)).toFixed(1)}" r="1.5" fill="#FFD400"/>`).join("")],
+    "esp.1": ["La Liga", '<rect width="30" height="30" fill="#AA151B"/><rect y="7.5" width="30" height="15" fill="#F1BF00"/><rect x="7" y="11" width="5" height="7" rx="1" fill="#AA151B"/>'],
+    "ita.1": ["Serie A", fr("#008C45", "#FFFFFF", "#CD212A")], "ger.1": ["Bundesliga", fr("#111111", "#DD0000", "#FFCE00", 1)], "fra.1": ["Ligue 1", fr("#0055A4", "#FFFFFF", "#EF4135")],
+    "mex.1": ["Liga MX", fr("#006847", "#FFFFFF", "#CE1126") + '<circle cx="15" cy="15" r="3" fill="none" stroke="#8C5A2B" stroke-width="1.8"/>'],
+    "por.1": ["Liga Portugal Betclic", '<rect width="30" height="30" fill="#DA291C"/><rect width="12" height="30" fill="#046A38"/><circle cx="12" cy="15" r="5" fill="#FFE900"/><circle cx="12" cy="15" r="2.600" fill="#DA291C"/>'],
+    "eng.2": ["Championship", ENG], "ned.1": ["Eredivisie", fr("#AE1C28", "#FFFFFF", "#21468B", 1)],
+    "bra.1": ["Brasileirão", '<rect width="30" height="30" fill="#009739"/><path d="M15 4L27 15 15 26 3 15z" fill="#FEDD00"/><circle cx="15" cy="15" r="5" fill="#012169"/>'],
+    "usa.1": ["MLS", Array.from({ length: 10 }, (_, i) => `<rect y="${i * 3}" width="30" height="3" fill="${i % 2 ? "#FFFFFF" : "#B22234"}"/>`).join("") + '<rect width="15" height="15" fill="#3C3B6E"/><path d="M4 4h.1M8 4h.1M12 4h.1M6 7.500h.1M10 7.500h.1M4 11h.1M8 11h.1M12 11h.1" stroke="#FFFFFF" stroke-width="1.700" stroke-linecap="round"/>'] };
+  const flag = (k, s = 26) => `<svg class="ftf" width="${s}" height="${s}" viewBox="0 0 30 30" aria-hidden="true">${(LIG[k] || [])[1] || ""}</svg>`;
   let D = null, loading = null, on = false, timers = false;
   const st = { tab: "ia", sec: "partido", lg: "eng.1", gid: null, lado: "h", pid: null, k: "s", ligas: false, oK: "h", manual: false };
 
@@ -96,7 +105,7 @@
       if (deLiga().some((g) => g.state === "in")) st.tab = "live";
       elige(); if (on) render(); marcadores();
       if (!timers) {
-        timers = true; setInterval(marcadores, 6e4); setInterval(kalshiVivo, 3e4); kalshiVivo(); setInterval(() => rp().pulso(), 2e3);
+        timers = true; document.addEventListener("click", (x) => { if (!on || !st.ligas || (x.target.closest && x.target.closest(".ftb, .ftpop"))) return; st.ligas = false; const q = $(".ftpop"), b = $(".ftb"); if (q) q.remove(); if (b) b.setAttribute("aria-expanded", "false"); }, true); setInterval(marcadores, 6e4); setInterval(kalshiVivo, 3e4); kalshiVivo(); setInterval(() => rp().pulso(), 2e3);
         setInterval(async () => { if (on && !escribiendo() && document.visibilityState === "visible") { await load(); pantalla(); } }, 3e5);
         const wake = () => { if (on && document.visibilityState === "visible") { marcadores(); kalshiVivo(); rp().ya(); } }; document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
       }
@@ -146,7 +155,7 @@
   // ---------------------------------------------------------------- Análisis IA · Props
   const KS = { s: ["Tiros", "tiro", "tiros", 0, 1], t: ["A puerta", "tiro a puerta", "tiros a puerta", 1, 2], g: ["Gol", "gol", "goles", 2, 3] };
   function props(g) {
-    const P = g.pl || {}, lado = (P[st.lado] || []).length ? st.lado : "h", L = P[lado] || []; if (!L.length) return empty("<b>Todavía no hay jugadores para este partido.</b><br>Aparecen solos cuando se acerca.");
+    const P = g.pl || {}, lado = (P[st.lado] || []).length ? st.lado : "h", L = P[lado] || []; if (!L.length) return empty("<b>Todavía no hay jugadores para este partido.</b><br>Aparecen solos dos días antes.");
     const p = L.find((x) => x.i === st.pid) || L[0], k = st.k, [tit, uno, var_, ix, iu] = KS[k], fin = g.done, real = fin && p.r ? p.r[ix + 1] : null, qs = k === "g" ? [p.g] : p[k], dk = (p.o || {})[k], O = k === "g" ? (dk ? { 1: dk } : {}) : Array.isArray(dk) ? { [dk[0]]: dk[1] } : dk || {};
     // línea de la gráfica: la más pareja
     const ln = k === "g" ? 1 : qs.reduce((m, x, i) => (Math.abs(x - 0.5) < Math.abs(qs[m - 1] - 0.5) ? i + 1 : m), 1), V = (p.u || []).map((u) => u[iu]), mx = Math.max(ln + 1, ...V, 1), sale = V.filter((v) => v >= ln).length;
@@ -234,7 +243,7 @@
     $("#updatedFut").textContent = `${LIG[st.lg][0]} · ${L.length} partido${L.length === 1 ? "" : "s"}${vivos(st.lg) ? ` · ${vivos(st.lg)} en vivo` : ""}`;
     const nav = `<div class="nf-nav" role="group" aria-label="Secciones Fútbol">${[["live", `${L.some((x) => x.state === "in") ? '<i class="nf-dot"></i>' : ""}En vivo`], ["ia", "Análisis IA"], ["odds", "Odds"]].map(([k, l]) => `<button data-nt="${k}" aria-pressed="${st.tab === k}">${l}</button>`).join("")}</div>`;
     const tag = (x) => (x.state === "in" ? `${descansa(x) ? "Desc." : "Vivo"} ${x.sh}–${x.sa}` : x.state === "post" ? (x.done && x.model ? `${x.sh}–${x.sa}` : "Aplazado") : when(x.utc)), grp = (t, f) => { const a = L.filter(f); return a.length ? `<optgroup label="${t}">${a.map((x) => `<option value="${x.id}" data-t="${e(tag(x))}"${g && x.id === g.id ? " selected" : ""}>${e(nm(x.home))} vs ${e(nm(x.away))}${g && x.id === g.id ? "" : ` · ${e(tag(x))}`}</option>`).join("")}</optgroup>` : ""; };
-    const fila = `<div class="ftsel"><button class="ftb" data-flg="1" aria-expanded="${st.ligas}" aria-label="Liga: ${LIG[st.lg][0]}">${flag(st.lg)}<span>${LIG[st.lg][1]}</span><i aria-hidden="true">${st.ligas ? "▴" : "▾"}</i></button>${enCal() ? `<div class="ftn">${LIG[st.lg][0]}</div>` : `<label class="sr" for="ftG">Partido</label><div class="nf-gsel">${g ? `<select id="ftG">${grp("En vivo", (x) => x.state === "in")}${grp("Próximos", (x) => x.state === "pre")}${grp("Terminados", (x) => x.state === "post")}</select>` : `<select disabled><option>Sin partidos</option></select>`}</div>`}
+    const fila = `<div class="ftsel"><button class="ftb" data-flg="1" aria-expanded="${st.ligas}" aria-label="Liga: ${LIG[st.lg][0]}">${flag(st.lg, 32)}</button>${enCal() ? `<div class="ftn">${LIG[st.lg][0]}</div>` : `<label class="sr" for="ftG">Partido</label><div class="nf-gsel">${g ? `<select id="ftG">${grp("En vivo", (x) => x.state === "in")}${grp("Próximos", (x) => x.state === "pre")}${grp("Terminados", (x) => x.state === "post")}</select>` : `<select disabled><option>Sin partidos</option></select>`}</div>`}
       ${st.ligas ? `<div class="ftpop" role="menu">${Object.entries(LIG).map(([k, v]) => `<button role="menuitem" data-fli="${k}" class="${k === st.lg ? "on" : ""}">${flag(k, 28)}<b>${v[0]}</b><small class="${vivos(k) ? "vv" : ""}">${vivos(k) ? "en vivo" : `${deLiga(k).filter((x) => x.state === "pre").length || ""}`}</small></button>`).join("")}</div>` : ""}</div>`;
     const src = (n, t = D.updated) => { const m = t ? (Date.now() - Date.parse(t)) / 6e4 : null, hm = t ? new Date(t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "—"; return `<div class="src"><span><i class="${m == null ? "na" : m > 60 ? "lo" : m > 30 ? "md" : "ok"}"></i>${n}</span><b>${hm}</b></div>`; };
     const sub = st.tab === "ia" ? seg("fs", [["partido", "Partido"], ["props", "Props"], ["cal", "Calendario"]], st.sec) : "";

@@ -220,7 +220,7 @@
   // Ganador, hándicap y total: [acertados, calificados]; los empates no cuentan
   const suma = (r) => { r = r.filter(([x]) => x); return [r.filter(([x, p]) => (x > 0) === (p >= 0.5)).length, r.length]; };
   const cuenta = (g) => { const m = g.model, M = g.sh - g.sa, r = [[M, m.pWinHome]]; if (m.pCoverHome != null && m.spreadHome != null) r.push([M + m.spreadHome, m.pCoverHome]); if (m.pOver != null && m.total != null) r.push([g.sh + g.sa - m.total, m.pOver]); return suma(r); };
-  const cuentaMT = (g) => { const h = g.half; if (!h) return null; const M = g.sh - g.sa, hm = (t) => t === g.home; return suma([[M, hm(h.win[0]) ? 1 : 0], [(hm(h.sp[0]) ? M : -M) + h.sp[1], 1], [(h.tot[1] === "o" ? 1 : -1) * (g.sh + g.sa - h.tot[0]), 1]]); };
+  const cuentaMT = (g) => { const h = g.half; if (!h) return null; const M = g.sh - g.sa, hm = (t) => t === g.home; const c = suma([[M, hm(h.win[0]) ? 1 : 0], [(hm(h.sp[0]) ? M : -M) + h.sp[1], 1], [(h.tot[1] === "o" ? 1 : -1) * (g.sh + g.sa - h.tot[0]), 1]]), E = sumaE(eqMT(g, h, [g.sa, g.sh])); return [c[0] + E.filter(Boolean).length, c[1] + E.length]; };
   // Los que acaban de terminar entran al calendario en ese momento; GitHub los guarda en su siguiente vuelta (cada 20 min)
   function alDia() {
     const H = {}; D.games.forEach((g) => { if (g.done && g.model) (H[+new Date(Date.parse(g.utc) - 288e5).toISOString().slice(0, 10).replace(/-/g, "")] ||= []).push(g); });
@@ -259,15 +259,21 @@
     let a = T(g.away).color, h = T(g.home).color; if (lum(rgb(a)) < 40) a = T(g.away).alt; if (lum(rgb(a)) > 235) a = "#5B6472";
     if (dist(rgb(a), rgb(h)) < 120 || lum(rgb(h)) < 40 || lum(rgb(h)) > 235) { const x = T(g.home).alt; h = x && dist(rgb(a), rgb(x)) >= 120 && lum(rgb(x)) < 235 ? x : "#C9CED6"; } return [a, h];
   }
+  // Total por equipo al medio tiempo, con la misma fórmula de "Puntos por equipo"
+  const finMT = (h) => finalMT(h.T, h.M, h.tot[1] === "o", h.tot[0]);
+  function eqMT(g, h, res) {
+    const [L, S] = g.model ? base(g.model) : [h.T, -h.M], v = Object.assign(calc(1200, h.h, h.a, L, S), { T: h.T, M: h.M }), x = h.sp[0] === g.home ? -h.sp[1] : h.sp[1], s = (t) => ({ ic: crest(t), nm: e(nm(t)) });
+    return totEquipo({ a: s(g.away), h: s(g.home), ya: [h.a, h.h], fin: finMT(h), b: [(h.tot[0] - x) / 2, (h.tot[0] + x) / 2], mas: (l, z) => eqMas(v, l, z), res });
+  }
   function descanso(g) {
     const h = g.half || (D.half || {})[g.id]; if (!h) return "";
     const fin = !!g.done, M = g.sh - g.sa, T0 = g.sh + g.sa, r = (d) => (!fin ? null : d === 0 ? "push" : d > 0 ? "ok" : "ko"), nw = (x) => `<span class="nw">${x}</span>`, hm = (t) => t === g.home, lado = (t) => (hm(t) ? M : -M);
-    const [FA, FH] = finalMT(h.T, h.M, h.tot[1] === "o", h.tot[0]), q = g.lq || {}, R = (k) => (fin && (q[k] || []).length > 1 ? q[k][1] : null), ov = h.tot[1] === "o", x = hm(h.sp[0]) ? -h.sp[1] : h.sp[1];      // x: el local por más de x
+    const [FA, FH] = finMT(h), q = g.lq || {}, R = (k) => (fin && (q[k] || []).length > 1 ? q[k][1] : null), ov = h.tot[1] === "o", x = hm(h.sp[0]) ? -h.sp[1] : h.sp[1];      // x: el local por más de x
     const L = g.lines || {}, A = kMain(g, g.kalshi), t0 = A.tot ? A.tot.L : L.total, x0 = A.sp ? A.sp.x : L.spreadHome != null ? -L.spreadHome : null, fv = x >= 0 ? g.home : g.away, hc = (z) => (z == null ? null : hm(fv) ? -z : z), v = h.val;
     return mtCard({ a: { ic: crest(g.away) }, h: { ic: crest(g.home) }, as: h.a, hs: h.h, fin: fin ? [g.sa, g.sh] : null, fijo: h.fijo, win: (fin ? M : h.M) >= 0 ? "h" : "a",
       C: [["1ª mitad", [h.a], [h.h]], ["2ª mitad", [R("a"), FA - h.a], [R("h"), FH - h.h]], ["Final", [fin ? g.sa : null, FA], [fin ? g.sh : null, FH]]],
       P: [{ k: "GANADOR", v: e(nm(h.win[0])), p: h.win[1], kp: (h.kp || [])[0], r: r(lado(h.win[0])) }, { k: "HÁNDICAP", v: `${e(nm(h.sp[0]))} ${nw(sg(h.sp[1]))}`, p: h.sp[2], kp: (h.kp || [])[1], r: r(lado(h.sp[0]) + h.sp[1]) }, { k: "TOTAL", v: `${ov ? "Más" : "Menos"} de ${nw(r1(h.tot[0]))}`, p: h.tot[2], kp: (h.kp || [])[2], r: r(ov ? T0 - h.tot[0] : h.tot[0] - T0) }],
-      te: FA + FH, nota: h.k ? "" : "Con la línea de antes del partido", kal: h.k ? { t: h.t, tot: [t0, h.tot[0]], hc: [crest(fv), e(T(fv).ab || nm(fv)), hc(x0), hc(x)] } : null,
+      E: eqMT(g, h, fin ? [g.sa, g.sh] : null), te: FA + FH, nota: h.k ? "" : "Con la línea de antes del partido", kal: h.k ? { t: h.t, tot: [t0, h.tot[0]], hc: [crest(fv), e(T(fv).ab || nm(fv)), hc(x0), hc(x)] } : null,
       val: v ? { ic: v.tm ? crest(v.tm) : '<i class="sg">Σ</i>', v: v.k === "T" ? `${v.o ? "Más" : "Menos"} de ${r1(v.x)}` : v.k === "G" ? `${e(nm(v.tm))} gana` : `${e(nm(v.tm))} ${sg(v.x)}`, p: v.p, kp: v.kp, odds: v.odds, r: r(v.k === "T" ? (v.o ? T0 - v.x : v.x - T0) : lado(v.tm) + (v.k === "G" ? 0 : v.x)), lim: "1.7 A 2.2" } : !fin && h.k && "val" in h ? "no" : null });
   }
   // Puntos de cada equipo: lo que lleva, lo que esperamos al final y el % para la línea de tu casa (− / + la cambian), igual que en la NBA
@@ -275,6 +281,7 @@
     const my = (st.eq = st.eq || {})[g.id] || {}, L = g.lines || {}, col = colores(g), k = KL.sp && KL.tot, T0 = k ? KL.tot.L : L.total != null ? L.total : g.model.total, S0 = k ? KL.sp.x : L.spreadHome != null ? -L.spreadHome : g.model.spreadHome != null ? -g.model.spreadHome : null;
     const fila = (t, h, ya) => {
       const ex = Math.max(ya, eqE(v, h)), fin = Math.max(ya, h ? mc.h : mc.a); let base = Math.max(ya, Math.floor(T0 != null && S0 != null ? (T0 + (h ? S0 : -S0)) / 2 : ex)) + 0.5;
+      if (mc.eq) base = mc.eq[h ? 1 : 0];      // en el descanso, la misma línea de la tarjeta
       // La línea de inicio se acomoda para que "Esperamos" sea el mismo número que el final esperado de arriba
       for (let i = 0; i < 4; i++) { const o = eqMas(v, h, base) >= 0.5; if (o && fin <= base && base - 1 > ya) base--; else if (!o && fin >= base) base++; else break; }
       const x = my[t] != null ? my[t] : base, mio = my[t] != null && my[t] !== base;
@@ -309,7 +316,7 @@
     let cajas = ""; if (!c.ot && g.period <= 1 && !ps) { const s1 = c.seg - 1200, h1 = falta * s1 * 0.473 / (s1 * 0.473 + 1200 * 0.527); const van = (g.sh || 0) + (g.sa || 0), m1 = van + Math.round(h1); cajas = two("1ª mitad termina con", "2ª mitad", `${m1} pts`, `${mc.a + mc.h - m1} pts`); } else if (!c.ot && !ps) cajas = `<div class="nf-qs" style="grid-template-columns:1fr"><div>Total esperado<b>${mc.a + mc.h} pts</b></div></div>`;
     const ana = `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small style="white-space:nowrap">van ${g.sa || 0} + ${g.sh || 0} = <b style="color:var(--txt);font-size:inherit">${(g.sa || 0) + (g.sh || 0)}</b></small></div>${rows}${cajas}</section>`, hd = descanso(g), md = ps === "Medio tiempo" && hd;
     // En el descanso manda el análisis de medio tiempo
-    const eq = md ? equipos(g, Object.assign({}, c, { T: hf.T, M: hf.M }), KL, { a: Math.round((hf.T - hf.M) / 2), h: Math.round((hf.T + hf.M) / 2) }) : equipos(g, c, KL, mc);
+    const eq = md ? equipos(g, Object.assign({}, c, { T: hf.T, M: hf.M }), KL, { a: finMT(hf)[0], h: finMT(hf)[1], eq: eqMT(g, hf).map((z) => z.x) }) : equipos(g, c, KL, mc);
     return board + (md ? hd + eq : ana + eq + valor(g, c, pH, KL, null, "VALOR EN VIVO") + hd);
   }
 

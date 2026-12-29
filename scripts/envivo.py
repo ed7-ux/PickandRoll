@@ -108,7 +108,7 @@ def run(live, res, now, log=print, data=None):
             half = (res.get(gid) or {}).get("half") if k == 2 else None
             K = (live.get("kalshiLive") or {}).get(gid)
             if k == 2 and half and half.get("kal"):
-                K = dict(half["kal"], team=(K or {}).get("team") or [])     # la tarjeta del medio tiempo usa estas líneas
+                K = dict(half["kal"], team=half["kal"].get("team") or (K or {}).get("team") or [])     # la tarjeta del medio tiempo usa estas líneas
             rows = corebridge.call("envivo", dict(live, _e={"k": k, "h": m["h"], "a": m["a"], "half": half, "K": K}), gid,
                                    now.strftime("%Y-%m-%dT%H:%M:%SZ"), log=log)
             if rows:

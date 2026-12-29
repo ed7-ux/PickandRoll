@@ -4,7 +4,7 @@
   - análisis de antes del partido: gana/empate, total, ambos anotan y tiros de esquina (fut_model.py)
   - jugadores: % de 1 o más, 2 o más... tiros, tiros a puerta y gol; con la alineación en cuanto sale
   - todo se congela al empezar y se califica al terminar (data/registro/fut_dias)
-  - fuerza de equipos y jugadores, que aprende sola con cada partido (data/fut_ratings.json)
+  - fuerza de equipos y jugadores, que aprende sola con cada partido (data/fut_fuerza/<liga>.json)
 """
 import difflib, json, os, re, sys, time, unicodedata
 from concurrent.futures import ThreadPoolExecutor
@@ -16,13 +16,15 @@ sys.path[:0] = [HERE, os.path.join(ROOT, "scripts", "nfl"), os.path.join(ROOT, "
 import update_nfl as U  # noqa: E402  (get, now_iso, log)
 import fut_model as M  # noqa: E402
 
-LIGAS = {"eng.1": "Premier League", "eng.2": "Championship", "por.1": "Liga Portugal"}
-OUT, RAT = os.path.join(ROOT, "data", "futbol.json"), os.path.join(ROOT, "data", "fut_ratings.json")
+LIGAS = {"eng.1": "Premier League", "uefa.champions": "Champions League", "esp.1": "La Liga", "ita.1": "Serie A", "ger.1": "Bundesliga", "fra.1": "Ligue 1", "mex.1": "Liga MX", "por.1": "Liga Portugal",
+         "eng.2": "Championship", "ned.1": "Eredivisie", "bra.1": "Brasileirão", "usa.1": "MLS"}
+OUT, RAT = os.path.join(ROOT, "data", "futbol.json"), os.path.join(ROOT, "data", "fut_fuerza")
 DIAS = os.path.join(ROOT, "data", "registro", "fut_dias")
 SITE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 CORE = "https://sports.core.api.espn.com/v2/sports/soccer/leagues"
 log = U.log
-K_SERIES = {"eng.1": "KXEPL", "eng.2": "KXEFLCHAMPIONSHIP", "por.1": "KXLIGAPORTUGAL"}      # Kalshi: + GAME, TOTAL, BTTS
+K_SERIES = {"eng.1": "KXEPL", "uefa.champions": "KXUCL", "esp.1": "KXLALIGA", "ita.1": "KXSERIEA", "ger.1": "KXBUNDESLIGA", "fra.1": "KXLIGUE1", "mex.1": "KXLIGAMX", "por.1": "KXLIGAPORTUGAL",
+            "eng.2": "KXEFLCHAMPIONSHIP", "ned.1": "KXEREDIVISIE", "bra.1": "KXBRASILEIRO", "usa.1": "KXMLS"}      # Kalshi: + GAME, TOTAL, BTTS
 PROPS = {"266": "s", "267": "t", "230": "g"}                   # tiros, tiros a puerta, anota
 
 
@@ -313,17 +315,19 @@ def guardar_dias(games, teams):
 
 
 def main():
-    prev = load(OUT, {}); old = {g["id"]: g for g in prev.get("games") or []}; RR = load(RAT, {}); hoy = datetime.now(timezone.utc).replace(tzinfo=None); hoy = datetime(hoy.year, hoy.month, hoy.day); now = time.time()
+    prev = load(OUT, {}); old = {g["id"]: g for g in prev.get("games") or []}; hoy = datetime.now(timezone.utc).replace(tzinfo=None); hoy = datetime(hoy.year, hoy.month, hoy.day); now = time.time()
     teams, games, hist, t0 = {}, [], prev.get("hist") or {}, U.now_iso()
     for lg in LIGAS:
-        R = RR.get(lg)
+        archivo = os.path.join(RAT, lg + ".json"); R = load(archivo, None)
         if not R:
             log(f"Fútbol: falta la fuerza de {lg}"); continue
         copia = json.dumps(R)
         try:
             aprender(R, lg, hoy)
         except Exception as e:  # noqa: BLE001  (con lo de antes sigue funcionando)
-            log(f"   {lg}: error al aprender", type(e).__name__, e); R = RR[lg] = json.loads(copia)
+            log(f"   {lg}: error al aprender", type(e).__name__, e); R = json.loads(copia)
+        if json.dumps(R) != copia:
+            escribe(archivo, R)
         G = tablero(lg, [(hoy + timedelta(days=i)).strftime("%Y%m%d") for i in range(-1, 8)], teams)
         if not G:
             log(f"   {lg}: ESPN no respondió; se queda lo anterior")
@@ -354,7 +358,7 @@ def main():
                 g["ali"] = bool(ali)
                 if not O:                                       # si DraftKings no contesta se quedan las últimas
                     O = {j["i"]: j["o"] for k in "ha" for j in (o.get("pl") or {}).get(k, [])}
-                g["pl"] = plantilla(R, g, ali, O)
+                g["pl"] = plantilla(R, g, ali, O) if ts(g["utc"]) - now < 60 * 3600 else None      # los jugadores, 2 días y medio antes: el archivo queda ligero
                 if L.get("h"):
                     f = [L.get(k) for k in ("h", "d", "a", "total", "over", "under")]; H = hist.setdefault(g["id"], [["open", *L["ab"]]] if L.get("ab") and L["ab"][0] else [])
                     if not H or H[-1][1:] != f:
@@ -374,7 +378,7 @@ def main():
             games.append(g)
     if not games:
         log("Fútbol: sin partidos"); return
-    escribe(RAT, RR); diag, kal = {}, {}
+    diag, kal = {}, {}
     try:
         kal = kalshi([g for g in games if g["state"] == "pre"], teams, diag)
     except Exception as e:  # noqa: BLE001  (sin Kalshi sigue todo igual)

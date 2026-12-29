@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v242";
+const APP_VER = "propsnba-v243";
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]
@@ -225,7 +225,7 @@ function abrirLista(sel, teclado) {
     return b;
   };
   [...sel.children].forEach((c) => { if (c.tagName === "OPTGROUP") { if (!c.children.length) return; const h = document.createElement("div"); h.className = "lsth"; h.textContent = c.label; box.append(h, ...[...c.children].map(una)); } else box.append(una(c)); });
-  if (fila) { (fila.closest(".vvtop") || fila).after(box); fila.classList.add("ab"); }                 // lista de partidos: a todo lo ancho, debajo
+  if (fila) { (fila.closest(".vvtop, .ftsel") || fila).after(box); fila.classList.add("ab"); }                 // lista de partidos: a todo lo ancho, debajo
   else {                                                                                            // menús chicos: flotando junto al botón
     const r = sel.getBoundingClientRect(), an = document.documentElement.clientWidth; document.body.append(box);
     box.style.minWidth = Math.min(Math.max(r.width, 170), an - 24) + "px";
