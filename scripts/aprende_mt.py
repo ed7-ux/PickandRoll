@@ -1,13 +1,15 @@
 """Pick&Roll · Análisis al descanso que aprende solo (en secreto) -> data/registro/aprende_mt.json
 
-La app NO usa nada de esto: solo se mide. Cada noche, para NBA, NFL y Colegial:
+La app NO usa nada de esto: solo se mide. Cada noche, para NBA, NFL, Colegial y los dos descansos de la NHL:
   1. Junta los descansos ya terminados: nuestro cálculo, la línea y el precio de Kalshi, y el final.
   2. La fórmula nueva se ajusta SOLO con los partidos de días anteriores y da su pick de cada partido (nunca ve el final antes).
   3. Se compara con lo que dijo la app: aciertos y qué tan reales son sus porcentajes.
 Cuando la nueva gana con suficientes partidos se marca «lista» y avisa. No cambia la app: eso lo decide el dueño.
 
-Fórmula nueva, igual en las tres ligas (d = lo que se espera por encima de la línea de Kalshi):
+Fórmula nueva en NBA, NFL y Colegial (d = lo que se espera por encima de la línea de Kalshi):
   d = b + wo·(nuestro cálculo − línea) + wk·(lo que se inclina el precio de Kalshi) + bm·(ventaja al descanso ÷ 10)
+En la NHL se anotan pocos goles, así que se ajusta directo el % (L = %, en escala logística), uno por mercado y por descanso:
+  L = L de la app + b + s·(L de la app) + a·(L nuestra − L de Kalshi)
 Arranca en los pesos que ya usa la app y se mueve poco a poco: con pocos partidos casi no cambia.
 """
 import json, math, os, re, subprocess, sys
@@ -15,15 +17,18 @@ from datetime import datetime, timezone
 from glob import glob
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path[:0] = [os.path.join(ROOT, "scripts", "cbb"), os.path.join(ROOT, "scripts", "nfl")]
+sys.path[:0] = [os.path.join(ROOT, "scripts", "cbb"), os.path.join(ROOT, "scripts", "nfl"), os.path.join(ROOT, "scripts", "nhl")]
 SALIDA = os.path.join(ROOT, "data", "registro", "aprende_mt.json")
 
 # W: peso de Kalshi en la app · sd: lo que se suele alejar el final (total, diferencia) · min/paso: partidos para decidir y cada cuántos se revisa
 LIGAS = {"nba": {"W": .7, "sd": (13.75, 10.6), "min": 200, "paso": 50},
          "nfl": {"W": .6, "sd": (9.6, 9.3), "min": 100, "paso": 25},
-         "cbb": {"W": .5, "sd": None, "min": 300, "paso": 100}}
+         "cbb": {"W": .5, "sd": None, "min": 300, "paso": 100},
+         "nhl1": {"min": 200, "paso": 50}, "nhl2": {"min": 200, "paso": 50}}      # 1er y 2º descanso, cada uno por su lado
+NOMBRE = {"cbb": "Colegial", "nhl1": "NHL 1er descanso", "nhl2": "NHL 2º descanso"}
 CONFIANZA = 2.3          # qué tan clara debe ser la ventaja (2.3 = casi imposible por pura suerte)
 TAU = (1.0, .15, .20, .5)  # cuánto se puede mover cada peso: más chico = más prudente
+TAU_P = (.15, .15, .25)  # NHL: cuánto se puede mover b, s y a
 N0 = 150                 # partidos que «vale» la desviación actual
 
 
@@ -176,7 +181,57 @@ def de_cbb():
     return out
 
 
+def de_nhl(per):
+    """Descanso `per` (1 o 2) de la NHL: b = % de la app, o = nuestro % sin Kalshi, k = % de Kalshi, de [Más, local pasa, local gana]. None: sin precio de Kalshi."""
+    import nhl_model as H
+    out = {}
+    for f in sorted(glob(os.path.join(ROOT, "data", "registro", "nhl_dias", "2*.json"))):
+        for g in ((leer(f) or {}).get("games") or {}).values():
+            h, m = (g.get("half") or {}).get(str(per)) or {}, g.get("model") or {}
+            if not g.get("done") or not h.get("k") or not m.get("lh"):
+                continue
+            t, s, w, kp = h["tot"], h["sp"], h["win"], h.get("kp") or [None] * 3
+            mas, loc, gl = t[1] == "o", s[0] == g["home"], w[0] == g["home"]; x = -s[1] if loc else s[1]
+            Q, _ = H.final(m["lh"], m["la"], h["h"], h["a"], 1200 * per); lado = lambda p, si: None if p is None else round(p if si else 1 - p, 3)  # noqa: E731
+            K = [lado(kp[2], mas), lado(kp[1], loc), lado(kp[0], gl)]
+            if not any(K):
+                continue
+            out[g["id"]] = {"d": str(g["date"]), "m1": h["h"] - h["a"], "t": [t[0]], "s": [x], "y": [g["sh"] + g["sa"], g["sh"] - g["sa"]], "k": K,
+                            "o": [round(v, 4) for v in (H.p_mas(Q, t[0]), H.p_local_por(Q, x), H.gana(Q))],
+                            "b": [round(v, 4) if q else None for v, q in zip((de_lado(t[2], mas), de_lado(s[2], loc), de_lado(w[1], gl)), K)]}
+    return out
+
+
 # ---------------------------------------------------------------- lo que aprende
+def logit(p):
+    p = max(.01, min(.99, p)); return math.log(p / (1 - p))
+
+
+def margenes(x):
+    """Por cuánto se pasó cada mercado: + si se dio Más / el local pasó / el local ganó."""
+    return x["y"][0] - x["t"][0], x["y"][1] - x["s"][0], x["y"][1]
+
+
+def ajustar_p(X, k):
+    """NHL: (b, s, a) del mercado k con los partidos X (regresión logística que parte de la app). Sin partidos: ceros, o sea la app."""
+    F = [([1.0, logit(x["b"][k]), logit(x["o"][k]) - logit(x["k"][k])], float(margenes(x)[k] > 0)) for x in X if x["b"][k] is not None and margenes(x)[k]]
+    c = [0.0] * 3
+    for _ in range(12 if F else 0):
+        A = [[(1 / TAU_P[a] ** 2 if a == b else 0.0) for b in range(3)] for a in range(3)]; B = [-c[a] / TAU_P[a] ** 2 for a in range(3)]
+        for f, y in F:
+            p = 1 / (1 + math.exp(-(f[1] + sum(u * v for u, v in zip(f, c)))))
+            for a in range(3):
+                B[a] += f[a] * (y - p)
+                for b in range(3):
+                    A[a][b] += p * (1 - p) * f[a] * f[b]
+        c = [u + v for u, v in zip(c, resolver(A, B))]
+    return c
+
+
+def pick_p(x, C):
+    return [None if x["b"][k] is None else 1 / (1 + math.exp(-(logit(x["b"][k]) * (1 + s) + b + a * (logit(x["o"][k]) - logit(x["k"][k]))))) for k, (b, s, a) in enumerate(C)]
+
+
 def rasgos(x, i):
     """i = 0 total, 1 diferencia."""
     li, p = x["t"] if i == 0 else x["s"]
@@ -222,7 +277,7 @@ def nota(p, x):
     """[total, hándicap, ganador]: (acertó, castigo por mal porcentaje). None si se devuelve la apuesta."""
     (T, Mg), out = x["y"], []
     for q, y in ((p[0], T - x["t"][0]), (p[1], Mg - x["s"][0]), (p[2], Mg)):
-        if y == 0:
+        if y == 0 or q is None:
             out.append(None); continue
         q = max(.01, min(.99, q)); out.append((int((q >= .5) == (y > 0)), -math.log(q if y > 0 else 1 - q)))
     return out
@@ -253,17 +308,28 @@ def claridad(d):
 def competir(liga, M):
     """Día por día: ajusta con los días anteriores, da su pick y luego se califica."""
     cfg = LIGAS[liga]; X = sorted(M.values(), key=lambda x: x["d"]); P, i = [], 0
-    ct = cm = None
+    nhl = liga.startswith("nhl")
     while i < len(X):
         j = i
         while j < len(X) and X[j]["d"] == X[i]["d"]:
             j += 1
-        ct, cm = ajustar(X[:i], 0, cfg["W"]), ajustar(X[:i], 1, cfg["W"])
-        P += [(nota(x["b"], x), nota(pick_nuevo(liga, x, ct, cm), x)) for x in X[i:j]]
+        if nhl:
+            C = [ajustar_p(X[:i], k) for k in range(3)]
+            P += [(nota(x["b"], x), nota(pick_p(x, C), x)) for x in X[i:j]]
+        else:
+            ct, cm = ajustar(X[:i], 0, cfg["W"]), ajustar(X[:i], 1, cfg["W"])
+            P += [(nota(x["b"], x), nota(pick_nuevo(liga, x, ct, cm), x)) for x in X[i:j]]
         i = j
+    if nhl:
+        pesos = {n: dict(zip(("b", "s", "a"), (round(v, 3) for v in ajustar_p(X, k)))) for k, n in enumerate(("total", "handicap", "ganador"))}
+        return terminar(P, cfg, pesos)
     ct, cm = ajustar(X, 0, cfg["W"]), ajustar(X, 1, cfg["W"])
     pesos = lambda c: {"b": round(c[0][0], 3), "wo": round(c[0][1], 3), "wk": round(c[0][2], 3), "bm": round(c[0][3], 3), "sd": round(c[1], 3)}  # noqa: E731
-    r = {"min": cfg["min"], "total": comparar(P, cfg, [0]), "dif": comparar(P, cfg, [1, 2]), "pesos": {"total": pesos(ct), "dif": pesos(cm)}}
+    return terminar(P, cfg, {"total": pesos(ct), "dif": pesos(cm)})
+
+
+def terminar(P, cfg, pesos):
+    r = {"min": cfg["min"], "total": comparar(P, cfg, [0]), "dif": comparar(P, cfg, [1, 2]), "pesos": pesos}
     r["detalle"] = {n: [sum(p[v][k][0] for p in P if p[v][k]) for v in (0, 1)] + [sum(1 for p in P if p[0][k])] for k, n in enumerate(("total", "handicap", "ganador"))}
     return r
 
@@ -271,7 +337,7 @@ def competir(liga, M):
 def main():
     ant = leer("data/registro/aprende_mt.json", {}) or {}
     M, res, avisos = ant.get("muestras") or {}, {}, []
-    for liga, fn in (("nba", de_nba), ("nfl", de_nfl), ("cbb", de_cbb)):
+    for liga, fn in (("nba", de_nba), ("nfl", de_nfl), ("cbb", de_cbb), ("nhl1", lambda: de_nhl(1)), ("nhl2", lambda: de_nhl(2))):
         try:
             M[liga] = {**(M.get(liga) or {}), **fn()}                 # lo ya guardado no se pierde aunque se borre el día
             res[liga] = competir(liga, M[liga])
@@ -284,7 +350,7 @@ def main():
             r = res[liga][k]; antes = (((ant.get("ligas") or {}).get(liga) or {}).get(k) or {}).get("lista")
             print(f"{liga} {n}: {r['partidos']} de {res[liga]['min']} partidos · app {r['app']} y nueva {r['nueva']} de {r['picks']} · ventaja {r['ventaja']} (se necesita {CONFIANZA}) {'· LISTA' if r['lista'] else ''}")
             if r["lista"] and not antes:
-                avisos.append(f"{liga.upper()} {n}")
+                avisos.append(f"{NOMBRE.get(liga, liga.upper())} {n}")
     nuevo = {"ligas": res, "muestras": M}
     if {k: ant.get(k) for k in nuevo} != nuevo:
         nuevo["updated"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
