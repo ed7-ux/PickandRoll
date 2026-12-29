@@ -1722,3 +1722,17 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .mtv p > span { flex: 1; min-width: 0; } .mtv p > span > b { display: block; font-size: 16px; } .mtv small { font-size: 12px; color: var(--muted); } .mtv small b { color: var(--txt); } .mtv p > .x { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; } .mtv p > .x > b { font: 700 23px/1.1 var(--display); }
 .mtv.none { border: 1px solid var(--line2); background: var(--bg2); } .mtv.none > div { background: #E9ECF0; color: var(--txt2); } .mtv.none > p { font-size: 13px; color: var(--muted); }
 .mte { background: #F4F5F7; border-radius: 12px; padding: 10px; text-align: center; font-size: 12px; color: var(--muted); } .mte b { display: block; font-size: 16px; color: var(--txt); }
+
+/* NHL y los 4 botones de liga */
+.lgsw { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.lgsw button { height: 58px; flex-direction: column; gap: 3px; font-size: 13px; }
+@media (min-width: 620px) { .lgsw button { height: 46px; flex-direction: row; gap: 8px; font-size: 15px; } }
+#nhlView .nftm { min-width: 0; text-align: center; } #nhlView .nftm span { font-size: 14px; line-height: 1.25; } #nhlView .nfsc { align-items: start; } #nhlView .nfbig { padding-top: 14px; }
+.nhpp { margin-top: 12px; background: #3A2A06; border: 1px solid #B7791F; border-radius: 11px; padding: 9px 12px; font-size: 13px; color: #FFE2A8; text-align: center; }
+.nhx { display: flex; align-items: center; gap: 8px; padding-top: 13px; color: var(--txt2); } .nhx span { flex-grow: 1; } .nhx b { color: var(--txt); font-size: 15px; } .nhx em { font-style: normal; font-size: 12px; color: var(--muted); }
+.nhgk, .nhg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.nhgk > div { background: var(--bg); border-radius: 13px; padding: 12px 8px; text-align: center; } .nhgk .nf-crest { vertical-align: middle; margin-right: 6px; } .nhgk em { display: block; font-style: normal; font-weight: 800; font-size: 21px; margin-top: 6px; } .nhgk small { display: block; font-size: 12px; color: var(--muted); max-width: 110px; margin: 0 auto; }
+.nhg > div { background: var(--bg); border-radius: 12px; padding: 10px 11px; font-size: 12px; color: var(--muted); } .nhg small { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-bottom: 3px; } .nhg b { font-size: 15px; color: var(--txt); }
+.nhs { padding: 8px 0; } .nhs div { display: grid; grid-template-columns: 64px 1fr 64px; align-items: baseline; } .nhs div b { font-size: 15px; } .nhs div b:last-child { text-align: right; } .nhs span { font-size: 12.5px; color: var(--muted); text-align: center; } .nhs i { display: flex; gap: 3px; height: 6px; margin-top: 5px; } .nhs s { display: block; border-radius: 3px; }
+.nhq { margin-top: 8px; } .nhp { display: grid; grid-template-columns: 30px repeat(4, minmax(0, 1fr)); gap: 6px; text-align: center; font-size: 11.5px; color: var(--txt2); margin-top: 7px; } .nhp b { display: block; color: var(--txt); } .nhp b.up { color: #15803D; } .nhp b.dn { color: #B91C1C; }
+.nhm { padding: 12px 0 2px; border-top: 1px solid var(--line); margin-top: 10px; } .nhmt { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; } .nhmt small { display: block; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); } .nhmt b { font-size: 15.5px; }

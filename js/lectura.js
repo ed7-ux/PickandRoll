@@ -3,7 +3,7 @@
 "use strict";
 const LECT = (() => {
   // Cuánto cambia la probabilidad por cada punto que se mueve la línea (medido con 2,991 partidos de NFL y 4,425 de NBA; Colegial por su dispersión)
-  const PT = { nfl: { t: 0.033, h: 0.028 }, nba: { t: 0.024, h: 0.04 }, cbb: { t: 0.023, h: 0.036 } };
+  const PT = { nfl: { t: 0.033, h: 0.028 }, nba: { t: 0.024, h: 0.04 }, cbb: { t: 0.023, h: 0.036 }, nhl: { t: 0.17, h: 0.13 } };
   const CLAVE = { 3: 0.085, 7: 0.055, 6: 0.042, 10: 0.034, 14: 0.034 };      // NFL: qué tan seguido se gana exactamente por eso
   const r1 = (x) => (Math.round(x * 10) / 10).toString(), sg = (x) => (x > 0 ? "+" : x < 0 ? "−" : "") + r1(Math.abs(x)), pct = (x) => Math.round(x * 100);
   const E = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -20,15 +20,15 @@ const LECT = (() => {
     const pr = (i) => { const r = F.find((x) => x[i] != null); return r ? r[i] : null; }, ul = (i) => { for (let j = F.length - 1; j >= 0; j--) if (F[j][i] != null) return F[j][i]; return null; };
     const par = (i, j) => { const v = F.filter((x) => x[i] && x[j]).map((x) => libre(x[i], x[j])); return v.length ? [v[0], v[v.length - 1]] : null; };
     const R = { lg: o.lg };
-    const T0 = pr(1), T1 = ul(1), H0 = pr(2), H1 = ul(2), cT = par(5, 6), cH = par(7, 8), g = par(3, 4);
+    const hoc = o.lg === "nhl", T0 = pr(1), T1 = ul(1), H0 = pr(2), H1 = ul(2), cT = par(5, 6), cH = par(7, 8), g = par(3, 4);
     if (T0 != null) { const d = T1 - T0; R.tot = { a: T0, b: T1, d, p: Math.abs(d) * PT[o.lg].t, lado: d > 0 ? "o" : d < 0 ? "u" : null, cuota: cT ? cT[1] - cT[0] : 0 }; }
-    if (H0 != null) { const d = H1 - H0; R.hcp = { a: H0, b: H1, d, p: pesoH(o.lg, -H0, -H1), lado: d < 0 ? "h" : d > 0 ? "a" : null, cuota: cH ? cH[1] - cH[0] : 0, cruza: o.lg === "nfl" ? [3, 7].filter((k) => { const lo = Math.min(Math.abs(H0), Math.abs(H1)), hi = Math.max(Math.abs(H0), Math.abs(H1)); return H0 * H1 > 0 && lo < k && hi > k; }) : [], llega: o.lg === "nfl" && d && [3, 7].includes(Math.abs(H1)) ? Math.abs(H1) : null }; }
+    if (H0 != null && !(hoc && H0 === H1)) { const d = H1 - H0; R.hcp = { a: H0, b: H1, d, p: pesoH(o.lg, -H0, -H1), lado: d < 0 ? "h" : d > 0 ? "a" : null, cuota: cH ? cH[1] - cH[0] : 0, cruza: o.lg === "nfl" ? [3, 7].filter((k) => { const lo = Math.min(Math.abs(H0), Math.abs(H1)), hi = Math.max(Math.abs(H0), Math.abs(H1)); return H0 * H1 > 0 && lo < k && hi > k; }) : [], llega: o.lg === "nfl" && d && [3, 7].includes(Math.abs(H1)) ? Math.abs(H1) : null }; }
     if (g) { const d = g[1] - g[0]; R.gan = { a: g[0], b: g[1], d, p: Math.abs(d), lado: Math.abs(d) < 0.01 ? null : d > 0 ? "h" : "a" }; }
-    if (T0 != null && H0 != null) R.eq = { h: [(T0 - H0) / 2, (T1 - H1) / 2], a: [(T0 + H0) / 2, (T1 + H1) / 2] };     // puntos que la casa espera de cada equipo
+    if (T0 != null && H0 != null && !hoc) R.eq = { h: [(T0 - H0) / 2, (T1 - H1) / 2], a: [(T0 + H0) / 2, (T1 + H1) / 2] };     // puntos que la casa espera de cada equipo
     // ¿Fue y regresó? (la línea estuvo más lejos de lo que está ahora)
     [["tot", 1], ["hcp", 2]].forEach(([k, i]) => { const x = R[k]; if (!x) return; const v = F.map((f) => f[i]).filter((y) => y != null), lej = v.reduce((m, y) => (Math.abs(y - x.a) > Math.abs(m - x.a) ? y : m), x.a); if (Math.abs(lej - x.a) - Math.abs(x.d) >= 1) x.regreso = lej; });
     const cam = F.map((f, i) => (i && f[0] !== "open" && ((f[1] != null && F[i - 1][1] != null && f[1] !== F[i - 1][1]) || (f[2] != null && F[i - 1][2] != null && f[2] !== F[i - 1][2])) ? Date.parse(f[0]) : 0)); R.ultimo = Math.max(0, ...cam) || null;
-    R.f = fuerza(Math.max(R.tot ? R.tot.p : 0, R.hcp ? R.hcp.p : 0, R.gan ? R.gan.p : 0)); return R;
+    R.f = fuerza(Math.max(R.tot ? R.tot.p : 0, R.hcp ? R.hcp.p : 0, R.gan ? R.gan.p : 0, hoc && R.tot ? Math.abs(R.tot.cuota) : 0)); return R;
   }
   // o: { lg, filas, home, away (nombres), crest(h|a), fueraH, fueraA: [nombres], viento, techo, pT (prob. de Más), pH (prob. de que el local cubra), pre, casa }
   function html(o) {
@@ -44,6 +44,10 @@ const LECT = (() => {
       P.push("Casi no se ha movido: la casa no ha cambiado de opinión.");
       const c = T && Math.abs(T.cuota) >= 0.015 ? `el ${B(T.cuota > 0 ? "Más" : "Menos")}` : H && Math.abs(H.cuota) >= 0.015 ? B(H.cuota > 0 ? n.h : n.a) : "";
       if (c && o.pre) P.push(`Pero ahora paga menos ${c}: está entrando algo de dinero ahí, y la línea podría moverse hacia ese lado.`);
+    } else if (o.lg === "nhl") {      // hockey: el hándicap casi siempre es ±1.5, así que habla la cuota
+      const g = R.gan, ct = T ? (T.d || (Math.abs(T.cuota) >= 0.015 ? T.cuota : 0)) : 0;
+      if (g && g.lado) P.push(`La casa ahora ve ${R.f[2] < 2 ? "un poco " : ""}mejor a ${B(n[g.lado])}${(g.a - 0.5) * (g.b - 0.5) < 0 ? `, que pasó a ser el favorito` : ""}.`);
+      if (ct) P.push(`Y espera ${B(ct > 0 ? "más goles" : "menos goles")}${T.d ? "" : ": la línea sigue igual, pero cambió lo que paga"}.`.replace(/^Y e/, g && g.lado ? "También e" : "La casa ahora e"));
     } else if (eq) {
       const may = Math.abs(dh) >= Math.abs(da) ? "h" : "a", dm = may === "h" ? dh : da, ot = may === "h" ? da : dh, no = may === "h" ? "a" : "h", q = (d) => `${r1(Math.abs(d))} punto${r1(Math.abs(d)) === "1" ? "" : "s"}`;
       if (Math.abs(dm) < 0.4) P.push("Solo cambió el precio: la casa espera los mismos puntos de los dos equipos.");
@@ -60,10 +64,11 @@ const LECT = (() => {
       if (T && T.regreso != null) P.push(`El total llegó a ${r1(T.regreso)} y regresó: hubo dinero en los dos lados.`); else if (H && H.regreso != null) P.push("El hándicap se movió más y regresó: hubo dinero en los dos lados.");
     }
     // 3) nuestro análisis con la línea de ahora: el mismo lado y % que salen en Análisis IA, y si va con el dinero o contra él
-    if (o.pre && (o.pT != null || o.pH != null)) {
+    if (o.pre && (o.pT != null || o.pH != null || o.pG != null)) {
       const L = [], dice = (nom, p, lado, mio) => { const q = Math.max(p, 1 - p); L.push(`${B(nom)} (${pct(q)}%${pct(q) < 53 || !lado || !R.f[2] ? "" : lado === mio ? ", con el dinero" : ", contra el dinero"})`); };
       if (T && o.pT != null) dice(`${o.pT >= 0.5 ? "Más" : "Menos"} de ${r1(T.b)}`, o.pT, T.lado, o.pT >= 0.5 ? "o" : "u");
       if (H && o.pH != null) dice(`${n[o.pH >= 0.5 ? "h" : "a"]} ${sg(o.pH >= 0.5 ? H.b : -H.b)}`, o.pH, H.lado, o.pH >= 0.5 ? "h" : "a");
+      if (o.pG != null) dice(`${n[o.pG >= 0.5 ? "h" : "a"]} gana`, o.pG, R.gan && R.gan.lado, o.pG >= 0.5 ? "h" : "a");
       const q = `Nuestro análisis con la línea de ahora: ${L.join(" y ")}.`;
       P.push(q);
     }

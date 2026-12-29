@@ -27,6 +27,22 @@ def save(path, data):
     os.replace(tmp, path)
 
 
+_nhl = [0]
+
+
+def con_nhl(V):
+    """La NHL en vivo (scripts/nhl/vivo_nhl.py) viaja dentro de este archivo: así el servidor web no necesita otra ruta. True si cambió."""
+    p = os.path.join(OUT_DIR, ".nhl_vivo.json")
+    try:
+        m = os.path.getmtime(p)
+        if m == _nhl[0] or time.time() - m > 12 * 3600:
+            return False
+        V["nhl"] = json.load(open(p)); _nhl[0] = m
+        return True
+    except Exception:  # noqa: BLE001  (sin NHL, Colegial sigue igual)
+        return False
+
+
 def ya_corre():
     try:
         p = int(open(PID).read().strip())
@@ -177,10 +193,21 @@ def main():
                 lim = now - 50 * 60
                 out["reg"] = {k: r for k, r in ((k, [r for r in v if C.ts(r[0]) > lim]) for k, v in out["reg"].items()) if r}
                 out["half"] = {k: v for k, v in out["half"].items() if k in by}
-                save(OUT, out); V = out
+                if V.get("nhl"):
+                    out["nhl"] = V["nhl"]
+                con_nhl(out); save(OUT, out); V = out
+            elif con_nhl(V):
+                V.setdefault("games", {}); save(OUT, V)
         except Exception as e:  # noqa: BLE001  (un fallo no lo detiene)
             print("Colegial vivo:", type(e).__name__, e, flush=True)
-        time.sleep(espera)
+        fin = time.time() + espera
+        while time.time() < fin:                                 # mientras espera, publica lo nuevo de la NHL
+            time.sleep(min(5, max(.1, fin - time.time())))
+            if con_nhl(V):
+                try:
+                    V.setdefault("games", {}); save(OUT, V)
+                except Exception as e:  # noqa: BLE001
+                    print("Colegial + NHL:", type(e).__name__, e, flush=True)
     try:
         os.remove(PID)
     except OSError:
