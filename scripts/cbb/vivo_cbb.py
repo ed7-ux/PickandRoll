@@ -83,7 +83,24 @@ def descanso(g, m, K):
     T = .5 * v["T"] + .5 * t[0] if t else v["T"]; Mg = .5 * v["M"] + .5 * s[0] if s else v["M"]
     w = dict(v, T=T, M=Mg)
     pw, po, pc = M.gana(Mg, v["sdM"]), M.p_mas(w, lt), M.p_local_por(w, ls)
-    return {"h": g["sh"], "a": g["sa"], "T": round(T, 1), "M": round(Mg, 1),
+    # Valor: cuota 1.7 a 2.2 en Kalshi con 3 a 12 puntos de ventaja y dinero de verdad, siempre del mismo lado que el análisis
+    val, K = None, K or {}
+    def tv(o, p, kp, vol):
+        nonlocal val
+        if (vol is None or vol >= 2000) and 0 < kp < 1 and 1.7 <= 1 / kp <= 2.2 and .03 <= p - kp <= .12 and (not val or p - kp > val["p"] - val["kp"]):
+            val = dict(o, p=round(p, 3), kp=round(kp, 3), odds=round(1 / kp, 2))
+    for r in K.get("total") or []:
+        p, k, o = M.p_mas(w, r[0]), r[1], po >= .5
+        tv({"k": "T", "o": o, "x": r[0]}, p if o else 1 - p, k if o else 1 - k, r[2] if len(r) > 2 else None)
+    for r in K.get("spread") or []:
+        if r[0] not in (g["home"], g["away"]):
+            continue
+        x, k = (r[1], r[2]) if r[0] == g["home"] else (-r[1], 1 - r[2]); p, o = M.p_local_por(w, x), pc >= .5
+        tv({"k": "H", "tm": g["home"] if o else g["away"], "x": -x if o else x}, p if o else 1 - p, k if o else 1 - k, r[3] if len(r) > 3 else None)
+    k = (K.get("win") or {}).get(g["home"] if pw >= .5 else g["away"])
+    if k:
+        tv({"k": "G", "tm": g["home"] if pw >= .5 else g["away"]}, max(pw, 1 - pw), k, None)
+    return {"val": val, "h": g["sh"], "a": g["sa"], "T": round(T, 1), "M": round(Mg, 1),
             "win": [g["home"] if pw >= .5 else g["away"], round(max(pw, 1 - pw), 3)],
             "tot": [lt, "o" if po >= .5 else "u", round(max(po, 1 - po), 3)],
             "sp": [g["home"] if pc >= .5 else g["away"], -ls if pc >= .5 else ls, round(max(pc, 1 - pc), 3)],

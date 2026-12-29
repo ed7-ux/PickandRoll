@@ -158,7 +158,7 @@ function renderPast() {
     // Resumen de aciertos: cada fila cambia la sección que se ve abajo
     const cs = histChecks(h) || [], iaOk = cs.filter((c) => c.ok).length;
     const cuH = a ? pastCuotasHTML(h, a) : "";
-    const sc = (html) => { const m = /class="hsum[^"]*"><b>(\d+)\/(\d+)<\/b>/.exec(html || ""); return m ? [+m[1], +m[2]] : null; };
+    const sc = (html) => { const m = /(?:class="hsum[^"]*"><b>|data-ac=")(\d+)\/(\d+)/.exec(html || ""); return m ? [+m[1], +m[2]] : null; };
     const pl = pastLeaders(st.pGid), plG = pl.filter((x) => x[7] === 0 || x[7] === 1);
     const secs = [["ia", "Análisis IA", cs.length ? [iaOk, cs.length] : null], ["cu", "Cuotas", sc(cuH)], ["mt", "Medio tiempo", sc(half)], ["li", "Líderes (props)", plG.length ? [plG.filter((x) => x[7] === 1).length, plG.length] : null]];
     const ps = secs.find((x) => x[0] === st.pSec) ? st.pSec : "ia";
@@ -296,52 +296,18 @@ function halfCardHTML(c) {
   const RS = D.hist && D.hist[g.id] && D.hist[g.id].res;
   const fin = RS && RS.hs != null ? { T: RS.hs + RS.as, M: RS.hs - RS.as, qa: (RS.q && RS.q[0]) || [], qh: (RS.q && RS.q[1]) || [] } : null;
   const gOver = c.past || !!(g.done || (liveBox[g.id] && liveBox[g.id].done));
-  const mark = (o) => { if (!fin || !o.chk) return ""; const r = o.chk(fin.T, fin.M); return `<em class="hres ${r}">${r === "ok" ? "✓ Se dio" : r === "ko" ? "✕ No se dio" : "= Se devuelve"}</em>`; };
-  const graded = fin ? [...rows, ...(best ? [best] : [])].map((o) => o.chk(fin.T, fin.M)).filter((r) => r !== "push") : [];
-  const nOk = graded.filter((r) => r === "ok").length;
-  const valHTML = !kal ? "" : best ? `<div class="hval${fin ? " r-" + best.chk(fin.T, fin.M) : ""}">
-      <div class="hvh"><span>★ VALOR · CUOTA 1.7 A 2.2</span><span>+${Math.round((best.p - best.kp) * 100)} pts</span></div>${fin ? `<div class="hvr">${mark(best)}</div>` : ""}
-      <div class="hvb"><div><small>${best.k} · KALSHI</small><b>${best.crest}${best.v}</b><small>Paga <b>${fmtDec(best.odds)}</b> · Kalshi da ${Math.round(best.kp * 100)}% · nosotros ${Math.round(best.p * 100)}%</small></div><span>${Math.round(best.p * 100)}%</span></div>
-    </div>` : `<div class="hval none"><div class="hvh"><span>VALOR · CUOTA 1.7 A 2.2</span></div><div class="hvb"><small>Sin valor por ahora: ninguna línea de Kalshi con volumen paga entre 1.7 y 2.2 con una ventaja creíble.</small></div></div>`;
-  // Barras de movimiento: desde antes del partido hasta ahora
-  const bar = (lbl, a, b, fmt, why, inv) => {
-    if (a == null || b == null) return "";
-    const d = inv ? a - b : b - a, up = d > 0, w = Math.min(48, (Math.abs(d) / 12) * 48);
-    const tag = d === 0 ? `<span class="mvtag flat">= Igual</span>` : `<span class="mvtag ${up ? "up" : "dn"}">${up ? "▲ " + (inv ? "Más favorito" : "Subió") : "▼ " + (inv ? "Menos favorito" : "Bajó")} ${r1(Math.abs(d))}</span>`;
-    return `<div class="mvbox"><div class="mvhd"><span>${lbl}</span>${tag}</div>
-      <div class="mvnum"><span>${fmt(a)}</span><i>→</i><b class="${d === 0 ? "" : up ? "up" : "dn"}">${fmt(b)}</b><small>${d === 0 ? "sin cambio" : why(up)}</small></div>
-      <div class="mvtr"><i class="${up ? "up" : "dn"}" style="${up ? "left" : "right"}:50%;width:${w.toFixed(1)}%"></i><em></em></div>
-      <div class="mvlg"><span>▼ bajó</span><span>antes del partido</span><span>subió ▲</span></div></div>`;
-  };
-  const favLive = kM ? (kM[0] >= 0 ? P.home : P.away) : null;
-  const hcOf = (m, tm) => (m == null ? null : tm === P.home ? -m : m);
-  const bars = kal ? bar("Total", preT, kT && kT[0], r1, (up) => (up ? "la casa espera más puntos" : "la casa espera menos puntos"))
-    + (favLive ? bar(`${photoTeam(favLive)} Hándicap ${esc(favLive === P.home ? H : A)}`, hcOf(preM, favLive), hcOf(kM[0], favLive), sgn, (up) => (up ? "ahora es más favorito" : "ahora es menos favorito"), true) : "") : "";
-  const t0 = new Date(hf.t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" });
-  const tk = kal && kal.t ? new Date(kal.t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : null;
-  const C = (v, cls) => `<span class="${cls}">${v == null ? "–" : v}</span>`;
-  const winH = FH > FA;
-  const CR = (real, pred, w) => `<span class="r f${w ? " w" : ""}">${real}<small>IA ${pred}</small></span>`;
-  const row = (tm, t, q3, q4, f, w, rq, rf) => `<b>${photoTeam(tm)}</b>${C(t.q && t.q[0], "r")}${C(t.q && t.q[1], "r")}` + (fin && rq.length >= 4 ? `${CR(rq[2], q3)}${CR(rq[3], q4)}${CR(rf, f, w)}` : `${C(q3, "p")}${C(q4, "p")}${C(f, w ? "p w" : "p")}`);
-  return `<section class="card htcard2">
-    <div class="ch"><h2>Medio tiempo</h2><span class="htag ${fin ? "fn" : frozen ? "fz" : ""}">${fin ? "TERMINÓ" : frozen ? "CONGELADO" : "● DESCANSO"}</span></div>
-    ${fin && graded.length ? `<div class="hsum ${nOk / graded.length >= 0.5 ? "ok" : "ko"}"><b>${nOk}/${graded.length}</b><span>El análisis del medio tiempo <b>acertó ${nOk} de ${graded.length}</b>. Final: ${esc(P.away)} ${RS.as} – ${RS.hs} ${esc(P.home)}</span></div>` : frozen && !fin ? `<div class="hsum wait"><span>Análisis guardado al descanso. ${gOver ? "Esperando el resultado final…" : "Se marca ✓ o ✕ al terminar el partido."}</span></div>` : ""}
-    <div class="hsc">${photoTeam(P.away)}<b class="${as < hs ? "lo" : ""}">${as}</b><i>–</i><b class="${hs < as ? "lo" : ""}">${hs}</b>${photoTeam(P.home)}</div>
-    <div class="hq"><span></span><small>Q1</small><small>Q2</small><small class="pp">Q3</small><small class="pp">Q4</small><small class="pp">Final</small>
-      ${row(P.away, tA, Q3[1], Q4[1], FA, fin ? RS.as > RS.hs : !winH, fin ? fin.qa : [], fin && RS.as)}${row(P.home, tH, Q3[0], Q4[0], FH, fin ? RS.hs > RS.as : winH, fin ? fin.qh : [], fin && RS.hs)}</div>
-    <div class="hlg">${fin ? `<span>Resultado real · abajo lo que dijo la IA</span>` : `<span><i class="r"></i>Ya pasó</span><span><i class="p"></i>Predicción IA</span>`}</div>
-    <div class="pills">${chip("1er tiempo", `${h1} · esperábamos ${Math.round(exp1)}`)}${chip("Total final ≈", Math.round(Tf))}</div>
-    <div class="hlive">
-      <div class="hlh"><b>${kal ? "Líneas en vivo · Kalshi" : "Kalshi sin línea en vivo"}</b><small>${tk ? `al descanso · ${esc(tk)}` : "se usan las de antes del partido"}</small></div>
-      ${bars}
-      ${c.past ? "" : `<details class="hmine"${has(my.t) || has(my.s) ? " open" : ""}><summary>Usar las líneas de mi casa</summary>
+  const chk = (o) => (fin && o.chk ? o.chk(fin.T, fin.M) : null), favLive = kM ? (kM[0] >= 0 ? P.home : P.away) : null, hcOf = (m) => (m == null ? null : favLive === P.home ? -m : m);
+  // Se califican solo ganador, hándicap y total; el Valor lleva su propia marca y no suma
+  const pick = (k) => { const x = rows.find((o) => o.k.startsWith(k)); return x ? [{ k, v: k === "GANADOR" ? x.v.replace(/ gana$/, "") : x.v, p: x.p, r: chk(x), fu: x.fu }] : []; };
+  const q4 = fin && fin.qa.length >= 4 && fin.qh.length >= 4, Q = (i) => [(tA.q || [])[i] ?? "–", (tH.q || [])[i] ?? "–"], [a1, h1q] = Q(0), [a2, h2q] = Q(1);
+  return mtCard({ a: { ic: photoTeam(P.away) }, h: { ic: photoTeam(P.home) }, as, hs, fin: fin ? [RS.as, RS.hs] : null, fijo: frozen || gOver, win: fin ? (RS.hs > RS.as ? "h" : "a") : FH > FA ? "h" : "a",
+    C: [["Q1", [a1], [h1q]], ["Q2", [a2], [h2q]], ["Q3", [q4 ? fin.qa[2] : null, Q3[1]], [q4 ? fin.qh[2] : null, Q3[0]]], ["Q4", [q4 ? fin.qa[3] : null, Q4[1]], [q4 ? fin.qh[3] : null, Q4[0]]], ["Final", [fin ? RS.as : null, FA], [fin ? RS.hs : null, FH]]],
+    P: [...pick("GANADOR"), ...pick("HÁNDICAP"), ...pick("TOTAL")], te: FA + FH, nota: has(my.t) || has(my.s) ? "Con la línea de tu casa" : "",
+    kal: kal ? { t: kal.t || hf.t, tot: kT ? [preT, kT[0]] : null, hc: kM ? [photoTeam(favLive), esc(favLive), hcOf(preM), hcOf(kM[0])] : null } : null,
+    val: !kal ? null : best ? { ic: best.crest || '<i class="sg">Σ</i>', v: best.v, p: best.p, kp: best.kp, odds: best.odds, r: chk(best), lim: "1.7 A 2.2" } : fin ? null : "no",
+    mio: c.past ? "" : `<details class="hmine"${has(my.t) || has(my.s) ? " open" : ""}><summary>Usar las líneas de mi casa</summary>
         <div class="hin"><input inputmode="decimal" data-hl="t" aria-label="Total en vivo de tu casa" placeholder="Total ej. ${tLine != null ? r1(tLine) : Math.round(Tf) - 0.5}" value="${esc(my.t ?? "")}"><input inputmode="decimal" data-hl="s" aria-label="Hándicap en vivo de ${esc(H)}" placeholder="${esc(P.home)} ej. ${mLine != null ? sgn(-mLine) : "−5.5"}" value="${esc(my.s ?? "")}"></div>
-        <small>Hándicap del local (${esc(H)}).</small></details>`}
-    </div>
-    ${valHTML}
-    ${rows.map((c) => `<div class="hrow"><div><small>${c.k}</small><b>${c.crest}${c.v}${c.fu ? '<i class="hfu">Fuerte</i>' : ""}</b><small>${c.sub ? c.sub + " · " : ""}valor desde cuota <b class="vok">${fmtDec(1 / c.p)}</b></small></div><span class="${c.p >= 0.6 ? "hi" : c.p >= 0.52 ? "md" : "lo"}">${Math.round(c.p * 100)}%${mark(c)}</span></div>`).join("")}
-    ${info(`Q3, Q4 y Final salen de tres cosas: las estadísticas de antes del partido, el ritmo y los puntos del 1er tiempo${rPace ? ` (${r1(poss1)} posesiones; esperábamos ${r1(P.poss / 2)})` : ""} y la línea en vivo de Kalshi (70% Kalshi, 30% nuestro cálculo). Nuestro cálculo está medido con 1,404 partidos: lo anotado en el 1er tiempo casi no se arrastra, y el que va perdiendo suele recuperar parte de la desventaja. "Fuerte" sale cuando nuestro cálculo se separa bastante de la línea de Kalshi. "Valor desde cuota" es lo mínimo que debe pagar para que convenga según nuestra probabilidad. Se congela al empezar el 3er cuarto.`, "¿Cómo se calcula?")}
-  </section>`;
+        <small>Hándicap del local (${esc(H)}).</small></details>`, info: info(`Q3, Q4 y Final salen de tres cosas: las estadísticas de antes del partido, el ritmo y los puntos del 1er tiempo${rPace ? ` (${r1(poss1)} posesiones; esperábamos ${r1(P.poss / 2)})` : ""} y la línea en vivo de Kalshi (70% Kalshi, 30% nuestro cálculo). Nuestro cálculo está medido con 1,404 partidos: lo anotado en el 1er tiempo casi no se arrastra, y el que va perdiendo suele recuperar parte de la desventaja. "Fuerte" sale cuando nuestro cálculo se separa bastante de la línea de Kalshi. "Valor desde cuota" es lo mínimo que debe pagar para que convenga según nuestra probabilidad. Se congela al empezar el 3er cuarto.`, "¿Cómo se calcula?") });
 }
 
 function renderGame() {

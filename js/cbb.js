@@ -225,7 +225,7 @@
     const ritmo = m.pace >= 72 ? "ritmo rápido" : m.pace <= 65 ? "ritmo lento" : "ritmo normal";
     return `<section class="nf-card"><div class="nf-match">${team(g.away, "visita")}<div class="nf-score">${score}</div>${team(g.home, g.neutral ? "sede neutral" : "local")}</div>${seg}${rows}${mitades(g, m)}
       <div class="nf-note">${ritmo} · ${Math.round(m.pace)} posesiones por equipo${g.venue ? " · " + e(g.venue) : ""}</div></section>${g.state === "pre" ? valor(g, v, pH, KM, L, "VALOR") : ""}
-      <div class="nf-frozen">🔒 ${g.state === "pre" ? "Antes del partido · se congela al iniciar y al final se marca ✓ / ✕" : `Análisis de antes del partido: se congeló al iniciar${fin ? " · ✓ / ✕ ya calificados" : " · se califica al terminar"}.`}</div>`;
+      <div class="nf-frozen">🔒 ${g.state === "pre" ? "Antes del partido · se congela al iniciar y al final se marca ✓ / ✕" : `Análisis de antes del partido: se congeló al iniciar${fin ? " · ✓ / ✕ ya calificados" : " · se califica al terminar"}.`}</div>${g.state !== "pre" && !enCal() ? descanso(g) : ""}`;
   }
 
   // ---- Partidos anteriores por día (data/registro/cbb_dias/), con el mismo calendario de la NBA y la NFL
@@ -241,8 +241,19 @@
   const suma = (r) => { r = r.filter(([x]) => x); return [r.filter(([x, p]) => (x > 0) === (p >= 0.5)).length, r.length]; };
   const cuenta = (g) => { const m = g.model, M = g.sh - g.sa, r = [[M, m.pWinHome]]; if (m.pCoverHome != null && m.spreadHome != null) r.push([M + m.spreadHome, m.pCoverHome]); if (m.pOver != null && m.total != null) r.push([g.sh + g.sa - m.total, m.pOver]); return suma(r); };
   const cuentaMT = (g) => { const h = g.half; if (!h) return null; const M = g.sh - g.sa, hm = (t) => t === g.home; return suma([[M, hm(h.win[0]) ? 1 : 0], [(hm(h.sp[0]) ? M : -M) + h.sp[1], 1], [(h.tot[1] === "o" ? 1 : -1) * (g.sh + g.sa - h.tot[0]), 1]]); };
+  // Los que acaban de terminar entran al calendario en ese momento; GitHub los guarda en su siguiente vuelta (cada 20 min)
+  function alDia() {
+    const H = {}; D.games.forEach((g) => { if (g.done && g.model) (H[+new Date(Date.parse(g.utc) - 288e5).toISOString().slice(0, 10).replace(/-/g, "")] ||= []).push(g); });
+    for (const k in H) {
+      if (!dia[k]) { if (ind[k]) { trae(k); continue; } dia[k] = { teams: {}, games: {} }; }
+      const Z = dia[k].games, falta = H[k].filter((g) => !Z[g.id]); if (!falta.length) continue;
+      falta.forEach((g) => { Z[g.id] = Object.assign({}, g, { date: +k, half: (D.half || {})[g.id] }); });
+      ind[k] = Object.values(Z).reduce((t, x) => { const c = cuenta(x); return [t[0] + c[0], t[1] + c[1], t[2] + 1]; }, [0, 0, 0]);
+    }
+  }
   function calView() {
     trae("indice"); if (!ind) return empty("Cargando los partidos anteriores…");
+    alDia();
     const dias = Object.keys(ind).map(Number).sort(); if (!dias.length) return empty("<b>Todavía no hay partidos guardados.</b><br>Cada partido se guarda solo al terminar, con su análisis de antes y el del medio tiempo.");
     if (!dias.includes(st.cDay)) { st.cDay = dias[dias.length - 1]; st.cGid = null; } const hoyD = st.cDay; trae(hoyD);
     const DD = dia[hoyD], larga = (k) => { const x = rdFmt(k, "long"); return x.charAt(0).toUpperCase() + x.slice(1); }, cls = (a) => (a && a[1] ? (a[0] / a[1] >= 0.5 ? "up" : "dn") : "");
@@ -270,9 +281,14 @@
   }
   function descanso(g) {
     const h = g.half || (D.half || {})[g.id]; if (!h) return "";
-    const s2 = `<div class="nf-qs" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>Final esperado<b>${Math.round((h.T - h.M) / 2)}–${Math.round((h.T + h.M) / 2)}</b></div><div>2ª mitad<b>${Math.round(h.T - h.a - h.h)} pts</b></div></div>`;
-    const pw = h.win[0] === g.home ? h.win[1] : 1 - h.win[1], pt = h.tot[1] === "o" ? h.tot[2] : 1 - h.tot[2], hs = h.sp[0] === g.home, x = hs ? -h.sp[1] : h.sp[1], src = h.k ? "Kalshi" : "línea de antes";
-    return `<section class="nf-card"><div class="nf-h"><b>Análisis IA al descanso</b><small>${h.a}–${h.h}${h.fijo ? " · congelado" : ""}</small></div>${filaG(g, pw)}${filaH(g, hs ? h.sp[2] : 1 - h.sp[2], x, `Hándicap · ${src}`)}${filaT(g, pt, h.tot[0], `Total · ${src}`)}${s2}</section>`;
+    const fin = !!g.done, M = g.sh - g.sa, T0 = g.sh + g.sa, r = (d) => (!fin ? null : d === 0 ? "push" : d > 0 ? "ok" : "ko"), nw = (x) => `<span class="nw">${x}</span>`, hm = (t) => t === g.home, lado = (t) => (hm(t) ? M : -M);
+    const FA = Math.round((h.T - h.M) / 2), FH = Math.round((h.T + h.M) / 2), q = g.lq || {}, R = (k) => (fin && (q[k] || []).length > 1 ? q[k][1] : null), ov = h.tot[1] === "o", x = hm(h.sp[0]) ? -h.sp[1] : h.sp[1];      // x: el local por más de x
+    const L = g.lines || {}, A = kMain(g, g.kalshi), t0 = A.tot ? A.tot.L : L.total, x0 = A.sp ? A.sp.x : L.spreadHome != null ? -L.spreadHome : null, fv = x >= 0 ? g.home : g.away, hc = (z) => (z == null ? null : hm(fv) ? -z : z), v = h.val;
+    return mtCard({ a: { ic: crest(g.away) }, h: { ic: crest(g.home) }, as: h.a, hs: h.h, fin: fin ? [g.sa, g.sh] : null, fijo: h.fijo, win: (fin ? M : h.M) >= 0 ? "h" : "a",
+      C: [["1ª mitad", [h.a], [h.h]], ["2ª mitad", [R("a"), FA - h.a], [R("h"), FH - h.h]], ["Final", [fin ? g.sa : null, FA], [fin ? g.sh : null, FH]]],
+      P: [{ k: "GANADOR", v: e(nm(h.win[0])), p: h.win[1], r: r(lado(h.win[0])) }, { k: "HÁNDICAP", v: `${e(nm(h.sp[0]))} ${nw(sg(h.sp[1]))}`, p: h.sp[2], r: r(lado(h.sp[0]) + h.sp[1]) }, { k: "TOTAL", v: `${ov ? "Más" : "Menos"} de ${nw(r1(h.tot[0]))}`, p: h.tot[2], r: r(ov ? T0 - h.tot[0] : h.tot[0] - T0) }],
+      te: FA + FH, nota: h.k ? "" : "Con la línea de antes del partido", kal: h.k ? { t: h.t, tot: [t0, h.tot[0]], hc: [crest(fv), e(T(fv).ab || nm(fv)), hc(x0), hc(x)] } : null,
+      val: v ? { ic: v.tm ? crest(v.tm) : '<i class="sg">Σ</i>', v: v.k === "T" ? `${v.o ? "Más" : "Menos"} de ${r1(v.x)}` : v.k === "G" ? `${e(nm(v.tm))} gana` : `${e(nm(v.tm))} ${sg(v.x)}`, p: v.p, kp: v.kp, odds: v.odds, r: r(v.k === "T" ? (v.o ? T0 - v.x : v.x - T0) : lado(v.tm) + (v.k === "G" ? 0 : v.x)), lim: "1.7 A 2.2" } : !fin && h.k && "val" in h ? "no" : null });
   }
   // Puntos de cada equipo: lo que lleva, lo que esperamos al final y el % para la línea de tu casa (− / + la cambian), igual que en la NBA
   function equipos(g, v, KL, mc) {

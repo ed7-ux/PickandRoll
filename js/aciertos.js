@@ -25,6 +25,34 @@ function pasadoHTML(c) {
     <div class="herosc"><div>${c.away[0]}<small>${c.away[1]}</small></div><b><span class="${hw ? "lost" : ""}">${c.sa}</span><i>–</i><span class="${hw ? "" : "lost"}">${c.sh}</span></b><div>${c.home[0]}<small>${c.home[1]}</small></div></div>
     <div class="pmenu">${c.secs.map(([k, l, v]) => `<button data-csec="${k}" aria-pressed="${k === c.sel}"><span>${l}</span><b class="${rdCls(v)}">${rdDe(v)}</b><i>${k === c.sel ? "●" : "›"}</i></button>`).join("")}</div></section>`;
 }
+// ---- Análisis IA al medio tiempo: la misma tarjeta para NBA, NFL y Colegial
+// o = { a, h: {ic, nm}, as, hs (al descanso), fin: [visita, local] | null, fijo, C: [[título, [real, IA] visita, [real, IA] local]], win: "a"|"h",
+//   P: [{k, v, p, r, fu}] (lo único que se califica en el "x de 3"), kal: {t, tot: [antes, ahora], hc: [escudo, nombre, antes, ahora]}, nota, mio, val, te, info }
+function mtCard(o) {
+  const cal = o.P.filter((x) => x.r === "ok" || x.r === "ko"), n = cal.filter((x) => x.r === "ok").length, bien = n * 2 >= cal.length, sgn = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v)), P100 = (p) => Math.max(1, Math.min(99, Math.round(p * 100)));
+  const res = (r) => (r ? `<em class="hres ${r}">${r === "ok" ? "✓ Se dio" : r === "ko" ? "✕ No se dio" : "= Se devuelve"}</em>` : "");
+  const tag = o.fin && cal.length ? `<span class="mtb ${bien ? "ok" : "ko"}" data-ac="${n}/${cal.length}">${n} de ${cal.length}${bien ? " ✓" : ""}</span>` : `<span class="mtb">${o.fin ? "Terminó" : o.fijo ? "Congelado" : "Descanso"}</span>`;
+  const cel = ([r, ia], w) => `<span class="${r == null ? "p" : "r"}${w ? " w" : ""}">${r == null ? ia : r}${r != null && ia != null ? `<small>IA ${ia}</small>` : ""}</span>`;
+  const fila = (t, i, lado) => `<b>${t.ic}</b>${o.C.map((c, k) => cel(c[i], k === o.C.length - 1 && o.win === lado)).join("")}`;
+  const aro = (p) => { const x = P100(p); return `<svg width="66" height="66" viewBox="0 0 64 64" role="img" aria-label="${x}%"><circle cx="32" cy="32" r="27" fill="none" stroke="#E3E6EB" stroke-width="6"/><circle cx="32" cy="32" r="27" fill="none" stroke="${p >= 0.6 ? "#15803D" : "#D97706"}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(1.696 * x).toFixed(1)} 170" transform="rotate(-90 32 32)"/><text x="32" y="37.5" text-anchor="middle" font-size="15.5" font-weight="700" font-family="Space Grotesk, Inter, sans-serif" fill="#0E1116">${x}%</text></svg>`; };
+  const pick = (x) => `<div class="mtp ${x.r || ""}"><small class="k">${x.k}</small>${aro(x.p)}<b>${x.v}</b><small>desde ${Math.max(1.01, 1 / x.p).toFixed(2)}</small>${res(x.r) || (x.fu ? '<em class="hres ok">Fuerte</em>' : "")}</div>`;
+  // Barra de movimiento: desde antes del partido hasta el descanso (inv: el hándicap más negativo es más favorito)
+  const mov = (lbl, a, b, f, inv) => {
+    if (a == null || b == null) return "";
+    const d = inv ? a - b : b - a, up = d > 0, c = d === 0 ? "flat" : up ? "up" : "dn", t = inv ? (up ? "Más favorito" : "Menos favorito") : up ? "Subió" : "Bajó";
+    return `<div class="mvbox"><div class="mvhd"><span>${lbl}</span><span class="mvtag ${c}">${d === 0 ? "= Igual" : `${up ? "▲" : "▼"} ${t} ${r1(Math.abs(d))}`}</span></div>
+      <div class="mvnum"><span>${f(a)} →</span><b class="${c}">${f(b)}</b><small>${d === 0 ? "sin cambio" : inv ? `${up ? "más" : "menos"} favorito` : `espera ${up ? "más" : "menos"} pts`}</small></div>
+      <div class="mvtr"><i class="${c}" style="${up ? "left" : "right"}:50%;width:${Math.min(48, Math.abs(d) * 4).toFixed(1)}%"></i><em></em></div><div class="mvlg"><span>▼ bajó</span><span>antes del partido</span><span>subió ▲</span></div></div>`;
+  };
+  const K = o.kal, barras = K ? (K.tot ? mov("Total", K.tot[0], K.tot[1], r1) : "") + (K.hc ? mov(`${K.hc[0]}Hándicap ${K.hc[1]}`, K.hc[2], K.hc[3], sgn, true) : "") : "", hora = K && K.t ? new Date(K.t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "";
+  const v = o.val, val = !v ? "" : v === "no" ? '<div class="mtv none"><div><span>★ VALOR</span></div><p>Sin valor por ahora.</p></div>'
+    : `<div class="mtv ${v.r || ""}"><div><span>★ VALOR · CUOTA ${v.lim}</span><span>+${Math.round((v.p - v.kp) * 100)} pts</span></div><p>${v.ic}<span><b>${v.v}</b><small>Paga <b>${(+v.odds).toFixed(2)}</b> · ${v.bk || "Kalshi"} ${P100(v.kp)}%</small></span><span class="x"><b>${P100(v.p)}%</b>${res(v.r)}</span></p></div>`;
+  return `<section class="mt"><header><div><b>Análisis IA al medio tiempo</b>${tag}</div><div class="s">${o.a.ic}<div><b>${o.as} – ${o.hs}</b>${o.fin ? `<small>Final ${o.fin[0]} – ${o.fin[1]}</small>` : ""}</div>${o.h.ic}</div></header>
+    <div class="mtc"><div class="mtq" style="grid-template-columns:30px repeat(${o.C.length},minmax(0,1fr))"><i></i>${o.C.map((c) => `<small class="${c[1][1] != null ? "pp" : ""}">${c[0]}</small>`).join("")}${fila(o.a, 1, "a")}${fila(o.h, 2, "h")}</div>
+    <div class="mt3">${o.P.map(pick).join("")}</div>${o.nota ? `<div class="mtn">${o.nota}</div>` : ""}
+    ${barras || o.mio ? `<div class="hlive"><div class="hlh"><b>${barras ? "Líneas en vivo · Kalshi" : "Kalshi sin línea en vivo"}</b><small>${barras ? hora || "al descanso" : "se usan las de antes del partido"}</small></div>${barras}${o.mio || ""}</div>` : ""}
+    ${val}<div class="mte">Total esperado<b>${o.te} pts</b></div>${o.info || ""}</div></section>`;
+}
 // Cuotas de un partido pasado: lo que dijo la IA contra las líneas finales de DraftKings y Kalshi. nm(equipo), escudo(equipo)
 function cuotasPasado(g, nm, escudo) {
   const L = g.lines || {}, m = g.model, K = g.kalshi || {}, RM = g.sh - g.sa, RT = g.sh + g.sa, O = L.open || {}, F = [];
