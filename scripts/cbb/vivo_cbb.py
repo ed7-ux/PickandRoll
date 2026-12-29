@@ -27,20 +27,22 @@ def save(path, data):
     os.replace(tmp, path)
 
 
-_nhl = [0]
+_otras = {"nhl": 0, "fut": 0}
 
 
 def con_nhl(V):
-    """La NHL en vivo (scripts/nhl/vivo_nhl.py) viaja dentro de este archivo: así el servidor web no necesita otra ruta. True si cambió."""
-    p = os.path.join(OUT_DIR, ".nhl_vivo.json")
-    try:
-        m = os.path.getmtime(p)
-        if m == _nhl[0] or time.time() - m > 12 * 3600:
-            return False
-        V["nhl"] = json.load(open(p)); _nhl[0] = m
-        return True
-    except Exception:  # noqa: BLE001  (sin NHL, Colegial sigue igual)
-        return False
+    """La NHL (scripts/nhl/vivo_nhl.py) y Kalshi de Fútbol (scripts/futbol/vivo_fut.py) viajan dentro de este archivo: así el servidor web no necesita otra ruta. True si algo cambió."""
+    ch = False
+    for k in _otras:
+        p = os.path.join(OUT_DIR, f".{k}_vivo.json")
+        try:
+            m = os.path.getmtime(p)
+            if m == _otras[k] or time.time() - m > 12 * 3600:
+                continue
+            V[k] = json.load(open(p)); _otras[k] = m; ch = True
+        except Exception:  # noqa: BLE001  (sin ellas, Colegial sigue igual)
+            continue
+    return ch
 
 
 def ya_corre():
@@ -193,8 +195,9 @@ def main():
                 lim = now - 50 * 60
                 out["reg"] = {k: r for k, r in ((k, [r for r in v if C.ts(r[0]) > lim]) for k, v in out["reg"].items()) if r}
                 out["half"] = {k: v for k, v in out["half"].items() if k in by}
-                if V.get("nhl"):
-                    out["nhl"] = V["nhl"]
+                for k in _otras:
+                    if V.get(k):
+                        out[k] = V[k]
                 con_nhl(out); save(OUT, out); V = out
             elif con_nhl(V):
                 V.setdefault("games", {}); save(OUT, V)

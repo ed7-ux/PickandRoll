@@ -75,6 +75,20 @@ def lanzar_nhl():
         pass
 
 
+def lanzar_futbol():
+    """Arranca (si no corre ya) Kalshi de Fútbol en vivo: scripts/futbol/vivo_fut.py deja .fut_vivo.json, que Colegial publica en su archivo."""
+    import subprocess
+    try:
+        os.kill(int(open("/tmp/pickroll-fut-vivo.pid").read().strip()), 0); return
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        with open("/tmp/pickroll-fut.log", "w") as lg:
+            subprocess.Popen([sys.executable, os.path.join(U.ROOT, "scripts", "futbol", "vivo_fut.py"), OUT_DIR], start_new_session=True, stdout=lg, stderr=lg, cwd="/tmp")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def lanzar_marcador_nba():
     """Arranca (si no corre ya) el marcador rápido de la NBA: scripts/marcador_nba.py deja nba_marcador.json cada ~5 s."""
     import subprocess
@@ -481,6 +495,7 @@ def main():
 if __name__ == "__main__":
     lanzar_colegial()
     lanzar_nhl()
+    lanzar_futbol()
     lanzar_marcador_nba()
     try:
         sys.exit(main())

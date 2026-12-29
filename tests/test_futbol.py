@@ -50,12 +50,12 @@ def get(u, **k):
     if "/propBets" in u:
         r = lambda i: {"$ref": f"http://x/athletes/{i}?lang=en"}  # noqa: E731
         return {"pageCount": 1, "items": [{"type": {"id": "152"}, "current": {"over": {"decimal": 1.7}}}, {"type": {"id": "152"}, "current": {"over": {"decimal": 2.1}}}, {"type": {"id": "257"}, "current": {"over": {"decimal": 1.8}, "target": {"value": 10.5}}}, {"type": {"id": "257"}, "current": {"over": {"decimal": 1.95}, "target": {"value": 10.5}}},
-                {"type": {"id": "266"}, "athlete": r(jug[H][0]), "current": {"over": {"decimal": 1.8}, "target": {"value": 3}}}, {"type": {"id": "230"}, "athlete": r(jug[H][0]), "current": {"over": {"decimal": 2.9}}}]}
+                {"type": {"id": "266"}, "athlete": r(jug[H][0]), "current": {"over": {"decimal": 1.8}, "target": {"value": 3}}}, {"type": {"id": "266"}, "athlete": r(jug[H][0]), "current": {"over": {"decimal": 1.3}, "target": {"value": 2}}}, {"type": {"id": "257"}, "current": {"over": {"decimal": 1.3}, "target": {"value": 8.5}}}, {"type": {"id": "257"}, "current": {"over": {"decimal": 3.3}, "target": {"value": 8.5}}}, {"type": {"id": "230"}, "athlete": r(jug[H][0]), "current": {"over": {"decimal": 2.9}}}]}
     return {}
-C.U.get = get
+C.U.get = get; C.time.sleep = lambda s: None
 C.main(); d = json.load(open(C.OUT)); g = d["games"][0]
 assert g["lines"]["h"] == 2.1 and g["lines"]["cl"] == 10.5 and g["lines"]["si"] == 1.7 and g["ali"] and g["state"] == "pre" and len(d["hist"]["77"]) == 2
-p = next(x for x in g["pl"]["h"] if x["i"] == jug[H][0]); assert p["st"] == 2 and p["o"] == {"s": [3, 1.8], "g": 2.9} and sum(x["st"] == 2 for x in g["pl"]["h"]) == 11 and any(x["st"] == 0 for x in g["pl"]["h"])
+p = next(x for x in g["pl"]["h"] if x["i"] == jug[H][0]); assert p["st"] == 2 and p["o"] == {"s": {"3": 1.8, "2": 1.3}, "g": 2.9} and sum(x["st"] == 2 for x in g["pl"]["h"]) == 11 and any(x["st"] == 0 for x in g["pl"]["h"])
 antes = json.dumps(g["model"]); C.main(); assert len(json.load(open(C.OUT))["hist"]["77"]) == 2                 # si la cuota no cambia no se repite
 E.update(state="in", sh=1); C.main(); g = json.load(open(C.OUT))["games"][0]; assert json.dumps(g["model"]) == antes and g["sh"] == 1      # congelado
 E.update(state="post", sh=2, sa=1); C.main(); g = json.load(open(C.OUT))["games"][0]; assert json.dumps(g["model"]) == antes and g["box"]["h"]["c"] == 7 and g["box"]["h"]["pos"] == 51
@@ -64,4 +64,17 @@ ind = json.load(open(os.path.join(C.DIAS, "indice.json"))); v = next(iter(ind.va
 r2 = json.load(open(C.RAT))["eng.1"]; assert r2["hechos"][-1] == "77" and r2["J"][jug[H][0]]["u"][-1][1:] == [60, 1, 2, 0, 1]
 C.main(); r3 = json.load(open(C.RAT))["eng.1"]; assert r3["J"][jug[H][0]] == r2["J"][jug[H][0]]               # no aprende dos veces
 C.U.get = lambda *a, **k: None; C.main(); assert len(json.load(open(C.OUT))["games"]) == 1                      # ESPN caído: se queda lo último
+
+# 4) Kalshi: reconoce a los equipos aunque escriba distinto y no los cruza
+import kalshi as K0  # noqa: E402
+mk = lambda tail, c, n, p, ser="GAME", s=None: {"event_ticker": f"KXEPL{ser}-{tail}", "ticker": f"KXEPL{ser}-{tail}-{c}", "yes_sub_title": n, "yes_bid_dollars": str(p - .01), "yes_ask_dollars": str(p + .01), "volume_fp": "900", "floor_strike": s}  # noqa: E731
+D29 = "26DEC29"
+X = {"KXEPLGAME": [mk(D29 + "EVEMCI", *z) for z in (("EVE", "Everton", .2), ("MCI", "Manchester City", .58), ("TIE", "Tie", .23))] + [mk(D29 + "TOTBRI", *z) for z in (("TOT", "Tottenham", .32), ("BRI", "Brighton", .42), ("TIE", "Tie", .27))] + [mk(D29 + "MUNNFO", *z) for z in (("MUN", "Manchester United", .5), ("NFO", "Nottingham Forest", .25), ("TIE", "Tie", .25))] + [mk(D29 + "AAABBB", *z) for z in (("AAA", "Otro Raro", .5), ("BBB", "Nadie Mas", .25), ("TIE", "Tie", .25))],
+     "KXEPLTOTAL": [mk(D29 + "EVEMCI", "3", "Over 2.5", .57, "TOTAL", 2.5)], "KXEPLBTTS": [mk(D29 + "EVEMCI", "BTTS", "Both", .55, "BTTS")],
+     "KXLIGAPORTUGALGAME": [mk(D29 + "GILGUI", *z) for z in (("GIL", "Vicente Barcelos", .4), ("GUI", "Guimaraes", .3), ("TIE", "Tie", .3))]}
+K0._markets = lambda s: X.get(s, [])
+TM = {str(i): {"n": n, "short": s} for i, (n, s) in enumerate((("Everton", "Everton"), ("Manchester City", "Man City"), ("Tottenham Hotspur", "Spurs"), ("Brighton & Hove Albion", "Brighton"), ("Manchester United", "Man Utd"), ("Nottingham Forest", "Nottm Forest"), ("Gil Vicente", "Gil Vicente"), ("Vitória de Guimarães", "Vitória"), ("Hull City", "Hull"), ("Leeds United", "Leeds")))}
+GG = [{"id": f"k{i}", "lg": lg, "utc": "2026-12-29T20:15Z", "home": str(h), "away": str(a)} for i, (lg, h, a) in enumerate((("eng.1", 0, 1), ("eng.1", 2, 3), ("eng.1", 4, 5), ("eng.1", 8, 9), ("por.1", 6, 7)))]
+dg = {}; k = C.kalshi(GG, TM, dg); assert set(k) == {"k0", "k1", "k2", "k4"}, (k, dg)
+assert k["k0"]["win"][2] > .5 and k["k0"]["total"] == [[2.5, .57, 900]] and k["k0"]["si"] == .55 and k["k2"]["win"][0] == .5 and k["k4"]["win"][0] == .4 and dg["eng.1"]["faltan"] == ["Otro Raro / Nadie Mas"]
 print("Fútbol: OK")

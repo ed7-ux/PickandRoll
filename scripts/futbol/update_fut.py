@@ -6,7 +6,7 @@
   - todo se congela al empezar y se califica al terminar (data/registro/fut_dias)
   - fuerza de equipos y jugadores, que aprende sola con cada partido (data/fut_ratings.json)
 """
-import json, os, re, sys, time
+import difflib, json, os, re, sys, time, unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
@@ -22,6 +22,7 @@ DIAS = os.path.join(ROOT, "data", "registro", "fut_dias")
 SITE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 CORE = "https://sports.core.api.espn.com/v2/sports/soccer/leagues"
 log = U.log
+K_SERIES = {"eng.1": "KXEPL", "eng.2": "KXEFLCHAMPIONSHIP", "por.1": "KXLIGAPORTUGAL"}      # Kalshi: + GAME, TOTAL, BTTS
 PROPS = {"266": "s", "267": "t", "230": "g"}                   # tiros, tiros a puerta, anota
 
 
@@ -83,7 +84,7 @@ def leer(ev, lg, teams):
         return None
     for x in S.values():
         t = x["team"]; rec = next((r.get("summary") for r in x.get("records") or [] if r.get("type") == "total"), "")
-        teams[t["id"]] = {"ab": t.get("abbreviation") or "", "short": t.get("shortDisplayName") or t.get("displayName"), "color": "#" + (t.get("color") or "0E1116"), "alt": "#" + (t.get("alternateColor") or "FFFFFF"), "logo": t.get("logo") or "", "rec": rec}
+        teams[t["id"]] = {"ab": t.get("abbreviation") or "", "short": (t.get("shortDisplayName") or t.get("displayName") or "").strip(), "n": t.get("displayName") or "", "color": "#" + (t.get("color") or "0E1116"), "alt": "#" + (t.get("alternateColor") or "FFFFFF"), "logo": t.get("logo") or "", "rec": rec}
     st = c.get("status") or ev.get("status") or {}; ty = st.get("type") or {}
     return {"id": str(ev["id"]), "lg": lg, "utc": ev.get("date"), "home": S["home"]["team"]["id"], "away": S["away"]["team"]["id"], "state": ty.get("state"), "done": bool(ty.get("completed")), "tname": ty.get("name") or "",
             "sh": entero(S["home"].get("score")), "sa": entero(S["away"].get("score")), "period": st.get("period") or 0, "clock": str(st.get("displayClock") or ""), "lines": cuotas(c)}
@@ -147,7 +148,7 @@ def aprender(R, lg, hoy):
 
 # ---------------------------------------------------------------- cuotas extra de DraftKings
 def extras(lg, gid):
-    """({si, no, cl, cmas, cmenos}, {jugador: {s: [n, cuota], t: [n, cuota], g: cuota}})"""
+    """({si, no, cl, cmas, cmenos}, {jugador: {s: {n: cuota}, t: {n: cuota}, g: cuota}})"""
     E, J, dos, p = {}, {}, {"152": [], "257": []}, 1
     while p < 4:
         j = U.get(f"{CORE}/{lg}/events/{gid}/competitions/{gid}/odds/100/propBets?limit=1000&page={p}", tries=2, timeout=30) or {}
@@ -158,15 +159,97 @@ def extras(lg, gid):
             if t in dos:
                 dos[t].append((o, n))
             elif t in PROPS and x.get("athlete"):
-                i = x["athlete"]["$ref"].split("?")[0].rsplit("/", 1)[-1]; J.setdefault(i, {})[PROPS[t]] = round(o, 2) if t == "230" else [int(n or 1), round(o, 2)]
+                i = x["athlete"]["$ref"].split("?")[0].rsplit("/", 1)[-1]; q = J.setdefault(i, {})
+                if t == "230":
+                    q["g"] = round(o, 2)
+                else:
+                    q.setdefault(PROPS[t], {})[str(int(n or 1))] = round(o, 2)
         if p >= (j.get("pageCount") or 1):
             break
         p += 1
     if len(dos["152"]) == 2:
         E["si"], E["no"] = dos["152"][0][0], dos["152"][1][0]
-    if len(dos["257"]) == 2 and dos["257"][0][1] == dos["257"][1][1]:
-        E["cl"], E["cmas"], E["cmenos"] = dos["257"][0][1], dos["257"][0][0], dos["257"][1][0]
+    por = {}                                                   # antes del partido vienen varias líneas de esquinas: la más pareja
+    for o, n in dos["257"]:
+        por.setdefault(n, []).append(o)
+    b = min(((abs(1 / v[0] - 1 / v[1]), n, v) for n, v in por.items() if n and len(v) == 2), default=None)
+    if b:
+        E["cl"], E["cmas"], E["cmenos"] = b[1], b[2][0], b[2][1]
     return E, J
+
+
+# ---------------------------------------------------------------- Kalshi
+def limpio(s):
+    s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode().lower().replace("utd", "united").replace("nottm", "nottingham")
+    return " ".join(w for w in re.sub(r"[^a-z ]", " ", s).split() if w not in ("fc", "cf", "afc", "sc", "cd", "sl", "cp", "city", "town", "united", "the", "de", "do", "da"))
+
+
+def parecido(a, t):
+    """0 a 1: qué tanto se parece el nombre de Kalshi al del equipo de ESPN"""
+    a = limpio(a); m = 0
+    for b in (limpio(t.get("n")), limpio(t.get("short"))):
+        if a and b:
+            x, y = set(a.split()), set(b.split()); m = max(m, difflib.SequenceMatcher(None, a, b).ratio(), .95 if x <= y or y <= x else 0)
+    return m
+
+
+def kalshi(games, teams, diag=None):
+    """{id: {win: [local, empate, visita], total: [[línea, p, vol]], si: p}}"""
+    import kalshi as K
+    out = {}
+    for lg, base in K_SERIES.items():
+        L = [g for g in games if g["lg"] == lg]
+        if not L:
+            continue
+        try:
+            ms = K._markets(base + "GAME")
+        except Exception as e:  # noqa: BLE001
+            log(f"   Kalshi {lg}:", type(e).__name__); continue
+        ev, por, malos = {}, {}, []
+        for m in ms:
+            por.setdefault((m.get("event_ticker") or "").split("-")[-1], []).append(m)
+        for tail, M_ in por.items():
+            eq = [(m.get("yes_sub_title") or "", m) for m in M_ if not re.search(r"^(tie|draw)", (m.get("yes_sub_title") or "").strip(), re.I) and not (m.get("ticker") or "").endswith(("-TIE", "-DRAW"))]
+            if len(eq) != 2:
+                continue
+            c = []
+            for g in L:
+                if (datetime.fromtimestamp(ts(g["utc"]), timezone.utc) - timedelta(hours=5)).strftime("%y%b%d").upper() != tail[:7]:
+                    continue
+                for i, j in ((0, 1), (1, 0)):
+                    a, b = parecido(eq[i][0], teams[g["home"]]), parecido(eq[j][0], teams[g["away"]]); c.append((max(a, b) + .5 * min(a, b), max(a, b), g, i, j))
+            c.sort(key=lambda x: -x[0])
+            if not c or c[0][1] < .72 or (len(c) > 1 and c[1][2] is not c[0][2] and c[0][0] - c[1][0] < .1):
+                if c:
+                    malos.append(" / ".join(x[0] for x in eq))
+                continue
+            _, _, g, i, j = c[0]; tie = next((m for m in M_ if m not in (eq[0][1], eq[1][1])), None); p = [K._mid(eq[i][1]), K._mid(tie) if tie else None, K._mid(eq[j][1])]; ev[tail] = g["id"]
+            if None not in p and .85 < sum(p) < 1.15:
+                out[g["id"]] = {"win": [round(x / sum(p), 3) for x in p]}
+        n = {}
+        for kind in ("TOTAL", "BTTS"):
+            time.sleep(1.2)
+            try:
+                mk = K._markets(base + kind)
+            except Exception as e:  # noqa: BLE001
+                n[kind] = type(e).__name__; continue
+            n[kind] = len(mk)
+            for m in mk:
+                i = ev.get((m.get("event_ticker") or "").split("-")[-1]); p = K._mid(m)
+                if not i or p is None:
+                    continue
+                if kind == "TOTAL" and m.get("floor_strike") is not None:
+                    out.setdefault(i, {}).setdefault("total", []).append([float(m["floor_strike"]), p, K._vol(m)])
+                elif kind == "BTTS":
+                    out.setdefault(i, {})["si"] = p
+        log(f"   Kalshi {LIGAS.get(lg, lg)}: {len(por)} partidos, {len(ev)} reconocidos" + (f" · sin reconocer: {', '.join(malos[:4])}" if malos else ""))
+        if diag is not None:
+            diag[lg] = {"partidos": len(por), "reconocidos": len(ev), "faltan": malos[:8], **n}
+        time.sleep(1.2)
+    for o in out.values():
+        if "total" in o:
+            o["total"] = sorted(sorted(o["total"], key=lambda r: abs(r[1] - .5))[:6])
+    return out
 
 
 # ---------------------------------------------------------------- jugadores
@@ -216,7 +299,7 @@ def guardar_dias(games, teams):
         for g in L:
             if g["id"] in D["games"]:
                 continue
-            x = {k: g.get(k) for k in ("id", "lg", "utc", "home", "away", "state", "done", "sh", "sa", "period", "lines", "model", "box")}
+            x = {k: g.get(k) for k in ("id", "lg", "utc", "home", "away", "state", "done", "sh", "sa", "period", "lines", "model", "box", "kalshi")}
             x["pl"] = {k: [{q: v for q, v in j.items() if q != "u"} for j in g["pl"][k] if j.get("r")] for k in "ha"} if g.get("pl") else None
             D["games"][g["id"]] = x
             for t in (g["home"], g["away"]):
@@ -291,13 +374,19 @@ def main():
             games.append(g)
     if not games:
         log("Fútbol: sin partidos"); return
-    escribe(RAT, RR)
+    escribe(RAT, RR); diag, kal = {}, {}
+    try:
+        kal = kalshi([g for g in games if g["state"] == "pre"], teams, diag)
+    except Exception as e:  # noqa: BLE001  (sin Kalshi sigue todo igual)
+        log("   Kalshi fútbol: error", type(e).__name__, e)
+    for g in games:
+        g["kalshi"] = kal.get(g["id"]) or (old.get(g["id"]) or {}).get("kalshi")
     try:
         guardar_dias(games, teams)
     except Exception as e:  # noqa: BLE001
         log("   Fútbol historial: error", type(e).__name__, e)
     ids = {g["id"] for g in games}; usa = {t for g in games for t in (g["home"], g["away"])}; games.sort(key=lambda g: (g["utc"], g["id"]))
-    escribe(OUT, {"updated": U.now_iso(), "ligas": LIGAS, "teams": {k: v for k, v in teams.items() if k in usa}, "games": games, "hist": {k: v for k, v in hist.items() if k in ids}})
+    escribe(OUT, {"updated": U.now_iso(), "ligas": LIGAS, "teams": {k: v for k, v in teams.items() if k in usa}, "games": games, "kalshiUpdated": U.now_iso() if kal else prev.get("kalshiUpdated"), "kd": diag, "hist": {k: v for k, v in hist.items() if k in ids}})
     log(f"Fútbol: {len(games)} partidos · {sum(1 for g in games if (g.get('lines') or {}).get('h'))} con cuota · {os.path.getsize(OUT) // 1024} KB")
 
 

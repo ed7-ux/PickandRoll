@@ -62,7 +62,7 @@
     if (!n && !D && window.caches) { try { const c = await caches.match("data/futbol.json"); if (c) n = await c.json(); } catch (x) { /* sin copia */ } }
     if (!n) return !!D;
     const old = new Map((D ? D.games : []).map((g) => [g.id, g]));
-    for (const g of n.games) { const o = old.get(g.id); if (o && avance(o) >= avance(g) && o.state !== "pre") for (const k of ["state", "done", "sh", "sa", "period", "clock", "tname", "vT", "box", "rojas"]) if (o[k] != null && !(k === "box" && g.box && g.done)) g[k] = o[k]; }
+    for (const g of n.games) { const o = old.get(g.id); if (o && avance(o) >= avance(g) && o.state !== "pre") for (const k of ["state", "done", "sh", "sa", "period", "clock", "tname", "vT", "box", "rojas", "kv", "kvT"]) if (o[k] != null && !(k === "box" && g.box && g.done)) g[k] = o[k]; }
     D = n; return true;
   }
   // Marcadores de la liga que estás viendo: cada minuto si hay partidos cerca o en juego
@@ -73,6 +73,12 @@
       (x.events || []).forEach((ev) => { const g = D.games.find((q) => q.id === String(ev.id)), c = (ev.competitions || [])[0]; if (!g || !c) return; const s = c.status || ev.status || {}, ty = s.type || {}, S = {}; (c.competitors || []).forEach((k) => { S[k.homeAway] = k; }); if (ty.state && ty.state !== "pre" && S.home && S.away) pon(g, { ev, state: ty.state, done: !!ty.completed, sh: +S.home.score || 0, sa: +S.away.score || 0, period: +s.period || 0, clock: String(s.displayClock || ""), tname: ty.name || "" }); });
     }
     pantalla();
+  }
+  // Kalshi en vivo: lo manda la VPS dentro del archivo de Colegial
+  async function kalshiVivo() {
+    if (!on || !D || document.hidden || !D.games.some((g) => !g.done && mins(g) < 5 && mins(g) > -200)) return;
+    const x = await j("https://api.cubehero.us/cbb_vivo.json?_=" + Date.now()), V = x && x.fut; if (!V || !V.games || Date.now() - Date.parse(V.updated) > 3e5) return;
+    let ch = false; for (const g of D.games) { const k = V.games[g.id]; if (k && !g.done) { ch = ch || JSON.stringify(k) !== JSON.stringify(g.kv); g.kv = k; g.kvT = Date.parse(V.updated); } } if (ch) pantalla();
   }
   let R = null;
   const rp = () => R || (R = rapido({
@@ -90,9 +96,9 @@
       if (deLiga().some((g) => g.state === "in")) st.tab = "live";
       elige(); if (on) render(); marcadores();
       if (!timers) {
-        timers = true; setInterval(marcadores, 6e4); setInterval(() => rp().pulso(), 2e3);
+        timers = true; setInterval(marcadores, 6e4); setInterval(kalshiVivo, 3e4); kalshiVivo(); setInterval(() => rp().pulso(), 2e3);
         setInterval(async () => { if (on && !escribiendo() && document.visibilityState === "visible") { await load(); pantalla(); } }, 3e5);
-        const wake = () => { if (on && document.visibilityState === "visible") { marcadores(); rp().ya(); } }; document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
+        const wake = () => { if (on && document.visibilityState === "visible") { marcadores(); kalshiVivo(); rp().ya(); } }; document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
       }
     })();
     return loading;
@@ -119,19 +125,20 @@
     const h = [T(g.home).color, T(g.home).alt, "#2563EB"].find(ok), a = [T(g.away).color, T(g.away).alt, "#EA580C", "#0D9488"].find((c) => ok(c) && dist(rgb(c), rgb(h)) >= 110) || "#0D9488"; return [h, a];
   }
   const barra = (g, q) => { const c = colores(g); return `<div class="ft3b"><i style="flex:${pc(q[0])};background:${c[0]}"></i><i style="flex:${pc(q[1])};background:#8A93A1"></i><i style="flex:${pc(q[2])};background:${c[1]}"></i></div>`; };
-  const tresHTML = (g, q, o, w) => `<div class="ft3">${[nm(g.home), "Empate", nm(g.away)].map((n, i) => `<div class="${w == null ? "" : i === w ? "ok" : "no"}"><b>${pc(q[i])}%</b><span>${e(n)}</span>${o && o[i] ? `<span>${cta(o[i])}</span>` : ""}</div>`).join("")}</div>${barra(g, q)}`;
+  const tresHTML = (g, q, o, w, kw) => `<div class="ft3">${[nm(g.home), "Empate", nm(g.away)].map((n, i) => `<div class="${w == null ? "" : i === w ? "ok" : "no"}"><b>${pc(q[i])}%</b><span>${e(n)}</span>${o && o[i] ? `<span>${cta(o[i])}</span>` : ""}${kw ? `<span class="ftkl">Kalshi ${pc(kw[i])}%</span>` : ""}</div>`).join("")}</div>${barra(g, q)}`;
 
   // ---------------------------------------------------------------- Análisis IA · Partido
+  const kTxt = (p, si) => (p == null ? "" : ` · <span class="ftkl">Kalshi ${pc(si ? p : 1 - p)}%</span>`), kTot = (K, L, o) => { const r = ((K || {}).total || []).find((x) => x[0] === L); return kTxt(r && r[1], o); };
   // Esquinas esperadas en entero, siempre del mismo lado que el pick
   const esq = (m) => { const x = Math.round(m.ce[0] + m.ce[1]); return m.pc >= 0.5 ? Math.max(x, Math.floor(m.cl) + 1) : Math.min(x, Math.ceil(m.cl) - 1); };
   function partido(g) {
     const m = g.model, L = g.lines || {}, fin = g.done, t = g.sh + g.sa, c = fin && g.box ? g.box.h.c + g.box.a.c : null, w = mejor(m.p), res = (x, L_, o) => (x == null ? null : x === L_ ? "push" : x > L_ === o ? "ok" : "ko");
     const team = (a, l) => `<div class="nf-team">${crest(a, "l")}<b>${e(nm(a))}</b><span>${e(T(a).rec || "")}${T(a).rec ? " · " : ""}${l}</span></div>`, score = fin ? `<b>${g.sh} – ${g.sa}</b><span>final · esperábamos ${m.marc.join("–")}</span>` : `<b>${m.marc.join(" – ")}</b><span>marcador esperado</span>`;
     const o = m.pOver >= 0.5, b = m.btts >= 0.5, k = m.pc >= 0.5, gano = w === 1 ? "Empate" : `${e(nm(w ? g.away : g.home))} gana`;
-    return `<section class="nf-card"><div class="nf-match">${team(g.home, "local")}<div class="nf-score">${score}</div>${team(g.away, "visita")}</div>${tresHTML(g, m.p, [L.h, L.d, L.a], fin ? cual(g.sh, g.sa) : null)}
+    return `<section class="nf-card"><div class="nf-match">${team(g.home, "local")}<div class="nf-score">${score}</div>${team(g.away, "visita")}</div>${tresHTML(g, m.p, [L.h, L.d, L.a], fin ? cual(g.sh, g.sa) : null, (g.kalshi || {}).win)}
       ${fin ? row(w === 1 ? sum : crest(w ? g.away : g.home), "Ganador", gano, "", m.p[w], chip(w === cual(g.sh, g.sa) ? "ok" : "ko")) : ""}
-      ${row(sum, `Total · esperamos ${m.marc[0] + m.marc[1]}`, `${o ? "Más" : "Menos"} de ${r1(m.total)} goles`, cta(o ? L.over : L.under), o ? m.pOver : 1 - m.pOver, fin ? chip(res(t, m.total, o)) : "")}
-      ${row(sum, "Ambos anotan", b ? "Sí" : "No", cta(b ? L.si : L.no), b ? m.btts : 1 - m.btts, fin ? chip((g.sh > 0 && g.sa > 0) === b ? "ok" : "ko") : "")}
+      ${row(sum, `Total · esperamos ${m.marc[0] + m.marc[1]}`, `${o ? "Más" : "Menos"} de ${r1(m.total)} goles`, cta(o ? L.over : L.under) + kTot(g.kalshi, m.total, o), o ? m.pOver : 1 - m.pOver, fin ? chip(res(t, m.total, o)) : "")}
+      ${row(sum, "Ambos anotan", b ? "Sí" : "No", cta(b ? L.si : L.no) + kTxt((g.kalshi || {}).si, b), b ? m.btts : 1 - m.btts, fin ? chip((g.sh > 0 && g.sa > 0) === b ? "ok" : "ko") : "")}
       ${row(sum, `Tiros de esquina · esperamos ${esq(m)}`, `${k ? "Más" : "Menos"} de ${r1(m.cl)}`, cta(k ? L.cmas : L.cmenos), k ? m.pc : 1 - m.pc, c == null ? "" : chip(res(c, m.cl, k)))}</section>
       <div class="nf-frozen">🔒 ${g.state === "pre" ? "Se congela al iniciar y al final se marca ✓ / ✕" : `Análisis de antes del partido: se congeló al iniciar${fin ? " · ✓ / ✕ ya calificados" : ""}.`}</div>`;
   }
@@ -140,16 +147,16 @@
   const KS = { s: ["Tiros", "tiro", "tiros", 0, 1], t: ["A puerta", "tiro a puerta", "tiros a puerta", 1, 2], g: ["Gol", "gol", "goles", 2, 3] };
   function props(g) {
     const P = g.pl || {}, lado = (P[st.lado] || []).length ? st.lado : "h", L = P[lado] || []; if (!L.length) return empty("<b>Todavía no hay jugadores para este partido.</b><br>Aparecen solos cuando se acerca.");
-    const p = L.find((x) => x.i === st.pid) || L[0], k = st.k, [tit, uno, var_, ix, iu] = KS[k], fin = g.done, real = fin && p.r ? p.r[ix + 1] : null, qs = k === "g" ? [p.g] : p[k], dk = (p.o || {})[k], O = k === "g" ? (dk ? { 1: dk } : {}) : dk ? { [dk[0]]: dk[1] } : {};
-    // línea de la gráfica: la de la casa o la más pareja
-    const ln = k === "g" ? 1 : dk ? dk[0] : qs.reduce((m, x, i) => (Math.abs(x - 0.55) < Math.abs(qs[m - 1] - 0.55) ? i + 1 : m), 1), V = (p.u || []).map((u) => u[iu]), mx = Math.max(ln + 1, ...V, 1), sale = V.filter((v) => v >= ln).length;
+    const p = L.find((x) => x.i === st.pid) || L[0], k = st.k, [tit, uno, var_, ix, iu] = KS[k], fin = g.done, real = fin && p.r ? p.r[ix + 1] : null, qs = k === "g" ? [p.g] : p[k], dk = (p.o || {})[k], O = k === "g" ? (dk ? { 1: dk } : {}) : Array.isArray(dk) ? { [dk[0]]: dk[1] } : dk || {};
+    // línea de la gráfica: la más pareja
+    const ln = k === "g" ? 1 : qs.reduce((m, x, i) => (Math.abs(x - 0.5) < Math.abs(qs[m - 1] - 0.5) ? i + 1 : m), 1), V = (p.u || []).map((u) => u[iu]), mx = Math.max(ln + 1, ...V, 1), sale = V.filter((v) => v >= ln).length;
     const eqs = `<div class="nf-seg two" role="group" aria-label="Equipo">${[["h", g.home], ["a", g.away]].map(([x, t]) => `<button data-fl="${x}" aria-pressed="${x === lado}">${crest(t, "s")}${e(nm(t))}</button>`).join("")}</div>`;
     const op = (f, t) => { const a = L.filter(f); return a.length ? `<optgroup label="${t}">${a.map((x) => `<option value="${x.i}" data-t="${r1(x.mu[0])} tiros"${x === p ? " selected" : ""}>${e(x.n)}</option>`).join("")}</optgroup>` : ""; };
     const sel = `<label class="sr" for="ftP">Jugador</label><div class="nf-gsel"><select id="ftP">${op((x) => x.st, g.ali ? "Titulares" : "Titulares probables")}${op((x) => !x.st, g.ali ? "Suplentes" : "Suelen entrar de cambio")}</select></div>`;
     const Q = { A: "Mediocampista ofensivo", D: "Defensa", M: "Mediocampista", F: "Delantero" }[p.q] || "", est = fin ? (p.r ? [`Jugó ${p.r[0]} min`, "ok"] : ["No jugó", "no"]) : p.st === 2 ? ["Titular ✓", "ok"] : p.st === 1 ? ["Probable", "pr"] : ["Suplente", "no"];
     const chips = `<div class="ftk">${Object.entries(KS).map(([x, v]) => `<button data-fk="${x}" aria-pressed="${x === k}"><span>${v[0]}</span><b>${x === "g" ? pc(p.g) + "%" : r1(p.mu[v[3]])}</b></button>`).join("")}</div>`;
     const graf = V.length ? `<section class="nf-card"><div class="nf-h"><b>${tit}</b><small>${ln > 1 ? `${ln} o más` : `al menos 1`} en <b class="${sale * 2 >= V.length ? "up" : "dn"}">${sale} de ${V.length}</b></small></div><div class="ftg" style="grid-template-columns:repeat(${V.length},minmax(0,1fr))">${V.map((v) => `<div class="${v >= ln ? "s" : "n"}"><b>${v}</b><i style="height:${Math.max(3, Math.round(v / mx * 92))}px"></i></div>`).join("")}<hr style="bottom:${Math.round((ln - 0.5) / mx * 92)}px"></div><div class="ftgx"><span>hace ${V.length} partidos</span><span>último</span></div></section>` : "";
-    const lin = qs.map((q, i) => [i + 1, q]).filter(([n, q]) => n === 1 || q >= 0.04 || O[n]).map(([n, q]) => { const o = O[n], bien = o && o * q >= 1, r = real == null ? "" : `<em class="${real >= n ? "up" : "dn"}">${real >= n ? "✓" : "✕"}</em>`; return `<div class="ftl${bien ? " bien" : ""}"><b>${k === "g" ? "Anota" : `${n} o más`}${r}</b><span>${o ? `DK <b>${f2(o)}</b> · ` : ""}mínima <b>${minima(q)}</b></span><strong class="${q >= 0.55 ? "up" : q >= 0.4 ? "mid" : ""}">${pc(q)}%</strong></div>`; }).join("");
+    const lin = qs.map((q, i) => [i + 1, q]).filter(([n, q]) => n === 1 || q >= 0.04).map(([n, q]) => { const o = O[n], bien = o && q >= 0.3 && o * q >= 1.05, r = real == null ? "" : `<em class="${real >= n ? "up" : "dn"}">${real >= n ? "✓" : "✕"}</em>`; return `<div class="ftl${bien ? " bien" : ""}"><b>${k === "g" ? "Anota" : `${n} o más`}${r}</b><span>${o ? `DK <b>${f2(o)}</b> · ` : ""}mínima <b>${minima(q)}</b></span><strong class="${q >= 0.55 ? "up" : q >= 0.4 ? "mid" : ""}">${pc(q)}%</strong></div>`; }).join("");
     return `<section class="nf-card">${eqs}${sel}<div class="ftp"><div><small>${Q}${p.st && !fin ? ` · unos ${p.mn} min` : ""}</small></div><span class="${est[1]}">${est[0]}</span></div>${chips}</section>${graf}
       <section class="nf-card"><div class="nf-h"><b>${k === "g" ? "¿Anota?" : `¿Cuántos ${var_}?`}</b>${real != null ? `<small>hizo <b style="color:var(--txt)">${real}</b></small>` : ""}</div>${lin}<div class="nf-note" style="text-align:left"><b>Mínima</b> es la cuota desde la que ya paga lo justo. Si tu casa da menos, está cara.</div></section>
       <div class="nf-frozen">🔒 ${g.state === "pre" ? (g.ali ? "Con la alineación confirmada · se congela al iniciar" : "Cambia cuando sale la alineación, cerca de 1 hora antes") : "Análisis de antes del partido: se congeló al iniciar."}</div>`;
@@ -186,17 +193,20 @@
     const m = g.model, B = g.box, ro = B && B.h ? [B.h.ro || 0, B.a.ro || 0] : g.rojas || [0, 0], mn = descansa(g) ? 45 : Math.min(90, minuto(g)), q = quedan(mn, ro[0], ro[1]), rh = m.mh * q[0], ra = m.ma * q[1], Z = tabla(rh, ra, g.sh, g.sa), van = g.sh + g.sa;
     let L = van + 0.5; for (let x = van + 0.5; x < van + 5; x++) if (Math.abs(mas(Z, x) - 0.5) < Math.abs(mas(Z, L) - 0.5)) L = x;
     const r = rh + ra, no = Math.exp(-r), sig = [(1 - no) * rh / (r || 1), (1 - no) * ra / (r || 1), no];
-    return { mn, T: Z, p: tres(Z), L, pO: mas(Z, L), b: ambos(Z), sig, ro, fr: Math.max(0, 1 - mn / 93) };
+    // En juego manda Kalshi (70%) y lo nuestro pesa 30%, igual que en las otras ligas
+    const K = g.kv && Date.now() - (g.kvT || 0) < 3e5 ? g.kv : {}, mz = (a, b) => 0.3 * a + 0.7 * b, tot = (K.total || []).filter((x) => x[0] > van && Math.abs(x[1] - 0.5) < 0.35).sort((a, b) => Math.abs(a[1] - 0.5) - Math.abs(b[1] - 0.5))[0]; if (tot) L = tot[0];
+    const p = tres(Z).map((x, i) => (K.win ? mz(x, K.win[i]) : x)), pO = tot ? mz(mas(Z, L), tot[1]) : mas(Z, L), b = K.si != null && !(g.sh && g.sa) ? mz(ambos(Z), K.si) : ambos(Z);
+    return { mn, K, kt: tot && tot[1], T: Z, p, L, pO, b, sig, ro, fr: Math.max(0, 1 - mn / 93) };
   }
   function liveView(g) {
     if (g.state === "pre") { const n = deLiga().filter((x) => x.state === "in").length; return empty(`${n ? `Hay ${n} partido${n > 1 ? "s" : ""} en vivo: elígelo arriba.<br>` : ""}<b>${e(nm(g.home))} vs ${e(nm(g.away))}</b> empieza ${e(when(g.utc))}.<br>El análisis en vivo aparece al empezar.`); }
     const fin = g.done || g.state === "post", ds = descansa(g), v = fin || !g.model ? null : ahora(g), mt = String(g.clock || "").replace(/'\+/, "+"), q = fin ? "Final" : ds ? "Medio tiempo" : `${g.period === 1 ? "1er" : "2º"} tiempo · ${e(mt)}`, old = Date.now() - (g.vT || Date.parse(D.updated)) > 9e4;
     const tm = (a) => `<div class="nftm">${crest(a, "l")}<span>${e(nm(a))}</span></div>`, roj = v && (v.ro[0] || v.ro[1]) ? `<div class="nhpp" style="background:#3B0A0A;border-color:#DC2626;color:#FECACA"><b>Tarjeta roja</b> · ${v.ro[0] ? e(nm(g.home)) : ""}${v.ro[0] && v.ro[1] ? " y " : ""}${v.ro[1] ? e(nm(g.away)) : ""} con ${v.ro[0] + v.ro[1] > 1 && !(v.ro[0] && v.ro[1]) ? "menos jugadores" : "uno menos"}</div>` : "";
-    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ds ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${q}</span><span style="flex-grow:1"></span><span>${fin ? "" : old ? "⟳ actualizando…" : rp().txt()}</span></div><div class="nfsc">${tm(g.home)}<div class="nfbig">${g.sh}<span>–</span>${g.sa}</div>${tm(g.away)}</div>${roj}${v ? `<div class="ftd">${tresHTML(g, v.p)}</div>` : ""}</section>`;
+    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : ds ? '<em style="background:#D97706">⏸ DESCANSO</em>' : "<em>EN VIVO</em>"}<span>${q}</span><span style="flex-grow:1"></span><span>${fin ? "" : old ? "⟳ actualizando…" : rp().txt()}</span></div><div class="nfsc">${tm(g.home)}<div class="nfbig">${g.sh}<span>–</span>${g.sa}</div>${tm(g.away)}</div>${roj}${v ? `<div class="ftd">${tresHTML(g, v.p, null, null, v.K.win)}</div>` : ""}</section>`;
     if (fin) return board + (g.model ? partido(g) : "") + caja(g); if (!v) return board + caja(g);
-    const o = v.pO >= 0.5, b = v.b >= 0.5, x = esperado(v.T, mejor(v.p), o, v.L, b), s = mejor(v.sig), van = g.sh + g.sa; let rows = row(sum, "Total", `${o ? "Más" : "Menos"} de ${r1(v.L)} goles`, `van ${van} · mínima <b>${minima(o ? v.pO : 1 - v.pO)}</b>`, o ? v.pO : 1 - v.pO);
+    const o = v.pO >= 0.5, b = v.b >= 0.5, x = esperado(v.T, mejor(v.p), o, v.L, b), s = mejor(v.sig), van = g.sh + g.sa; let rows = row(sum, "Total", `${o ? "Más" : "Menos"} de ${r1(v.L)} goles`, `van ${van} · mínima <b>${minima(o ? v.pO : 1 - v.pO)}</b>${kTxt(v.kt, o)}`, o ? v.pO : 1 - v.pO);
     rows += row(s === 2 ? sum : crest(s ? g.away : g.home), "Próximo gol", s === 2 ? "Ya no caen goles" : e(nm(s ? g.away : g.home)), s === 2 ? "" : `ninguno más: ${pc(v.sig[2])}%`, v.sig[s]);
-    if (!(g.sh && g.sa)) rows += row(sum, "Ambos anotan", b ? "Sí" : "No", `mínima <b>${minima(b ? v.b : 1 - v.b)}</b>`, b ? v.b : 1 - v.b);
+    if (!(g.sh && g.sa)) rows += row(sum, "Ambos anotan", b ? "Sí" : "No", `mínima <b>${minima(b ? v.b : 1 - v.b)}</b>${kTxt(v.K.si, b)}`, b ? v.b : 1 - v.b);
     if (g.box && g.box.h) { const c = g.box.h.c + g.box.a.c, r = (g.model.ce[0] + g.model.ce[1]) * v.fr, f = (l) => poMas(r, l - c); let l = c + 0.5; for (let y = c + 0.5; y < c + 14; y++) if (Math.abs(f(y) - 0.5) < Math.abs(f(l) - 0.5)) l = y; const p = f(l), k = p >= 0.5; rows += row(sum, "Tiros de esquina", `${k ? "Más" : "Menos"} de ${r1(l)}`, `van ${c} · mínima <b>${minima(k ? p : 1 - p)}</b>`, k ? p : 1 - p); }
     return board + `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small style="white-space:nowrap">final esperado <b style="color:var(--txt);font-size:inherit">${x.join(" – ")}</b></small></div>${rows}</section>` + caja(g);
   }
@@ -226,10 +236,10 @@
     const tag = (x) => (x.state === "in" ? `${descansa(x) ? "Desc." : "Vivo"} ${x.sh}–${x.sa}` : x.state === "post" ? (x.done && x.model ? `${x.sh}–${x.sa}` : "Aplazado") : when(x.utc)), grp = (t, f) => { const a = L.filter(f); return a.length ? `<optgroup label="${t}">${a.map((x) => `<option value="${x.id}" data-t="${e(tag(x))}"${g && x.id === g.id ? " selected" : ""}>${e(nm(x.home))} vs ${e(nm(x.away))}${g && x.id === g.id ? "" : ` · ${e(tag(x))}`}</option>`).join("")}</optgroup>` : ""; };
     const fila = `<div class="ftsel"><button class="ftb" data-flg="1" aria-expanded="${st.ligas}" aria-label="Liga: ${LIG[st.lg][0]}">${flag(st.lg)}<span>${LIG[st.lg][1]}</span><i aria-hidden="true">${st.ligas ? "▴" : "▾"}</i></button>${enCal() ? `<div class="ftn">${LIG[st.lg][0]}</div>` : `<label class="sr" for="ftG">Partido</label><div class="nf-gsel">${g ? `<select id="ftG">${grp("En vivo", (x) => x.state === "in")}${grp("Próximos", (x) => x.state === "pre")}${grp("Terminados", (x) => x.state === "post")}</select>` : `<select disabled><option>Sin partidos</option></select>`}</div>`}
       ${st.ligas ? `<div class="ftpop" role="menu">${Object.entries(LIG).map(([k, v]) => `<button role="menuitem" data-fli="${k}" class="${k === st.lg ? "on" : ""}">${flag(k, 28)}<b>${v[0]}</b><small class="${vivos(k) ? "vv" : ""}">${vivos(k) ? "en vivo" : `${deLiga(k).filter((x) => x.state === "pre").length || ""}`}</small></button>`).join("")}</div>` : ""}</div>`;
-    const m = (Date.now() - Date.parse(D.updated)) / 6e4, hm = new Date(D.updated).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }), src = (n) => `<div class="src"><span><i class="${m > 60 ? "lo" : m > 30 ? "md" : "ok"}"></i>${n}</span><b>${hm}</b></div>`;
+    const src = (n, t = D.updated) => { const m = t ? (Date.now() - Date.parse(t)) / 6e4 : null, hm = t ? new Date(t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "—"; return `<div class="src"><span><i class="${m == null ? "na" : m > 60 ? "lo" : m > 30 ? "md" : "ok"}"></i>${n}</span><b>${hm}</b></div>`; };
     const sub = st.tab === "ia" ? seg("fs", [["partido", "Partido"], ["props", "Props"], ["cal", "Calendario"]], st.sec) : "";
     const body = enCal() ? calView() : !g ? empty("<b>No hay partidos de esta liga en los próximos días.</b><br>Aparecen solos cuando se acercan.") : st.tab === "ia" ? (st.sec === "props" ? props(g) : partido(g)) : st.tab === "live" ? liveView(g) : oddsView(g);
-    el.innerHTML = `<div class="nf"><div class="srcs"><div class="srow" style="grid-template-columns:repeat(2,minmax(0,1fr))">${src("Datos ESPN")}${src("DraftKings")}</div></div>${nav}${fila}${sub}${body}<p class="nf-note">Son estimaciones, no garantías. Apuesta con responsabilidad.</p></div>`;
+    el.innerHTML = `<div class="nf"><div class="srcs"><div class="srow" style="">${src("Datos ESPN")}${src("DraftKings")}${src("Kalshi", D.kalshiUpdated)}</div></div>${nav}${fila}${sub}${body}<p class="nf-note">Son estimaciones, no garantías. Apuesta con responsabilidad.</p></div>`;
     const each = (q, f) => el.querySelectorAll(q).forEach((b) => b.addEventListener("click", () => { f(b.dataset); render(); })), arr = () => setTimeout(() => window.scrollTo(0, 0));
     each("[data-nt]", (d) => { st.tab = d.nt; st.ligas = false; const x = game(); if (d.nt === "live" && x && !st.manual && x.state !== "in") elige(); }); each("[data-fs]", (d) => { st.sec = d.fs; st.cGid = null; st.pid = null; });
     each("[data-flg]", () => { st.ligas = !st.ligas; }); each("[data-fli]", (d) => { st.lg = d.fli; st.ligas = false; st.manual = false; st.cDay = st.cGid = null; try { localStorage.setItem("pr_fut_lg", d.fli); } catch (x) { /* sin almacenamiento */ } elige(); setTimeout(marcadores); });
