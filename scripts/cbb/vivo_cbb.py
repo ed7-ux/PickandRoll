@@ -124,7 +124,7 @@ def descanso(g, m, K):
             "win": [g["home"] if pw >= .5 else g["away"], round(max(pw, 1 - pw), 3)],
             "tot": [lt, "o" if po >= .5 else "u", round(max(po, 1 - po), 3)],
             "sp": [g["home"] if pc >= .5 else g["away"], -ls if pc >= .5 else ls, round(max(pc, 1 - pc), 3)],
-            "k": bool(t or s), "t": U.now_iso()}
+            "k": bool(t or s), "t": U.now_iso(), "eq": K.get("team")}
 
 
 def main():

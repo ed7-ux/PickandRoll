@@ -470,7 +470,7 @@ def props(games):
 
 
 # ---------------------------------------------------------------- Kalshi (ganador, hándicap y total)
-K_SERIES = {"win": "KXNFLGAME", "spread": "KXNFLSPREAD", "total": "KXNFLTOTAL"}
+K_SERIES = {"win": "KXNFLGAME", "spread": "KXNFLSPREAD", "total": "KXNFLTOTAL", "team": "KXNFLTEAMTOTAL"}      # team: puntos o goles por equipo, solo con partidos en juego
 K_ALIAS = {"WSH": ["WSH", "WAS"], "LAR": ["LAR", "LA"], "JAX": ["JAX", "JAC"], "LV": ["LV", "LVR"], "KC": ["KC"], "NO": ["NO", "NOS"],
            "SF": ["SF"], "TB": ["TB"], "GB": ["GB"], "NE": ["NE"]}
 
@@ -494,6 +494,8 @@ def kalshi(games):
                 code2abbr.setdefault(g["id"], {})[c] = ab
     out = {}
     for kind, series in K_SERIES.items():
+        if kind == "team" and not any(g.get("state") == "in" for g in games):
+            continue
         try:
             ms = K._markets(series)
         except K.Blocked:
@@ -514,13 +516,15 @@ def kalshi(games):
             strike = m.get("floor_strike")
             if kind == "win" and team:
                 e.setdefault("win", {})[team] = mid; n += 1
-            elif kind == "spread" and team and strike is not None:
-                e.setdefault("spread", []).append([team, float(strike), mid, K._vol(m)]); n += 1
+            elif kind in ("spread", "team") and team and strike is not None:
+                e.setdefault(kind, []).append([team, float(strike), mid, K._vol(m)]); n += 1
             elif kind == "total" and strike is not None:
                 e.setdefault("total", []).append([float(strike), mid, K._vol(m)]); n += 1
         log(f"   Kalshi {series}: {len(ms)} mercados, {n} usados")
         time.sleep(1.2)
     for e in out.values():
+        if "team" in e:
+            e["team"] = K.cerca_equipo(e["team"])
         for k in ("spread", "total"):
             if k in e:
                 e[k].sort(key=lambda x: (x[0], x[1]) if isinstance(x[0], str) else x[0])

@@ -24,7 +24,7 @@ jobs:
       - name: Viento y fórmula combinada NFL
         run: python tests/test_viento.py && python tests/test_dk_vivo.py && python tests/test_props_vivo.py && python tests/test_clasif.py && python tests/test_nfl_dias.py
       - name: NHL
-        run: python tests/test_nhl.py && python tests/test_ligas.py && python tests/test_futbol.py
+        run: python tests/test_nhl.py && python tests/test_ligas.py && python tests/test_futbol.py && python tests/test_kalshi_equipo.py
       - name: Básquet colegial
         run: python tests/test_cbb.py && python tests/test_aprende.py
       - name: Rendimiento de En vivo

@@ -75,6 +75,11 @@ def _game_key(event_ticker):
     return tail[7:] if len(tail) > 7 else None
 
 
+def cerca_equipo(L):
+    """Líneas de puntos o goles por equipo [[equipo, x, p, vol]]: las 5 más parejas de cada uno"""
+    return [r for t in sorted({r[0] for r in L}) for r in sorted(sorted((r for r in L if r[0] == t), key=lambda r: abs(r[2] - .5))[:5], key=lambda r: r[1])]
+
+
 def fetch(games, players, log=print, only_game=False, only_props=False, vivo=False):
     """games: [{id, home, away, utc}] que aún no empiezan. players: [{id, n, t}]. Devuelve {gid: {...}}."""
     by_key = {(g["away"] + g["home"]): g for g in games}

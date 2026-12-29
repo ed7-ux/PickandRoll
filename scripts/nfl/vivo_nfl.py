@@ -191,7 +191,7 @@ def half_analysis(g, pre, kl, dl, rec=0):
     t3, t4 = 0.42 * (Tf - h1), 0.58 * (Tf - h1)           # el 4º cuarto trae más puntos que el 3º (42% / 58%)
     out = {"hs": hs, "as": as_, "Tf": round(Tf, 1), "Mf": round(Mf, 1), "t": U.now_iso(),
            "q3": [round(max(0, (t3 + d3) / 2), 1), round(max(0, (t3 - d3) / 2), 1)],
-           "q4": [round(max(0, (t4 + d4) / 2), 1), round(max(0, (t4 - d4) / 2), 1)], "rec": rec}
+           "q4": [round(max(0, (t4 + d4) / 2), 1), round(max(0, (t4 - d4) / 2), 1)], "rec": rec, "eq": (kl or {}).get("team")}
     src = "Kalshi en vivo" if kT is not None else "DraftKings en vivo" if dT is not None else "antes del partido"
     L = mT if mT is not None else pre.get("total")
     if L is not None:

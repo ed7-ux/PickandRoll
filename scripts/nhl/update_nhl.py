@@ -21,7 +21,7 @@ HIST = os.path.join(ROOT, "data", "nhl_odds_hist.json")
 RAT = os.path.join(ROOT, "data", "nhl_ratings.json")
 REG = os.path.join(ROOT, "data", "registro")
 SITE = "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl"
-K_SERIES = {"win": "KXNHLGAME", "spread": "KXNHLSPREAD", "total": "KXNHLTOTAL"}
+K_SERIES = {"win": "KXNHLGAME", "spread": "KXNHLSPREAD", "total": "KXNHLTOTAL", "team": "KXNHLTEAMTOTAL"}      # team: puntos o goles por equipo, solo con partidos en juego
 # Otras formas en que Kalshi podría escribir a un equipo en su clave
 OTROS = {"LA": ["LAK"], "NJ": ["NJD"], "SJ": ["SJS"], "TB": ["TBL"], "UTA": ["UTAH"], "UTAH": ["UTA"], "WSH": ["WAS"], "MTL": ["MON"], "VGK": ["VEG"], "CBJ": ["CLB"], "NSH": ["NAS"], "WPG": ["WIN"], "CGY": ["CAL"]}
 log = U.log
@@ -158,7 +158,7 @@ def kalshi(games):
             for h in [g["home"]] + OTROS.get(g["home"], []):
                 cod[d + a + h] = cod[d + h + a] = (g["id"], {a: g["away"], h: g["home"]})
     out, visto, bien = {}, set(), set()
-    for i, kind in enumerate(("win", "spread", "total")):
+    for i, kind in enumerate(("win", "spread", "total") + (("team",) if any(g.get("state") == "in" for g in games) else ())):
         if i:
             time.sleep(1.2)
         try:
@@ -175,10 +175,13 @@ def kalshi(games):
             o = out.setdefault(x[0], {})
             if kind == "win" and c:
                 o.setdefault("win", {})[c] = p
-            elif kind == "spread" and c and s is not None:
-                o.setdefault("spread", []).append([c, float(s), p, K._vol(m)])
+            elif kind in ("spread", "team") and c and s is not None:
+                o.setdefault(kind, []).append([c, float(s), p, K._vol(m)])
             elif kind == "total" and s is not None:
                 o.setdefault("total", []).append([float(s), p, K._vol(m)])
+    for o in out.values():
+        if "team" in o:
+            o["team"] = K.cerca_equipo(o["team"])
     for o in out.values():                                          # solo las 7 líneas más cercanas al 50%
         for k, i in (("spread", 2), ("total", 1)):
             if k in o:

@@ -771,7 +771,7 @@
   // Total por equipo al medio tiempo. Medido con 224 partidos de 2026 (448 equipos): dice 75% y acierta 75%; dice 87% y acierta 87%
   function eqMT(g, h, fin, res) {
     const T0 = h.tot ? h.tot.L : h.Tf, S0 = h.sp ? h.sp.x : h.Mf, s = (t) => ({ ic: crest(t), nm: e(tShort(t)) });
-    return totEquipo({ a: s(g.away), h: s(g.home), ya: [h.as, h.hs], fin, b: [(T0 - S0) / 2, (T0 + S0) / 2], mas: (l, x) => 1 - Phi((x - (h.Tf + (l ? h.Mf : -h.Mf)) / 2) / 6.7), res });
+    return totEquipo({ a: s(g.away), h: s(g.home), ya: [h.as, h.hs], fin, b: [(T0 - S0) / 2, (T0 + S0) / 2], Ks: lineasEq(h.eq, [g.away, g.home]), mas: (l, x) => 1 - Phi((x - (h.Tf + (l ? h.Mf : -h.Mf)) / 2) / 6.7), res });
   }
   const finMT = (h) => finalMT(h.Tf, h.Mf, h.tot && h.tot.over, h.tot && h.tot.L);
   // Análisis al medio tiempo (lo hace la VPS en el descanso y se congela al empezar el 3er cuarto)

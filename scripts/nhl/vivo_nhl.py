@@ -137,7 +137,7 @@ def main():
                     h, e = out["half"].setdefault(g["id"], {}), out["games"][g["id"]]; med = en_descanso(g); m = by[g["id"]]
                     if med and not (h.get(str(g["period"])) or {}).get("fijo"):
                         k = e.get("kalshiLive"); k = k if k and now - C.ts(k["t"]) < 240 else None
-                        h[str(g["period"])] = dict(M.descanso(m["model"], m["home"], m["away"], g["sh"], g["sa"], g["period"], k, m.get("lines") or {}), t=t)
+                        h[str(g["period"])] = dict(M.descanso(m["model"], m["home"], m["away"], g["sh"], g["sa"], g["period"], k, m.get("lines") or {}), t=t, eq=(k or {}).get("team"))
                     for p in ("1", "2"):
                         if p in h and (g["period"] > int(p)):
                             h[p]["fijo"] = True

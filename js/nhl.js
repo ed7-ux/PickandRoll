@@ -290,7 +290,7 @@
   function eqMT(g, h, res) {
     const mc = esperado(g, h), E = [(h.T - h.M) / 2, (h.T + h.M) / 2], ya = [h.a, h.h], s = (t) => ({ ic: crest(t), nm: e(nm(t)) });
     const mas = (l, x) => { const i = l ? 1 : 0, m = Math.max(0.02, E[i] - ya[i]); let p = Math.exp(-m), ac = 0; for (let k = 0; k <= Math.floor(x) - ya[i]; k++) { ac += p; p *= m / (k + 1); } return 1 - ac; };
-    return totEquipo({ a: s(g.away), h: s(g.home), ya, fin: [mc.a, mc.h], b: E, mas, res });
+    return totEquipo({ a: s(g.away), h: s(g.home), ya, fin: [mc.a, mc.h], b: E, Ks: lineasEq(h.eq, [g.away, g.home]), mas, res });
   }
   function tablero(g, h, per) {
     const fin = !!g.done, M = g.sh - g.sa, T0 = g.sh + g.sa, r = (d) => (!fin ? null : d === 0 ? "push" : d > 0 ? "ok" : "ko"), nw = (x) => `<span class="nw">${x}</span>`, hm = (t) => t === g.home, lado = (t) => (hm(t) ? M : -M);

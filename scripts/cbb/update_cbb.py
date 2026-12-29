@@ -20,7 +20,7 @@ OUT = os.path.join(ROOT, "data", "cbb.json")
 HIST = os.path.join(ROOT, "data", "cbb_odds_hist.json")
 RAT = os.path.join(ROOT, "data", "cbb_ratings.json")
 SITE = "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball"
-K_SERIES = {"win": "KXNCAAMBGAME", "spread": "KXNCAAMBSPREAD", "total": "KXNCAAMBTOTAL"}
+K_SERIES = {"win": "KXNCAAMBGAME", "spread": "KXNCAAMBSPREAD", "total": "KXNCAAMBTOTAL", "team": "KXNCAAMBTEAMTOTAL"}      # team: puntos o goles por equipo, solo con partidos en juego
 GRANDES = {"2", "4", "7", "8", "23"}            # ACC, Big East, Big Ten, Big 12 y SEC
 log = U.log
 
@@ -169,7 +169,7 @@ def kalshi(games, teams):
             p = K._mid(m)
             if p is not None and c in code:
                 out.setdefault(g["id"], {}).setdefault("win", {})[code[c]] = p
-    for kind in ("spread", "total"):
+    for kind in ("spread", "total") + (("team",) if any(g.get("state") == "in" for g in games) else ()):
         time.sleep(1.2)
         try:
             ms = K._markets(K_SERIES[kind])
@@ -185,7 +185,10 @@ def kalshi(games, teams):
             else:
                 t = x[1].get(re.sub(r"[0-9.]+$", "", (m.get("ticker") or "").split("-")[-1]))
                 if t:
-                    o.setdefault("spread", []).append([t, float(s), p, K._vol(m)])
+                    o.setdefault(kind, []).append([t, float(s), p, K._vol(m)])
+    for o in out.values():
+        if "team" in o:
+            o["team"] = K.cerca_equipo(o["team"])
     for o in out.values():                                      # solo las 7 líneas más cercanas al 50%
         for k, i in (("spread", 2), ("total", 1)):
             if k in o:

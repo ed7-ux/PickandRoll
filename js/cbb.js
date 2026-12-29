@@ -263,7 +263,7 @@
   const finMT = (h) => finalMT(h.T, h.M, h.tot[1] === "o", h.tot[0]);
   function eqMT(g, h, res) {
     const [L, S] = g.model ? base(g.model) : [h.T, -h.M], v = Object.assign(calc(1200, h.h, h.a, L, S), { T: h.T, M: h.M }), x = h.sp[0] === g.home ? -h.sp[1] : h.sp[1], s = (t) => ({ ic: crest(t), nm: e(nm(t)) });
-    return totEquipo({ a: s(g.away), h: s(g.home), ya: [h.a, h.h], fin: finMT(h), b: [(h.tot[0] - x) / 2, (h.tot[0] + x) / 2], mas: (l, z) => eqMas(v, l, z), res });
+    return totEquipo({ a: s(g.away), h: s(g.home), ya: [h.a, h.h], fin: finMT(h), b: [(h.tot[0] - x) / 2, (h.tot[0] + x) / 2], Ks: lineasEq(h.eq, [g.away, g.home]), mas: (l, z) => eqMas(v, l, z), res });
   }
   function descanso(g) {
     const h = g.half || (D.half || {})[g.id]; if (!h) return "";
@@ -284,12 +284,13 @@
       if (mc.eq) base = mc.eq[h ? 1 : 0];      // en el descanso, la misma línea de la tarjeta
       // La línea de inicio se acomoda para que "Esperamos" sea el mismo número que el final esperado de arriba
       for (let i = 0; i < 4; i++) { const o = eqMas(v, h, base) >= 0.5; if (o && fin <= base && base - 1 > ya) base--; else if (!o && fin >= base) base++; else break; }
+      const kE = g.kalshiLive && Date.now() - Date.parse(g.kalshiLive.t) < 18e4 ? lineasEq(g.kalshiLive.team, [t])[0] : [], pa = mc.eq ? null : parejaEq(kE, ya, fin, (z) => eqMas(v, h, z)); if (pa) base = pa.x;
       const x = my[t] != null ? my[t] : base, mio = my[t] != null && my[t] !== base;
       const q = ya > x ? 1 : Math.min(0.99, Math.max(0.01, eqMas(v, h, x))), o = q >= 0.5, p = o ? q : 1 - q, falta = Math.max(0, Math.floor(x) + 1 - ya);
-      let esp = fin; if (o && esp <= x) esp = Math.floor(x) + 1; else if (!o && esp >= x) esp = Math.max(ya, Math.ceil(x) - 1);
+      const kp = kE.find((r) => r.x === x); let esp = fin; if (o && esp <= x) esp = Math.floor(x) + 1; else if (!o && esp >= x) esp = Math.max(ya, Math.ceil(x) - 1);
       return `<div class="vveq"><div class="vveh">${crest(t)}<div class="grow"><b>${e(nm(t))}</b><small>lleva ${ya} · ${falta ? `le faltan ${falta} para el Más` : "ya pasó la línea"}</small></div><div class="vvee"><small>Esperamos</small><b>${esp}</b></div></div>
-        <div class="vvel"><div class="vvst"><button data-eq="${t}" data-d="-1" data-x="${x}" aria-label="Bajar la línea de ${e(nm(t))}">−</button><b>${r1(x)}</b><button data-eq="${t}" data-d="1" data-x="${x}" aria-label="Subir la línea de ${e(nm(t))}">+</button></div><span class="grow">${ya > x ? "✓ Ya se dio" : o ? "Más" : "Menos"}</span><b class="vvep${p < 0.55 ? " mid" : ""}">${pc(p)}%</b></div>
-        <small class="vvor">${mio ? `tu línea · <button class="vvre" data-eqr="${t}">usar ${r1(base)}</button>` : k ? "línea calculada con Kalshi en vivo" : "línea calculada de antes del partido"}</small>
+        <div class="vvel"><div class="vvst"><button data-eq="${t}" data-d="-1" data-x="${x}" aria-label="Bajar la línea de ${e(nm(t))}">−</button><b>${r1(x)}</b><button data-eq="${t}" data-d="1" data-x="${x}" aria-label="Subir la línea de ${e(nm(t))}">+</button></div><span class="grow">${ya > x ? "✓ Ya se dio" : o ? "Más" : "Menos"}</span>${kp && ya <= x ? cuo(o ? kp.p : 1 - kp.p) : ""}<b class="vvep${p < 0.55 ? " mid" : ""}">${pc(p)}%</b></div>
+        <small class="vvor">${mio ? `tu línea · <button class="vvre" data-eqr="${t}">usar ${r1(base)}</button>` : kp ? "línea de Kalshi en vivo" : k ? "línea calculada con Kalshi en vivo" : "línea calculada de antes del partido"}</small>
         <i class="vveb"><s style="width:${Math.min(100, ya / Math.max(ex, x) * 100).toFixed(1)}%;background:${col[h ? 1 : 0]}"></s></i></div>`;
     };
     return `<section class="nf-card"><div class="nf-h"><b>Puntos por equipo</b><small>− / + para tu casa</small></div>${fila(g.away, false, g.sa || 0)}${fila(g.home, true, g.sh || 0)}</section>`;

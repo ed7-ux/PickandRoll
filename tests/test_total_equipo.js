@@ -1,6 +1,6 @@
 // Total por equipo al descanso: nunca contradice el final esperado de la tarjeta ni propone una línea que ya se pasó, y se califica bien
 const fs = require("fs"), path = require("path"), assert = require("assert"), src = fs.readFileSync(path.join(__dirname, "../js/aciertos.js"), "utf8");
-const cut = src.slice(src.indexOf("function totEquipo("), src.indexOf("const sumaE")), r1 = (x) => String(Math.round(x * 10) / 10), totEquipo = new Function("r1", cut + "return totEquipo;")(r1);
+const cut = src.slice(src.indexOf("const lineasEq"), src.indexOf("const sumaE")), r1 = (x) => String(Math.round(x * 10) / 10), { totEquipo, lineasEq } = new Function("r1", cut + "return { totEquipo, lineasEq };")(r1);
 const { nbaLive: NL } = require("../core.js"), Phi = (x) => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = Math.exp(-x * x / 2) * 0.3989423, p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x > 0 ? 1 - p : p; };
 let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, T = { ic: "", nm: "X" };
 const pois = (m, n) => { let p = Math.exp(-m), a = 0; for (let k = 0; k <= n; k++) { a += p; p *= m / (k + 1); } return 1 - a; };
@@ -12,4 +12,9 @@ for (let n = 0; n < 6000; n++) {
   });
 }
 const k = totEquipo({ a: T, h: T, ya: [50, 50], fin: [110, 108], b: [109, 109], K: [{ x: 107.5, p: 0.6 }, null], mas: () => 0.55, res: null }); assert(k[0].x === 107.5 && k[0].kp === 0.6 && k[0].r === null && k[1].kp === null);
+{ // con las líneas de Kalshi: la más pareja que no contradice el final esperado, con su precio
+  const L = lineasEq([["A", 70.5, 0.62, 9], ["A", 73.5, 0.48, 9], ["B", 80.5, 0.9, 9]], ["A", "B"]), z = totEquipo({ a: T, h: T, ya: [35, 40], fin: [72, 81], b: [72, 81], Ks: L, mas: (l, x) => 1 - Phi((x - (l ? 81 : 72)) / 8), res: null });
+  assert(z[0].x === 73.5 && !z[0].o && Math.abs(z[0].kp - 0.52) < 1e-9 && z[1].kp === null && z[1].x === 81.5, JSON.stringify(z));
+  const y = totEquipo({ a: T, h: T, ya: [35, 40], fin: [75, 81], b: [72, 81], Ks: L, mas: (l, x) => 1 - Phi((x - (l ? 81 : 72)) / 8), res: null }); assert(y[0].x === 70.5 && y[0].o && y[0].kp === 0.62);
+}
 assert(NL.equipoMas({ T: 230, M: 4, sdT: 13.75, sdM: 10.6, p0: 0 }, true, 116.9) > 0.5); console.log("✓ Total por equipo al descanso");
