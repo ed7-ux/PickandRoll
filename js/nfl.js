@@ -762,7 +762,7 @@
     if (h.win) P.push({ k: "GANADOR", v: n(h.win.tm), p: h.win.p, kp: h.win.kp, r: r(h.win.tm === g.home ? M : -M) });
     if (h.sp) P.push({ k: "HÁNDICAP", v: `${n(h.sp.tm)} ${nw(sg(h.sp.line))}`, p: h.sp.p, kp: h.sp.kp, r: r(h.sp.tm === g.home ? M - h.sp.x : h.sp.x - M) });
     if (h.tot) P.push({ k: "TOTAL", v: `${h.tot.over ? "Más" : "Menos"} de ${nw(r1(h.tot.L))}`, p: h.tot.p, kp: h.tot.kp, r: r(h.tot.over ? T - h.tot.L : h.tot.L - T) });
-    const lq = s.lq || g.lq || {}, R = (k, i) => (fin && (lq[k] || []).length > i ? lq[k][i] : null), FA = Math.round((h.Tf - h.Mf) / 2), FH = Math.round((h.Tf + h.Mf) / 2);
+    const lq = s.lq || g.lq || {}, R = (k, i) => (fin && (lq[k] || []).length > i ? lq[k][i] : null), [FA, FH] = finalMT(h.Tf, h.Mf, h.tot && h.tot.over, h.tot && h.tot.L);
     const Q = (i) => ["a", "h"].map((k) => [(lq[k] || []).length > i ? lq[k][i] : "–"]);
     const L = g.lines || {}, A = kMain(g), kz = (x) => x && x.src === "Kalshi en vivo", t0 = A.tot ? A.tot.L : L.total, x0 = A.sp ? A.sp.x : L.spreadHome != null ? -L.spreadHome : null, fv = h.sp && h.sp.x >= 0 ? g.home : g.away, hc = (x) => (x == null ? null : fv === g.home ? -x : x);
     const v = h.val; let val = null;

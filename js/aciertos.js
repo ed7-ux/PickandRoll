@@ -25,6 +25,11 @@ function pasadoHTML(c) {
     <div class="herosc"><div>${c.away[0]}<small>${c.away[1]}</small></div><b><span class="${hw ? "lost" : ""}">${c.sa}</span><i>–</i><span class="${hw ? "" : "lost"}">${c.sh}</span></b><div>${c.home[0]}<small>${c.home[1]}</small></div></div>
     <div class="pmenu">${c.secs.map(([k, l, v]) => `<button data-csec="${k}" aria-pressed="${k === c.sel}"><span>${l}</span><b class="${rdCls(v)}">${rdDe(v)}</b><i>${k === c.sel ? "●" : "›"}</i></button>`).join("")}</div></section>`;
 }
+// Final esperado [visita, local] en enteros, siempre del mismo lado que el pick del total ("Más de 59.5" nunca espera 59)
+function finalMT(T, M, mas, L) {
+  let a = Math.round((T - M) / 2), h = Math.round((T + M) / 2), S = a + h; if (L == null || S !== L && S > L === mas) return [a, h];
+  S = mas ? Math.floor(L) + 1 : Math.ceil(L) - 1; h = Math.round((S + M) / 2); a = S - h; if (M > 0 && h <= a) { h++; a--; } if (M < 0 && a <= h) { a++; h--; } return [a, h];
+}
 // ---- Análisis IA al medio tiempo: la misma tarjeta para NBA, NFL y Colegial
 // o = { a, h: {ic, nm}, as, hs (al descanso), fin: [visita, local] | null, fijo, C: [[título, [real, IA] visita, [real, IA] local]], win: "a"|"h",
 //   P: [{k, v, p, kp, r, fu}] (kp: precio de Kalshi al descanso; sin él se muestra la cuota mínima según nuestro %) (lo único que se califica en el "x de 3"), kal: {t, tot: [antes, ahora], hc: [escudo, nombre, antes, ahora]}, nota, mio, val, te, info }
@@ -41,7 +46,7 @@ function mtCard(o) {
     if (a == null || b == null) return "";
     const d = inv ? a - b : b - a, up = d > 0, c = d === 0 ? "flat" : up ? "up" : "dn", t = inv ? (up ? "Más favorito" : "Menos favorito") : up ? "Subió" : "Bajó";
     return `<div class="mvbox"><div class="mvhd"><span>${lbl}</span><span class="mvtag ${c}">${d === 0 ? "= Igual" : `${up ? "▲" : "▼"} ${t} ${r1(Math.abs(d))}`}</span></div>
-      <div class="mvnum"><span>${f(a)} →</span><b class="${c}">${f(b)}</b><small>${d === 0 ? "sin cambio" : inv ? `${up ? "más" : "menos"} favorito` : `espera ${up ? "más" : "menos"} pts`}</small></div>
+      <div class="mvnum"><span>${f(a)} →</span><b class="${c}">${f(b)}</b><small>${inv && d === 0 ? "sin cambio" : inv ? `${up ? "más" : "menos"} favorito` : `IA espera ${o.te}`}</small></div>
       <div class="mvtr"><i class="${c}" style="${up ? "left" : "right"}:50%;width:${Math.min(48, Math.abs(d) * 4).toFixed(1)}%"></i><em></em></div><div class="mvlg"><span>▼ bajó</span><span>antes del partido</span><span>subió ▲</span></div></div>`;
   };
   const K = o.kal, barras = K ? (K.tot ? mov("Total", K.tot[0], K.tot[1], r1) : "") + (K.hc ? mov(`${K.hc[0]}Hándicap ${K.hc[1]}`, K.hc[2], K.hc[3], sgn, true) : "") : "", hora = K && K.t ? new Date(K.t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "";

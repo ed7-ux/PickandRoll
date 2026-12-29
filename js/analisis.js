@@ -258,11 +258,11 @@ function halfCardHTML(c) {
   const pOverT = (x) => 1 - Phi((x - Tf) / sdT2), pHomeBy = (x) => 1 - Phi((x - Mf) / sdM2);
   const sgn = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v));
   const rows = [];
-  // Fuerte: nuestro cálculo se separa de la línea en vivo de Kalshi (medido 22-25 dic 2026: hándicap 12 de 16, total 15 de 22)
-  const fuT = !!kT && !has(my.t) && Math.abs(h1 + T2s - kT[0]) >= 2.5, fuM = !!kM && !has(my.s) && Math.abs(m1 + M2s - kM[0]) >= 1;
+  // Fuerte: nuestro cálculo se separa de la línea en vivo de Kalshi (medido 21-28 dic 2026: hándicap con ella 17 de 24, sin ella 12 de 30; en el total no ayudaba, 21 de 35 contra 12 de 19, y se quitó)
+  const fuM = !!kM && !has(my.s) && Math.abs(m1 + M2s - kM[0]) >= 1;
   if (tLine != null) {
     const po = pOverT(tLine), ov = po >= 0.5, p = ov ? po : 1 - po;
-    rows.push({ k: `TOTAL ${src(has(my.t))} · ${r1(tLine)}`, crest: "", v: `${ov ? "Más" : "Menos"} de ${r1(tLine)}`, kp: kT && kT[0] === tLine ? (ov ? kT[1] : 1 - kT[1]) : null, sub: `Esperamos ${Math.round(Tf)}`, fu: fuT, p, chk: (T) => (T === tLine ? "push" : (T > tLine) === ov ? "ok" : "ko") });
+    rows.push({ k: `TOTAL ${src(has(my.t))} · ${r1(tLine)}`, crest: "", v: `${ov ? "Más" : "Menos"} de ${r1(tLine)}`, kp: kT && kT[0] === tLine ? (ov ? kT[1] : 1 - kT[1]) : null, sub: `Esperamos ${Math.round(Tf)}`, p, chk: (T) => (T === tLine ? "push" : (T > tLine) === ov ? "ok" : "ko") });
   }
   if (mLine != null) {
     const ph = pHomeBy(mLine), homeSide = ph >= 0.5, p = homeSide ? ph : 1 - ph;
@@ -307,7 +307,7 @@ function halfCardHTML(c) {
     val: !kal ? null : best ? { ic: best.crest || '<i class="sg">Σ</i>', v: best.v, p: best.p, kp: best.kp, odds: best.odds, r: chk(best), lim: "1.7 A 2.2" } : fin ? null : "no",
     mio: c.past ? "" : `<details class="hmine"${has(my.t) || has(my.s) ? " open" : ""}><summary>Usar las líneas de mi casa</summary>
         <div class="hin"><input inputmode="decimal" data-hl="t" aria-label="Total en vivo de tu casa" placeholder="Total ej. ${tLine != null ? r1(tLine) : Math.round(Tf) - 0.5}" value="${esc(my.t ?? "")}"><input inputmode="decimal" data-hl="s" aria-label="Hándicap en vivo de ${esc(H)}" placeholder="${esc(P.home)} ej. ${mLine != null ? sgn(-mLine) : "−5.5"}" value="${esc(my.s ?? "")}"></div>
-        <small>Hándicap del local (${esc(H)}).</small></details>`, info: info(`Q3, Q4 y Final salen de tres cosas: las estadísticas de antes del partido, el ritmo y los puntos del 1er tiempo${rPace ? ` (${r1(poss1)} posesiones; esperábamos ${r1(P.poss / 2)})` : ""} y la línea en vivo de Kalshi (70% Kalshi, 30% nuestro cálculo). Nuestro cálculo está medido con 1,404 partidos: lo anotado en el 1er tiempo casi no se arrastra, y el que va perdiendo suele recuperar parte de la desventaja. "Fuerte" sale cuando nuestro cálculo se separa bastante de la línea de Kalshi. "Valor desde cuota" es lo mínimo que debe pagar para que convenga según nuestra probabilidad. Se congela al empezar el 3er cuarto.`, "¿Cómo se calcula?") });
+        <small>Hándicap del local (${esc(H)}).</small></details>`, info: info(`Q3, Q4 y Final salen de tres cosas: las estadísticas de antes del partido, el ritmo y los puntos del 1er tiempo${rPace ? ` (${r1(poss1)} posesiones; esperábamos ${r1(P.poss / 2)})` : ""} y la línea en vivo de Kalshi (70% Kalshi, 30% nuestro cálculo). Nuestro cálculo está medido con 1,404 partidos: lo anotado en el 1er tiempo casi no se arrastra, y el que va perdiendo suele recuperar parte de la desventaja. "Fuerte" sale solo en el hándicap, cuando nuestro cálculo se separa bastante de la línea de Kalshi. "Cuota" es lo que paga Kalshi; "mínimo" sale cuando no la hay y es lo que debe pagar para que convenga según nuestra probabilidad. Se congela al empezar el 3er cuarto.`, "¿Cómo se calcula?") });
 }
 
 function renderGame() {

@@ -262,7 +262,7 @@
   function descanso(g) {
     const h = g.half || (D.half || {})[g.id]; if (!h) return "";
     const fin = !!g.done, M = g.sh - g.sa, T0 = g.sh + g.sa, r = (d) => (!fin ? null : d === 0 ? "push" : d > 0 ? "ok" : "ko"), nw = (x) => `<span class="nw">${x}</span>`, hm = (t) => t === g.home, lado = (t) => (hm(t) ? M : -M);
-    const FA = Math.round((h.T - h.M) / 2), FH = Math.round((h.T + h.M) / 2), q = g.lq || {}, R = (k) => (fin && (q[k] || []).length > 1 ? q[k][1] : null), ov = h.tot[1] === "o", x = hm(h.sp[0]) ? -h.sp[1] : h.sp[1];      // x: el local por más de x
+    const [FA, FH] = finalMT(h.T, h.M, h.tot[1] === "o", h.tot[0]), q = g.lq || {}, R = (k) => (fin && (q[k] || []).length > 1 ? q[k][1] : null), ov = h.tot[1] === "o", x = hm(h.sp[0]) ? -h.sp[1] : h.sp[1];      // x: el local por más de x
     const L = g.lines || {}, A = kMain(g, g.kalshi), t0 = A.tot ? A.tot.L : L.total, x0 = A.sp ? A.sp.x : L.spreadHome != null ? -L.spreadHome : null, fv = x >= 0 ? g.home : g.away, hc = (z) => (z == null ? null : hm(fv) ? -z : z), v = h.val;
     return mtCard({ a: { ic: crest(g.away) }, h: { ic: crest(g.home) }, as: h.a, hs: h.h, fin: fin ? [g.sa, g.sh] : null, fijo: h.fijo, win: (fin ? M : h.M) >= 0 ? "h" : "a",
       C: [["1ª mitad", [h.a], [h.h]], ["2ª mitad", [R("a"), FA - h.a], [R("h"), FH - h.h]], ["Final", [fin ? g.sa : null, FA], [fin ? g.sh : null, FH]]],
