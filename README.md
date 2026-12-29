@@ -1,6 +1,6 @@
 # 🏀 Pick&Roll
 
-Análisis de partidos y props de **NBA**, **NFL**, **NHL** y **básquet colegial**, antes del partido y en vivo.
+Análisis de partidos y props de **NBA**, **NFL**, **NHL**, **básquet colegial** y **fútbol**, antes del partido y en vivo.
 
 ### 👉 [Abrir la Web](https://ed7-ux.github.io/PickandRoll/)
 

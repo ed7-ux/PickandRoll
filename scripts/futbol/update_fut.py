@@ -1,0 +1,305 @@
+"""Pick&Roll · Fútbol -> data/futbol.json
+
+  - partidos de ayer a 7 días de cada liga (ESPN) con cuotas de DraftKings
+  - análisis de antes del partido: gana/empate, total, ambos anotan y tiros de esquina (fut_model.py)
+  - jugadores: % de 1 o más, 2 o más... tiros, tiros a puerta y gol; con la alineación en cuanto sale
+  - todo se congela al empezar y se califica al terminar (data/registro/fut_dias)
+  - fuerza de equipos y jugadores, que aprende sola con cada partido (data/fut_ratings.json)
+"""
+import json, os, re, sys, time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path[:0] = [HERE, os.path.join(ROOT, "scripts", "nfl"), os.path.join(ROOT, "scripts")]
+import update_nfl as U  # noqa: E402  (get, now_iso, log)
+import fut_model as M  # noqa: E402
+
+LIGAS = {"eng.1": "Premier League", "eng.2": "Championship", "por.1": "Liga Portugal"}
+OUT, RAT = os.path.join(ROOT, "data", "futbol.json"), os.path.join(ROOT, "data", "fut_ratings.json")
+DIAS = os.path.join(ROOT, "data", "registro", "fut_dias")
+SITE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
+CORE = "https://sports.core.api.espn.com/v2/sports/soccer/leagues"
+log = U.log
+PROPS = {"266": "s", "267": "t", "230": "g"}                   # tiros, tiros a puerta, anota
+
+
+def load(p, d):
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:  # noqa: BLE001
+        return d
+
+
+def escribe(p, d):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(d, f, separators=(",", ":"), ensure_ascii=False)
+    os.replace(p + ".tmp", p)
+
+
+def ts(u):
+    return datetime.strptime(u[:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc).timestamp()
+
+
+def dec(a):
+    """+150 -> 2.5"""
+    try:
+        a = float(str(a).replace("EVEN", "100")); return round(1 + (a / 100 if a > 0 else 100 / -a), 3) if a else None
+    except (TypeError, ValueError):
+        return None
+
+
+def minuto(t):
+    a = re.findall(r"\d+", str(t or ""))
+    return min(90, int(a[0])) if a else None
+
+
+def entero(v):
+    try:
+        return int(float(v) + .5)
+    except (TypeError, ValueError):
+        return 0
+
+
+# ---------------------------------------------------------------- partidos
+def cuotas(c):
+    o = next((x for x in c.get("odds") or [] if x), None)
+    if not o:
+        return None
+    ml, tt = o.get("moneyline") or {}, o.get("total") or {}
+    g = lambda d, *k: (g((d or {}).get(k[0]), *k[1:]) if k else d)  # noqa: E731
+    L = {"h": dec(g(ml, "home", "close", "odds")), "d": dec(g(ml, "draw", "close", "odds") or g(o, "drawOdds", "moneyLine")), "a": dec(g(ml, "away", "close", "odds")),
+         "total": o.get("overUnder"), "over": dec(g(tt, "over", "close", "odds")), "under": dec(g(tt, "under", "close", "odds")),
+         "ab": [dec(g(ml, k, "open", "odds")) for k in ("home", "draw", "away")] + [float(re.sub(r"[^\d.]", "", str(g(tt, "over", "open", "line") or "")) or 0) or None, dec(g(tt, "over", "open", "odds")), dec(g(tt, "under", "open", "odds"))]}
+    return L if L["h"] and L["a"] and L["d"] or L["over"] else None
+
+
+def leer(ev, lg, teams):
+    c = (ev.get("competitions") or [{}])[0]; S = {x.get("homeAway"): x for x in c.get("competitors") or []}
+    if "home" not in S or "away" not in S:
+        return None
+    for x in S.values():
+        t = x["team"]; rec = next((r.get("summary") for r in x.get("records") or [] if r.get("type") == "total"), "")
+        teams[t["id"]] = {"ab": t.get("abbreviation") or "", "short": t.get("shortDisplayName") or t.get("displayName"), "color": "#" + (t.get("color") or "0E1116"), "alt": "#" + (t.get("alternateColor") or "FFFFFF"), "logo": t.get("logo") or "", "rec": rec}
+    st = c.get("status") or ev.get("status") or {}; ty = st.get("type") or {}
+    return {"id": str(ev["id"]), "lg": lg, "utc": ev.get("date"), "home": S["home"]["team"]["id"], "away": S["away"]["team"]["id"], "state": ty.get("state"), "done": bool(ty.get("completed")), "tname": ty.get("name") or "",
+            "sh": entero(S["home"].get("score")), "sa": entero(S["away"].get("score")), "period": st.get("period") or 0, "clock": str(st.get("displayClock") or ""), "lines": cuotas(c)}
+
+
+def tablero(lg, dias, teams, cal=None):
+    """Partidos de esos días. ESPN dice qué días hay partido: los demás no se piden."""
+    out = {}
+    for d in dias:
+        if cal and d not in cal:
+            continue
+        j = U.get(f"{SITE}/{lg}/scoreboard?dates={d}") or {}
+        if cal is None:
+            cal = {datetime.fromtimestamp(ts(x), timezone.utc).strftime("%Y%m%d") for x in ((j.get("leagues") or [{}])[0].get("calendar") or []) if isinstance(x, str)} or None
+        for ev in j.get("events") or []:
+            g = leer(ev, lg, teams)
+            if g:
+                out[g["id"]] = g
+    return out
+
+
+# ---------------------------------------------------------------- resumen de un partido
+def resumen(lg, gid):
+    return de_resumen(U.get(f"{SITE}/{lg}/summary?event={gid}&lang=en", tries=2, timeout=30) or {})
+
+
+def de_resumen(s):
+    """{eq: {equipo: {s, t, c, pos, am, ro}}, jug: [[equipo, id, nombre, posición, titular, minutos, tiros, a puerta, goles]]}"""
+    eq = {}
+    for t in (s.get("boxscore") or {}).get("teams") or []:
+        x = {q.get("name"): q.get("displayValue") for q in t.get("statistics") or []}
+        if "totalShots" in x:
+            eq[t["team"]["id"]] = {"s": entero(x["totalShots"]), "t": entero(x.get("shotsOnTarget")), "c": entero(x.get("wonCorners")), "pos": entero(x.get("possessionPct")), "am": entero(x.get("yellowCards")), "ro": entero(x.get("redCards"))}
+    J = []
+    for t in s.get("rosters") or []:
+        for p in t.get("roster") or []:
+            a = p.get("athlete") or {}
+            if not a.get("id"):
+                continue
+            q = [m for m in (minuto((x.get("clock") or {}).get("displayValue")) for x in p.get("plays") or [] if x.get("substitution")) if m is not None]
+            v = {x.get("name"): x.get("value") for x in p.get("stats") or []}; tit, si, so = bool(p.get("starter")), bool(p.get("subbedIn")), bool(p.get("subbedOut"))
+            mn = (q[0] if so and q else 90) if tit else max(1, (q[1] if so and len(q) > 1 else 90) - (q[0] if q else 70)) if si else 0
+            J.append([t["team"]["id"], str(a["id"]), a.get("displayName") or "", (p.get("position") or {}).get("abbreviation") or "SUB", int(tit), mn, entero(v.get("totalShots")), entero(v.get("shotsOnTarget")), entero(v.get("totalGoals"))])
+    return {"eq": eq, "jug": J}
+
+
+def aprender(R, lg, hoy):
+    """Suma los partidos terminados desde la última vez"""
+    ini = max(datetime.strptime(R["hasta"], "%Y-%m-%d") if R["hasta"] else hoy, hoy - timedelta(days=21)); n = 0
+    G = tablero(lg, [(ini + timedelta(days=i)).strftime("%Y%m%d") for i in range((hoy - ini).days + 1)], {})
+    for g in sorted(G.values(), key=lambda x: (x["utc"], x["id"])):
+        if not g["done"] or g["id"] in R["hechos"] or g["utc"][:10] < R["hasta"] or "FULL_TIME" not in g["tname"] and "FINAL" not in g["tname"]:
+            continue
+        s = resumen(lg, g["id"]); e = s["eq"]
+        if g["home"] not in e or g["away"] not in e or len(s["jug"]) < 22:
+            log(f"   {lg}: {g['id']} todavía sin estadísticas"); break      # se reintenta en la siguiente vuelta, en orden
+        M.aprende(R, {"id": g["id"], "dia": g["utc"][:10], "h": g["home"], "a": g["away"], "g": [g["sh"], g["sa"]], **{k: [e[g["home"]][k], e[g["away"]][k]] for k in "stc"}, "jug": s["jug"]}); n += 1
+    if n:
+        log(f"   {LIGAS[lg]}: aprendió de {n} partidos")
+
+
+# ---------------------------------------------------------------- cuotas extra de DraftKings
+def extras(lg, gid):
+    """({si, no, cl, cmas, cmenos}, {jugador: {s: [n, cuota], t: [n, cuota], g: cuota}})"""
+    E, J, dos, p = {}, {}, {"152": [], "257": []}, 1
+    while p < 4:
+        j = U.get(f"{CORE}/{lg}/events/{gid}/competitions/{gid}/odds/100/propBets?limit=1000&page={p}", tries=2, timeout=30) or {}
+        for x in j.get("items") or []:
+            t = str((x.get("type") or {}).get("id")); c = x.get("current") or {}; o = (c.get("over") or {}).get("decimal"); n = (c.get("target") or {}).get("value")
+            if not o:
+                continue
+            if t in dos:
+                dos[t].append((o, n))
+            elif t in PROPS and x.get("athlete"):
+                i = x["athlete"]["$ref"].split("?")[0].rsplit("/", 1)[-1]; J.setdefault(i, {})[PROPS[t]] = round(o, 2) if t == "230" else [int(n or 1), round(o, 2)]
+        if p >= (j.get("pageCount") or 1):
+            break
+        p += 1
+    if len(dos["152"]) == 2:
+        E["si"], E["no"] = dos["152"][0][0], dos["152"][1][0]
+    if len(dos["257"]) == 2 and dos["257"][0][1] == dos["257"][1][1]:
+        E["cl"], E["cmas"], E["cmenos"] = dos["257"][0][1], dos["257"][0][0], dos["257"][1][0]
+    return E, J
+
+
+# ---------------------------------------------------------------- jugadores
+def plantilla(R, g, ali, O):
+    """{h|a: [{i, n, q, st, mn, s: [% de 1+..5+], t: [1+..3+], g, u: últimos partidos, o: cuotas DK}]}  st: 2 titular confirmado, 1 probable, 0 suplente"""
+    out = {}; mus = {k: M.espera(R, g["home"], g["away"], k) for k in "st"}; mus["g"] = (g["model"]["mh"], g["model"]["ma"])
+    dias = {}                                                  # últimos partidos de cada equipo, para saber quién viene jugando
+    for j in R["J"].values():
+        dias.setdefault(j.get("e"), set()).update(u[0] for u in j["u"][-6:])
+    for lado, t in (("h", g["home"]), ("a", g["away"])):
+        ult = sorted(dias.get(t) or [])[-5:]; L = []
+        for i, j in R["J"].items():
+            conf = ali.get(i)
+            if j.get("q") == "G" or (conf is None and (ali or j.get("e") != t)) or (conf and conf[0] != t):
+                continue
+            tit = sum(u[2] for u in j["u"] if u[0] in ult); jug = sum(1 for u in j["u"] if u[0] in ult)
+            if conf is None and not jug:
+                continue
+            st = (2 if conf[1] else 0) if conf else 1 if tit >= max(2, len(ult) * .5) else 0; mn = M.minutos(R, i) if st else 22
+            mu = {k: M.jugador(R, g["home"], g["away"], lado == "h", i, j.get("q") or "M", k, mn, mus[k]) for k in "stg"}
+            L.append({"i": i, "n": j["n"], "q": j.get("q") or "M", "st": st, "mn": round(mn), "mu": [round(mu[k], 2) for k in "stg"], "s": [round(M.p_mas(mu["s"], "s", n), 3) for n in range(1, 6)], "t": [round(M.p_mas(mu["t"], "t", n), 3) for n in range(1, 4)],
+                      "g": round(M.p_mas(mu["g"], "g", 1), 3), "u": [[u[0][5:], u[3], u[4], u[5], u[1]] for u in j["u"]], "o": O.get(i) or {}})
+        orden = sorted(L, key=lambda x: (-min(1, x["st"]), -x["mu"][0])); out[lado] = [x for x in orden if x["st"]][:11] + [x for x in orden if not x["st"]][:7]
+    return out
+
+
+# ---------------------------------------------------------------- registro por día
+def aciertos(g):
+    """(acertados, calificados): ganador, total, ambos anotan y tiros de esquina"""
+    m, T, w = g["model"], g["sh"] + g["sa"], 0 if g["sh"] > g["sa"] else 1 if g["sh"] == g["sa"] else 2
+    r = [max(range(3), key=lambda i: m["p"][i]) == w, (m["btts"] >= .5) == (g["sh"] > 0 and g["sa"] > 0)]
+    if T != m["total"]:
+        r.append((T > m["total"]) == (m["pOver"] >= .5))
+    b = g.get("box") or {}
+    if b and b["h"]["c"] + b["a"]["c"] != m["cl"]:
+        r.append((b["h"]["c"] + b["a"]["c"] > m["cl"]) == (m["pc"] >= .5))
+    return sum(r), len(r)
+
+
+def guardar_dias(games, teams):
+    ind = load(os.path.join(DIAS, "indice.json"), {}); por, cambio = {}, False
+    for g in games:
+        if g["done"] and g.get("model") and g.get("box"):
+            por.setdefault((datetime.fromtimestamp(ts(g["utc"]), timezone.utc) - timedelta(hours=8)).strftime("%Y%m%d"), []).append(g)
+    for d, L in por.items():
+        p = os.path.join(DIAS, d + ".json"); D = load(p, {"teams": {}, "games": {}}); n = len(D["games"])
+        for g in L:
+            if g["id"] in D["games"]:
+                continue
+            x = {k: g.get(k) for k in ("id", "lg", "utc", "home", "away", "state", "done", "sh", "sa", "period", "lines", "model", "box")}
+            x["pl"] = {k: [{q: v for q, v in j.items() if q != "u"} for j in g["pl"][k] if j.get("r")] for k in "ha"} if g.get("pl") else None
+            D["games"][g["id"]] = x
+            for t in (g["home"], g["away"]):
+                D["teams"][t] = teams[t]
+        if len(D["games"]) != n:
+            cambio = True; escribe(p, D); ind[d] = {}
+            for x in D["games"].values():
+                a, b = aciertos(x); q = ind[d].setdefault(x["lg"], [0, 0, 0]); ind[d][x["lg"]] = [q[0] + a, q[1] + b, q[2] + 1]
+    if cambio:
+        escribe(os.path.join(DIAS, "indice.json"), ind)
+
+
+def main():
+    prev = load(OUT, {}); old = {g["id"]: g for g in prev.get("games") or []}; RR = load(RAT, {}); hoy = datetime.now(timezone.utc).replace(tzinfo=None); hoy = datetime(hoy.year, hoy.month, hoy.day); now = time.time()
+    teams, games, hist, t0 = {}, [], prev.get("hist") or {}, U.now_iso()
+    for lg in LIGAS:
+        R = RR.get(lg)
+        if not R:
+            log(f"Fútbol: falta la fuerza de {lg}"); continue
+        copia = json.dumps(R)
+        try:
+            aprender(R, lg, hoy)
+        except Exception as e:  # noqa: BLE001  (con lo de antes sigue funcionando)
+            log(f"   {lg}: error al aprender", type(e).__name__, e); R = RR[lg] = json.loads(copia)
+        G = tablero(lg, [(hoy + timedelta(days=i)).strftime("%Y%m%d") for i in range(-1, 8)], teams)
+        if not G:
+            log(f"   {lg}: ESPN no respondió; se queda lo anterior")
+            games += [g for g in old.values() if g["lg"] == lg]
+            for g in games:
+                for t in (g["home"], g["away"]):
+                    if t in (prev.get("teams") or {}):
+                        teams.setdefault(t, prev["teams"][t])
+            continue
+        pre = [g for g in G.values() if g["state"] == "pre" and ts(g["utc"]) - now < 60 * 3600]
+        with ThreadPoolExecutor(4) as ex:
+            X = dict(zip([g["id"] for g in pre], ex.map(lambda g: extras(lg, g["id"]), pre)))
+        for g in sorted(G.values(), key=lambda x: (x["utc"], x["id"])):
+            o = old.get(g["id"]) or {}
+            if g["state"] == "pre":
+                E, O = X.get(g["id"]) or ({}, {}); L = g["lines"] or o.get("lines")
+                if not L:
+                    L = {}
+                for k in ("si", "no", "cl", "cmas", "cmenos"):
+                    v = E.get(k) or (o.get("lines") or {}).get(k)
+                    if v:
+                        L[k] = v
+                g["lines"] = L; g["model"] = M.analiza(R, g["home"], g["away"], L); ali = {}
+                if 0 < ts(g["utc"]) - now < 2 * 3600:
+                    s = resumen(lg, g["id"]); tit = [j for j in s["jug"] if j[4]]
+                    if len(tit) >= 20:
+                        ali = {j[1]: (j[0], j[4]) for j in s["jug"]}
+                g["ali"] = bool(ali)
+                if not O:                                       # si DraftKings no contesta se quedan las últimas
+                    O = {j["i"]: j["o"] for k in "ha" for j in (o.get("pl") or {}).get(k, [])}
+                g["pl"] = plantilla(R, g, ali, O)
+                if L.get("h"):
+                    f = [L.get(k) for k in ("h", "d", "a", "total", "over", "under")]; H = hist.setdefault(g["id"], [["open", *L["ab"]]] if L.get("ab") and L["ab"][0] else [])
+                    if not H or H[-1][1:] != f:
+                        H.append([t0, *f])
+            elif o.get("model"):
+                for k in ("lines", "model", "pl", "ali", "box"):
+                    g[k] = o.get(k)
+                if g["done"] and not g["box"]:
+                    s = resumen(lg, g["id"])
+                    if g["home"] in s["eq"] and g["away"] in s["eq"]:
+                        g["box"] = {"h": s["eq"][g["home"]], "a": s["eq"][g["away"]]}; r = {j[1]: j[5:] for j in s["jug"] if j[5] > 0}
+                        for k in "ha":
+                            for j in (g["pl"] or {}).get(k, []):
+                                j["r"] = r.get(j["i"])          # [minutos, tiros, a puerta, goles]; None si no jugó
+            else:
+                continue
+            games.append(g)
+    if not games:
+        log("Fútbol: sin partidos"); return
+    escribe(RAT, RR)
+    try:
+        guardar_dias(games, teams)
+    except Exception as e:  # noqa: BLE001
+        log("   Fútbol historial: error", type(e).__name__, e)
+    ids = {g["id"] for g in games}; usa = {t for g in games for t in (g["home"], g["away"])}; games.sort(key=lambda g: (g["utc"], g["id"]))
+    escribe(OUT, {"updated": U.now_iso(), "ligas": LIGAS, "teams": {k: v for k, v in teams.items() if k in usa}, "games": games, "hist": {k: v for k, v in hist.items() if k in ids}})
+    log(f"Fútbol: {len(games)} partidos · {sum(1 for g in games if (g.get('lines') or {}).get('h'))} con cuota · {os.path.getsize(OUT) // 1024} KB")
+
+
+if __name__ == "__main__":
+    main()

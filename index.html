@@ -26,6 +26,7 @@
         <div class="updated" id="updatedNfl" hidden></div>
         <div class="updated" id="updatedNhl" hidden></div>
         <div class="updated" id="updatedCbb" hidden></div>
+        <div class="updated" id="updatedFut" hidden></div>
       </div>
     </div>
   </header>
@@ -34,6 +35,7 @@
     <button data-lg="nfl" aria-label="NFL" aria-pressed="false"><svg width="24" height="22" viewBox="0 0 26 24" aria-hidden="true"><ellipse cx="13" cy="12" rx="11" ry="7" transform="rotate(-30 13 12)" fill="#8B4513"/><path d="M9 15l8-6M10.5 11l1.5 1.5M12.5 9.5l1.5 1.5M14.5 8l1.5 1.5" stroke="#FFFFFF" stroke-width="1.3" stroke-linecap="round"/></svg><span>NFL</span></button>
     <button data-lg="nhl" aria-label="NHL" aria-pressed="false"><svg width="24" height="22" viewBox="0 0 26 22" aria-hidden="true"><path d="M17 2L10 14.5q-1 2-3 2H1.5" fill="none" stroke="#FF6A1A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 15.5V18c0 1.300 2.500 2.300 5.500 2.300S23 19.300 23 18v-2.500" fill="#5B6472"/><ellipse cx="17.500" cy="15.500" rx="5.500" ry="2.200" fill="#C9CED6"/></svg><span>NHL</span></button>
     <button data-lg="cbb" aria-label="Colegial" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="8.5" fill="#FF6A1A"/><path d="M3.5 14h17M12 5.5v17M6 8c3.2 3.2 3.2 8.800 0 12M18 8c-3.2 3.2-3.200 8.800 0 12" fill="none" stroke="#0E1116" stroke-width="1.200"/><path d="M12 .5l8 3.200-8 3.200-8-3.200z" fill="#0E1116" stroke="#FFFFFF" stroke-width=".8"/></svg><span>Colegial</span></button>
+    <button data-lg="fut" aria-label="Fútbol" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#fff" stroke="#0E1116" stroke-width="1.4"/><path d="M12 7.400l4.400 3.200-1.700 5.200H9.300L7.600 10.600z" fill="#0E1116"/><path d="M12 7.400V2.600M16.400 10.600l4.700-1.600M14.700 15.800l2.900 4M9.300 15.800l-2.900 4M7.600 10.600L2.900 9" stroke="#0E1116" stroke-width="1.4" fill="none"/></svg><span>Fútbol</span></button>
   </div>
   <div class="srcs" id="srcs" aria-label="Última actualización de cada fuente"></div>
 
@@ -47,6 +49,7 @@
   <div id="nflView" hidden></div>
   <div id="nhlView" hidden></div>
   <div id="cbbView" hidden></div>
+  <div id="futView" hidden></div>
 
   <div class="foot" id="footNba">Las probabilidades son estimaciones con estadísticas de la NBA (vía ESPN), no garantías. Apuesta con responsabilidad.</div>
 </div>
@@ -60,7 +63,7 @@
     else if (/[?&]dev\b/.test(q)) localStorage.setItem("propsnba_dev", "1");
     dev = localStorage.getItem("propsnba_dev") === "1";
   } catch (e) { dev = /[?&]dev\b/.test(q); }
-  if (!MANT || dev) { var load = function (srcs) { if (!srcs.length) return; var s = document.createElement("script"); s.src = srcs[0]; s.onload = function () { load(srcs.slice(1)); }; document.body.appendChild(s); }; load(window.PN_FILES || ["core.js", "js/base.js", "js/lectura.js", "js/props.js", "js/analisis.js", "js/vivo.js", "js/odds.js", "js/aciertos.js", "js/main.js", "js/cbb.js", "js/nhl.js", "js/nfl.js"]); if (MANT) document.title = "Pick&Roll · prueba"; return; }
+  if (!MANT || dev) { var load = function (srcs) { if (!srcs.length) return; var s = document.createElement("script"); s.src = srcs[0]; s.onload = function () { load(srcs.slice(1)); }; document.body.appendChild(s); }; load(window.PN_FILES || ["core.js", "js/base.js", "js/lectura.js", "js/props.js", "js/analisis.js", "js/vivo.js", "js/odds.js", "js/aciertos.js", "js/main.js", "js/cbb.js", "js/nhl.js", "js/futbol.js", "js/nfl.js"]); if (MANT) document.title = "Pick&Roll · prueba"; return; }
   document.body.innerHTML = '<div class="mant"><div class="mant-logo" aria-hidden="true"><svg width="72" height="72" viewBox="0 0 40 40"><defs><clipPath id="l"><rect width="20" height="40"/></clipPath><clipPath id="r"><rect x="20" width="20" height="40"/></clipPath></defs><rect width="40" height="40" rx="10" fill="#0E1116"/><g clip-path="url(#l)"><circle cx="20" cy="20" r="11" fill="none" stroke="#FF6A1A" stroke-width="2.4"/><path d="M9 20h11M12.5 12.5c4 4 4 11 0 15" fill="none" stroke="#FF6A1A" stroke-width="1.8"/></g><g clip-path="url(#r)"><circle cx="20" cy="20" r="11" fill="none" stroke="#FFFFFF" stroke-width="2.4"/><path d="M23 16v8M21 18h4M21 20h4M21 22h4" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round"/></g><path d="M20 8v24" stroke="#0E1116" stroke-width="1.6"/></svg></div><h1>Pick<span class="amp">&amp;</span>Roll</h1><p class="mant-t">En mantenimiento</p><p class="mant-s">Estamos mejorando la app por dentro. Los datos se siguen guardando y vuelve en cuanto terminemos.</p></div>';
   // Se recarga sola cuando termina el mantenimiento (cambia la versión)
   var v0 = null;

@@ -1,0 +1,67 @@
+"""Fútbol: la fórmula de Python y la de la app dan lo mismo, el análisis no se contradice y el actualizador lee, congela, califica y aprende (sin internet)."""
+import copy, json, os, random, subprocess, sys, tempfile, time
+from datetime import datetime, timedelta, timezone
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path[:0] = [os.path.join(ROOT, "scripts", "futbol")]
+import fut_model as M  # noqa: E402
+import update_fut as C  # noqa: E402
+rg = random.Random(5)
+
+# 1) Python = JavaScript
+cs = [[rg.uniform(.05, 3), rg.uniform(.05, 3), rg.randint(0, 3), rg.randint(0, 3), rg.choice([2.5, 3, 4.5]), rg.randint(0, 90), rg.randint(0, 2), rg.randint(0, 2)] for _ in range(60)]
+js = "const F=require(process.argv[1]);const L=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(JSON.stringify(L.map(c=>{const T=F._tabla(...c.slice(0,4)),q=F._tres(T),w=q.indexOf(Math.max(...q)),o=F._mas(T,c[4])>=.5,b=F._ambos(T)>=.5;return [...q,F._mas(T,c[4]),F._ambos(T),...F._quedan(...c.slice(5)),...F._esperado(T,w,o,c[4],b)]})))"
+J = json.loads(subprocess.run(["node", "-e", js, os.path.join(ROOT, "js", "futbol.js")], input=json.dumps(cs), capture_output=True, text=True, check=True).stdout)
+for c, j in zip(cs, J):
+    T = M.tabla(*c[:4]); q = M.tres(T); o, b = M.mas(T, c[4]), M.ambos(T); x = M.esperado(T, q.index(max(q)), o >= .5, c[4], b >= .5)
+    assert all(abs(u - v) < 1e-9 for u, v in zip([*q, o, b, *M.quedan(*c[5:]), *x[:2]], j)), (c, j)
+
+# 2) antes del partido: sigue a la cuota y no se contradice
+RR = json.load(open(os.path.join(ROOT, "data", "fut_ratings.json"))); assert set(RR) == set(C.LIGAS)
+R = RR["eng.1"]; eqs = [t for t in R["E"]]
+for _ in range(300):
+    a, b = rg.sample(eqs, 2); T = M.tabla(rg.uniform(.5, 2.6), rg.uniform(.4, 2.4)); q = M.tres(T); L = {k: 1 / p / 1.05 for k, p in zip("hda", q)}; o = M.mas(T, 2.5); L.update(total=2.5, over=1 / o / 1.05, under=1 / (1 - o) / 1.05, cl=10.5, cmas=1.9, cmenos=1.8)
+    m = M.analiza(R, a, b, L); h, v = m["marc"]; w = m["p"].index(max(m["p"])); assert abs(sum(m["p"]) - 1) < .003 and max(abs(x - y) for x, y in zip(m["p"], q)) < .12
+    assert (0 if h > v else 1 if h == v else 2) == w and (h + v > 2.5) == (m["pOver"] >= .5)
+m = M.analiza(R, eqs[0], eqs[1], {}); assert abs(sum(m["p"]) - 1) < .003                                    # sin cuotas también da análisis
+for i in list(R["J"])[:80]:
+    mu = M.jugador(R, eqs[0], eqs[1], True, i, "F", "s"); p = [M.p_mas(mu, "s", n) for n in range(1, 6)]; assert p == sorted(p, reverse=True) and 0 < p[4] < p[0] < 1
+
+# 3) el actualizador completo con un ESPN de mentira
+tmp = tempfile.mkdtemp(); C.OUT, C.RAT, C.DIAS = (os.path.join(tmp, x) for x in ("futbol.json", "rat.json", "dias")); C.LIGAS = {"eng.1": "Premier League"}
+now = datetime.now(timezone.utc).replace(second=0, microsecond=0); H, A = max(((t, sum(1 for j in R["J"].values() if j["e"] == t)) for t in eqs), key=lambda z: z[1])[0], next(t for t in eqs if sum(1 for j in R["J"].values() if j["e"] == t) > 15)
+A = A if A != H else [t for t in eqs if t != H and sum(1 for j in R["J"].values() if j["e"] == t) > 15][0]
+R0 = copy.deepcopy(R); R0["hasta"] = (now - timedelta(days=1)).strftime("%Y-%m-%d"); json.dump({"eng.1": R0}, open(C.RAT, "w"))
+E = {"state": "pre", "t": now + timedelta(minutes=50), "sh": 0, "sa": 0, "ali": True}
+jug = {t: [i for i, j in R["J"].items() if j["e"] == t and j.get("q") != "G"][:14] for t in (H, A)}
+def side(t, k, s):
+    return {"id": t, "homeAway": k, "score": str(s), "team": {"id": t, "abbreviation": "AAA", "shortDisplayName": "Eq" + t, "color": "aa0000", "logo": "l"}, "records": [{"type": "total", "summary": "1-1-1"}]}
+def get(u, **k):
+    if "/scoreboard" in u:
+        d = u.split("dates=")[1]
+        if d != E["t"].strftime("%Y%m%d"):
+            return {"leagues": [{"calendar": [(now + timedelta(days=x)).strftime("%Y-%m-%dT08:00Z") for x in range(-2, 9)]}], "events": []}
+        ty = {"pre": ("STATUS_SCHEDULED", False), "in": ("STATUS_SECOND_HALF", False), "post": ("STATUS_FULL_TIME", True)}[E["state"]]; ml = lambda x: {"close": {"odds": x}, "open": {"odds": x}}  # noqa: E731
+        return {"leagues": [{}], "events": [{"id": "77", "date": E["t"].strftime("%Y-%m-%dT%H:%MZ"), "competitions": [{"competitors": [side(H, "home", E["sh"]), side(A, "away", E["sa"])], "status": {"period": 2, "displayClock": "58'", "type": {"state": E["state"], "name": ty[0], "completed": ty[1]}},
+                "odds": [{"overUnder": 2.5, "moneyline": {"home": ml("+110"), "away": ml("+230"), "draw": ml("+250")}, "total": {"over": {"close": {"odds": "-120"}, "open": {"line": "o2.5", "odds": "-110"}}, "under": {"close": {"odds": "+100"}, "open": {"odds": "-110"}}}}]}]}]}
+    if "/summary" in u:
+        ros = lambda t: [{"starter": n < 11, "subbedIn": n == 11 and E["state"] == "post", "subbedOut": n == 0 and E["state"] == "post", "athlete": {"id": i, "displayName": "J" + i}, "position": {"abbreviation": "G" if n == 10 else "F" if n < 11 else "SUB"}, "plays": [{"substitution": True, "clock": {"displayValue": "60'"}}] if n in (0, 11) else [], "stats": [{"name": "totalShots", "value": 2}, {"name": "totalGoals", "value": 1 if n == 0 else 0}]} for n, i in enumerate(jug[t])]  # noqa: E731
+        st = lambda c: [{"name": k, "displayValue": str(v)} for k, v in (("totalShots", 12), ("shotsOnTarget", 4), ("wonCorners", c), ("possessionPct", 50.5), ("yellowCards", 1), ("redCards", 0))]  # noqa: E731
+        return {"boxscore": {"teams": [{"team": {"id": H}, "statistics": st(7)}, {"team": {"id": A}, "statistics": st(5)}] if E["state"] == "post" else []}, "rosters": [{"team": {"id": t}, "roster": ros(t) if E["ali"] else []} for t in (H, A)]}
+    if "/propBets" in u:
+        r = lambda i: {"$ref": f"http://x/athletes/{i}?lang=en"}  # noqa: E731
+        return {"pageCount": 1, "items": [{"type": {"id": "152"}, "current": {"over": {"decimal": 1.7}}}, {"type": {"id": "152"}, "current": {"over": {"decimal": 2.1}}}, {"type": {"id": "257"}, "current": {"over": {"decimal": 1.8}, "target": {"value": 10.5}}}, {"type": {"id": "257"}, "current": {"over": {"decimal": 1.95}, "target": {"value": 10.5}}},
+                {"type": {"id": "266"}, "athlete": r(jug[H][0]), "current": {"over": {"decimal": 1.8}, "target": {"value": 3}}}, {"type": {"id": "230"}, "athlete": r(jug[H][0]), "current": {"over": {"decimal": 2.9}}}]}
+    return {}
+C.U.get = get
+C.main(); d = json.load(open(C.OUT)); g = d["games"][0]
+assert g["lines"]["h"] == 2.1 and g["lines"]["cl"] == 10.5 and g["lines"]["si"] == 1.7 and g["ali"] and g["state"] == "pre" and len(d["hist"]["77"]) == 2
+p = next(x for x in g["pl"]["h"] if x["i"] == jug[H][0]); assert p["st"] == 2 and p["o"] == {"s": [3, 1.8], "g": 2.9} and sum(x["st"] == 2 for x in g["pl"]["h"]) == 11 and any(x["st"] == 0 for x in g["pl"]["h"])
+antes = json.dumps(g["model"]); C.main(); assert len(json.load(open(C.OUT))["hist"]["77"]) == 2                 # si la cuota no cambia no se repite
+E.update(state="in", sh=1); C.main(); g = json.load(open(C.OUT))["games"][0]; assert json.dumps(g["model"]) == antes and g["sh"] == 1      # congelado
+E.update(state="post", sh=2, sa=1); C.main(); g = json.load(open(C.OUT))["games"][0]; assert json.dumps(g["model"]) == antes and g["box"]["h"]["c"] == 7 and g["box"]["h"]["pos"] == 51
+assert next(x for x in g["pl"]["h"] if x["i"] == jug[H][0])["r"] == [60, 2, 0, 1] and next(x for x in g["pl"]["h"] if x["i"] == jug[H][12])["r"] is None if any(x["i"] == jug[H][12] for x in g["pl"]["h"]) else True
+ind = json.load(open(os.path.join(C.DIAS, "indice.json"))); v = next(iter(ind.values()))["eng.1"]; assert v[1] == 4 and v[2] == 1
+r2 = json.load(open(C.RAT))["eng.1"]; assert r2["hechos"][-1] == "77" and r2["J"][jug[H][0]]["u"][-1][1:] == [60, 1, 2, 0, 1]
+C.main(); r3 = json.load(open(C.RAT))["eng.1"]; assert r3["J"][jug[H][0]] == r2["J"][jug[H][0]]               # no aprende dos veces
+C.U.get = lambda *a, **k: None; C.main(); assert len(json.load(open(C.OUT))["games"]) == 1                      # ESPN caído: se queda lo último
+print("Fútbol: OK")
