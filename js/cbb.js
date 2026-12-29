@@ -67,21 +67,21 @@
   }
   // Directo de ESPN, solo el partido elegido (unos 3 KB): marcador rápido, y respaldo si no responde la VPS
   async function espn(g) {
-    const x = await j(`${ESPN}/scoreboard/${g.id}?_=${Date.now()}`); if (!x) return false; espT = Date.now();
+    const x = await j(`${otra ? ESPN.replace("//site.api", "//site.web.api") : ESPN}/scoreboard/${g.id}?_=${Date.now()}`, 5e3); if (!x) { otra = !otra; return false; }      // si una dirección de ESPN falla, se queda con la otra espT = Date.now();
     const ev = x.events ? x.events[0] : x, c = ((ev || {}).competitions || [])[0]; if (!c) return;
     const s = c.status || ev.status || {}, ty = s.type || {}, S = {}; (c.competitors || []).forEach((k) => { S[k.homeAway] = k; }); if (!S.home || !S.away || !ty.state || ty.state === "pre") return;
     const lq = (k) => (k.linescores || []).map((q) => +q.value || 0);
     const lp = ((c.situation || {}).lastPlay || {}); g.lp = String((lp.type || {}).text || lp.text || "");
     pon(g, { state: ty.state, done: !!ty.completed, sh: +S.home.score || 0, sa: +S.away.score || 0, period: s.period || 0, clock: s.displayClock || "", tname: ty.name || "", detail: ty.shortDetail || "", lq: { h: lq(S.home), a: lq(S.away) } }, Date.now()); g.dT = Date.now(); return true;
   }
-  // Marcador rápido: cada 3 s mientras ves En vivo; si ESPN falla 3 veces seguidas, descansa 20 s y sigue la VPS
-  let pulsando = false, pausaT = 0, fallos = 0;
-  const actTxt = () => fallos < 3 ? "act. cada 3 s" : "act. cada 20 s";      // 20 s solo cuando ESPN de verdad no contesta
+  // Marcador rápido: cada 3 s mientras ves En vivo; si ESPN falla 4 veces seguidas, insiste cada 6 s y mientras sigue la VPS
+  let pulsando = false, pausaT = 0, fallos = 0, otra = false;
+  const actTxt = () => fallos < 4 ? "act. cada 3 s" : "reconectando…";
   async function pulso() {
     const g = on && D && st.tab === "live" && !document.hidden && !pulsando && Date.now() > pausaT ? game() : null;
     if (!g || !(g.state === "in" || (g.state === "pre" && mins(g) < 0 && mins(g) > -240))) return;
     pulsando = true; const foto = () => JSON.stringify([LK.map((k) => g[k]), !!g.dT]), a = foto();
-    try { const r = await espn(g); fallos = r === true ? 0 : fallos + 1; if (r === false) { if (fallos >= 3) pausaT = Date.now() + 2e4; } else if (foto() !== a && on && !typing()) { const y = window.scrollY; render(); window.scrollTo(0, y); } } finally { pulsando = false; }
+    try { const r = await espn(g); fallos = r === true ? 0 : fallos + 1; if (r === false) { if (fallos >= 4) pausaT = Date.now() + 6e3; } else if (foto() !== a && on && !typing()) { const y = window.scrollY; render(); window.scrollTo(0, y); } } finally { pulsando = false; }
   }
   const typing = () => escribiendo();      // está en base.js (en GitHub este archivo corre solo, sin pantalla)
   async function tick(force) {
@@ -107,7 +107,7 @@
       if (!timers) {
         timers = true; setInterval(tick, 2e4); setInterval(pulso, 3e3); setInterval(pinta, 1e3);
         setInterval(async () => { if (on && !typing() && document.visibilityState === "visible") { const y = window.scrollY; await load(); await vivo(); render(); window.scrollTo(0, y); } }, 3e5);
-        const wake = () => { if (on && document.visibilityState === "visible") tick(true); };
+        const wake = () => { if (on && document.visibilityState === "visible") { fallos = pausaT = 0; tick(true); pulso(); } };      // al volver a la app se empieza de cero
         document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
       }
     })();
