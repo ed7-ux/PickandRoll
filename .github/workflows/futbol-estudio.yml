@@ -1,0 +1,44 @@
+# Fútbol (estudio): baja los partidos de una liga para medir la fórmula antes de ponerla en la app.
+# Solo se corre a mano. Guarda los datos en la rama aparte «estudio-futbol»: la web y los demás datos no cambian.
+name: Estudio de fútbol
+
+on:
+  workflow_dispatch:
+    inputs:
+      liga:
+        description: "Liga de ESPN"
+        default: "eng.1"
+      fechas:
+        description: "Rangos de fechas"
+        default: "20250801-20260531,20260801-20261229"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: estudio-futbol
+  cancel-in-progress: false
+
+jobs:
+  bajar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      LIGA: ${{ inputs.liga }}
+      FECHAS: ${{ inputs.fechas }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python scripts/futbol/bajar_historial.py "$LIGA" "$FECHAS" "/tmp/$LIGA.json.gz"
+      - name: Guardar en la rama aparte
+        run: |
+          ls -la /tmp/*.json.gz
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          if git fetch -q --depth 1 origin estudio-futbol; then git checkout -q -f -B estudio-futbol FETCH_HEAD; else git checkout -q --orphan estudio-futbol && git rm -rfq .; fi
+          cp /tmp/*.json.gz .
+          git add -- *.json.gz
+          git diff --staged --quiet || git commit -q -m "Datos de estudio $LIGA"
+          git push -q origin estudio-futbol
