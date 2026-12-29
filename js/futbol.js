@@ -50,8 +50,9 @@
   const quedan = (mn, rh = 0, ra = 0) => { const f = 1 - FRAC[Math.max(0, Math.min(90, Math.trunc(mn)))]; return [f * ROJA[0] ** rh * ROJA[1] ** ra, f * ROJA[0] ** ra * ROJA[1] ** rh]; };
   // Análisis al medio tiempo (fut_model.descanso): casi siempre llega hecho de la VPS; esto cubre los segundos antes de que llegue
   const VENT = { "-3": 1.03, "-2": 1.07, "-1": 1.13, 0: 1, 1: 1, 2: 0.96, 3: 0.98 };
-  function medio(m, sh, sa, ro, K) {
-    K = K || {}; const q = quedan(45, ro[0], ro[1]), d = Math.max(-3, Math.min(3, sh - sa)); let rh = Math.max(0.02, m.mh * q[0] * VENT[d]), ra = Math.max(0.02, m.ma * q[1] * VENT[-d]); const T = tabla(rh, ra, sh, sa), van = sh + sa, cerca = (l, f) => l.reduce((b, x) => (b == null || Math.abs(f(x) - 0.5) < Math.abs(f(b) - 0.5) ? x : b), null);
+  const porTiros = (g, n) => (n == null ? 1 : ((n + 4) / (g * 9.3 + 4)) ** 0.25);      // fut_model.por_tiros: los tiros del 1er tiempo
+  function medio(m, sh, sa, ro, K, ti) {
+    K = K || {}; ti = ti || []; const q = quedan(45, ro[0], ro[1]), d = Math.max(-3, Math.min(3, sh - sa)); let rh = Math.max(0.02, m.mh * q[0] * VENT[d] * porTiros(m.mh * FRAC[45], ti[0])), ra = Math.max(0.02, m.ma * q[1] * VENT[-d] * porTiros(m.ma * FRAC[45], ti[1])); const T = tabla(rh, ra, sh, sa), van = sh + sa, cerca = (l, f) => l.reduce((b, x) => (b == null || Math.abs(f(x) - 0.5) < Math.abs(f(b) - 0.5) ? x : b), null);
     const t = cerca((K.total || []).filter((r) => r[0] > van && Math.abs(r[1] - 0.5) < 0.35), (r) => r[1]), L = t ? t[0] : cerca([0, 1, 2, 3, 4].map((i) => van + 0.5 + i), (x) => mas(T, x)), w = K.win;
     if (w || t) {
       const p3 = tres(T).map((x, i) => (w ? 0.3 * x + 0.7 * w[i] : x)), pm = t ? 0.3 * mas(T, L) + 0.7 * t[1] : mas(T, L), f = (a, b) => { const Z = tabla(Math.exp(a), Math.exp(b), sh, sa), z = tres(Z); return [z[0] - p3[0], z[2] - p3[2], mas(Z, L) - pm]; }, S = (x, y) => x.reduce((s, v, i) => s + v * y[i], 0), cl = (x, a, b) => Math.max(a, Math.min(b, x)); let a = Math.log(rh), b = Math.log(ra);
@@ -271,7 +272,7 @@
     return o;
   }
   const pg = (o, p) => (o ? cta(o) : `mínima <b>${minima(p)}</b>`);
-  const deMedio = (g) => g.half || (descansa(g) && g.model ? medio(g.model, g.sh, g.sa, g.box && g.box.h ? [g.box.h.ro || 0, g.box.a.ro || 0] : g.rojas || [0, 0], g.kv && Date.now() - (g.kvT || 0) < 3e5 ? g.kv : null) : null);
+  const deMedio = (g) => g.half || (descansa(g) && g.model ? medio(g.model, g.sh, g.sa, g.box && g.box.h ? [g.box.h.ro || 0, g.box.a.ro || 0] : g.rojas || [0, 0], g.kv && Date.now() - (g.kvT || 0) < 3e5 ? g.kv : null, g.box && g.box.h && g.box.h.s + g.box.a.s ? [g.box.h.s, g.box.a.s] : null) : null);
   const eqMT = (g, h, v, res) => totEquipo({ a: { ic: crest(g.home), nm: e(nm(g.home)) }, h: { ic: crest(g.away), nm: e(nm(g.away)) }, ya: [h.h, h.a], fin: v.x, b: [h.h + h.rh, h.a + h.ra], mas: (l, z) => poMas(l ? h.ra : h.rh, z - (l ? h.a : h.h)), K: v.eq && v.eq.map((q) => q && { x: q.x, p: null }), res });
   function medioHTML(g) {
     const h = deMedio(g); if (!h) return ""; const v = lee(h), fin = !!g.done, M = g.sh - g.sa, T = g.sh + g.sa, ok = (b) => (fin ? (b ? "ok" : "ko") : null), nw = (x) => `<span class="nw">${x}</span>`, t = (i) => (i ? g.away : g.home), P = [], dk = h.t ? h.dk : fresco(g), O = pagan(dk, { win: h.kw, total: h.tl || (h.kt == null ? [] : [[h.L, h.kt]]), sp: h.t ? h.sp : (g.kv || {}).sp });

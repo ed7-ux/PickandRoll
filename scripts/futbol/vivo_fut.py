@@ -44,8 +44,8 @@ def medios(D, G, K, H, t, dk=None):
                 continue
             h = H.get(gid)
             if en_descanso(x) and not (h or {}).get("fijo"):
-                e = C.resumen(lg, gid)["eq"]; ro = [(e.get(x[k]) or {}).get("ro") or 0 for k in ("home", "away")]
-                H[gid] = dict(C.M.descanso(L[gid]["model"], x["sh"], x["sa"], ro, K.get(gid)), t=t, dk=(dk or {}).get(gid) or (h or {}).get("dk"), sp=(K.get(gid) or {}).get("sp"))      # con las cuotas de ese momento
+                e = C.resumen(lg, gid)["eq"]; ro = [(e.get(x[k]) or {}).get("ro") or 0 for k in ("home", "away")]; ti = [(e.get(x[k]) or {}).get("s") for k in ("home", "away")]; ti = ti if None not in ti and sum(ti) else [None, None]      # tiros del 1er tiempo
+                H[gid] = dict(C.M.descanso(L[gid]["model"], x["sh"], x["sa"], ro, K.get(gid), ti), t=t, dk=(dk or {}).get(gid) or (h or {}).get("dk"), sp=(K.get(gid) or {}).get("sp"))      # con las cuotas de ese momento
             elif h and not h.get("fijo") and (x["state"] == "post" or x["period"] >= 2 and not en_descanso(x)):
                 h["fijo"] = True
     ids = {g["id"] for g in D.get("games") or []}
