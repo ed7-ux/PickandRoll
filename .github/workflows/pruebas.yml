@@ -30,6 +30,6 @@ jobs:
       - name: Rendimiento de En vivo
         run: python tests/test_envivo.py
       - name: NBA en vivo
-        run: node tests/test_vivo_nba.js && node tests/test_reloj_pegado.js && node tests/test_props_envivo.js && node tests/test_marcador_nfl.js && node tests/test_total_equipo.js && node tests/test_props_nfl.js && node tests/test_lectura.js
+        run: node tests/test_vivo_nba.js && node tests/test_reloj_pegado.js && node tests/test_props_envivo.js && node tests/test_marcador_nfl.js && node tests/test_total_equipo.js && node tests/test_mitad_cbb.js && node tests/test_props_nfl.js && node tests/test_lectura.js
       - name: Sintaxis
         run: node --check core.js && for f in js/*.js; do node --check "$f"; done && python -m py_compile scripts/*.py scripts/nfl/*.py

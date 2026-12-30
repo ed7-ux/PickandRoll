@@ -1615,7 +1615,7 @@ details.info > div p { margin: 0 0 6px; } details.info > div p:last-child { marg
 .lgsw button { gap: 6px; font-size: 15px; min-width: 0; }
 .cb-rk { display: inline-block; font: 700 11px var(--display); font-style: normal; color: var(--txt2); background: #EEF0F3; border-radius: 6px; padding: 1px 5px; margin-right: 5px; vertical-align: 2px; }
 .nf-live .cb-rk { background: rgba(255,255,255,.16); color: inherit; }
-.nf-qs.cb-mit { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nf-qs.cb-mit small { display: block; font-size: 12.5px; color: var(--txt2); margin-top: 2px; }
+.nf-qs.cb-mit { grid-template-columns: repeat(2, minmax(0, 1fr)); } .nf-qs.cb-mit small { display: block; font-size: 12.5px; color: var(--txt2); margin-top: 2px; } .nf-qs.cb-mit .nffin small { color: #C9CED6; }
 #cbbView .nftm { min-width: 0; text-align: center; } #cbbView .nftm span { font-size: 14px; line-height: 1.25; } #cbbView .nfsc { align-items: start; } #cbbView .nfbig { padding-top: 14px; }
 @media (max-width: 380px) { .lgsw button { font-size: 14px; } }
 .hfu { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #E3F6E9; color: #12813B; font: 700 11.5px var(--display); font-style: normal; vertical-align: 2px; white-space: nowrap; }
