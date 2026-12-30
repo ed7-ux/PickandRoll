@@ -59,18 +59,23 @@
       for (let n = 0; n < 15; n++) { const r = f(a, b), h = 1e-3, ja = f(a + h, b).map((x, i) => (x - r[i]) / h), jb = f(a, b + h).map((x, i) => (x - r[i]) / h), A = S(ja, ja) + 1e-4, B = S(ja, jb), C = S(jb, jb) + 1e-4, u = S(ja, r), v = S(jb, r), Dt = A * C - B * B; a = cl(a - cl((C * u - B * v) / Dt, -0.4, 0.4), -4, 1.5); b = cl(b - cl((A * v - B * u) / Dt, -0.4, 0.4), -4, 1.5); }
       rh = Math.exp(a); ra = Math.exp(b);
     }
-    return { n: 2, h: sh, a: sa, rh, ra, L, k: !!(w || t), kw: w || null, kt: t ? t[1] : null, tl: (K.total || []).filter((r) => r[0] > van) };
+    return { n: 3, h: sh, a: sa, rh, ra, L, k: !!(w || t), kw: w || null, kt: t ? t[1] : null, tl: (K.total || []).filter((r) => r[0] > van) };
   }
   // De los goles que faltan sale todo: ganador (o empate), total, marcador esperado y un hándicap que nunca contradice al ganador
   // Desde la v249 (h.n = 2) escoge selecciones de 60% o más: antes tomaba la línea más pareja y un ganador aunque fueran empatados. Medido en 5,233 partidos: total 56% → 72%,
   // ganador de los empatados 44% → «gana o empata» 78%. Los análisis de antes se quedan con su regla para no cambiar lo ya calificado
-  const SEG = 0.6, segura = (q, van, vale = () => true) => { let m = null; for (let i = 0; i < 7; i++) { const x = van + 0.5 + i, z = q(x); for (const o of [true, false]) { const p = o ? z : 1 - z; if (p >= SEG && vale(x, o) && (!m || p < m.p)) m = { x, o, p }; } } return m; };
+  const SEG = 0.6, segura = (q, van, vale = () => true, min = SEG) => { let m = null; for (let i = 0; i < 7; i++) { const x = van + 0.5 + i, z = q(x); for (const o of [true, false]) { const p = o ? z : 1 - z; if (p >= min && vale(x, o) && (!m || p < m.p)) m = { x, o, p }; } } return m; };
+  // Marcador entero más cercano a los goles que esperamos de cada equipo, del mismo lado que el ganador y el total (el marcador más repetido se quedaba corto: 1-0 cuando esperábamos 2.4 goles)
+  const cerca = (T, w, o, L, mh, ma) => { let b = null; T.forEach(([a, c, p]) => { if (p < 0.002 || (a > c ? 0 : a === c ? 1 : 2) !== w || a + c > L !== o) return; const d = (a - mh) ** 2 + (c - ma) ** 2 + (a + c - mh - ma) ** 2; if (!b || d < b.d) b = { d, x: [a, c] }; }); return b ? b.x : esperado(T, w, o, L, ambos(T) >= 0.5); };
   function lee(h) {
     const T = tabla(h.rh, h.ra, h.h, h.a), p = tres(T), w = mejor(p), van = h.h + h.a;
-    if (h.n === 2) {
-      const t = segura((l) => mas(T, l), van) || { x: van + 0.5, o: mas(T, van + 0.5) >= 0.5 }, x = esperado(T, w, t.o, t.x, ambos(T) >= 0.5), s = w === 1 ? (p[0] >= p[2] ? 0 : 2) : w, dc = p[w] < SEG ? { s, p: p[s] + p[1] } : null; let hc = null;
-      if (!dc) for (const s of [1, -1]) for (let l = -3.5; l <= 3.5; l++) { if (l === -0.5 && w === (s > 0 ? 0 : 2)) continue; if (s * (x[0] - x[1]) + l <= 0) continue; const q = suma_(T, (a, b) => s * (a - b) + l > 0); if (q >= SEG && (!hc || q < hc.p)) hc = { s, l, p: q }; }
-      const eq = [[h.rh, h.h], [h.ra, h.a]].map(([r, ya], i) => segura((l) => poMas(r, l - ya), ya, (l, o) => x[i] > l === o));
+    if (h.n >= 2) {
+      // Desde la v254 (n 3): el total es la línea principal del descanso (Kalshi; si no hay, DraftKings) y el total de cada equipo la más pareja que cabe en el marcador esperado
+      const prin = h.n >= 3, dt = ((h.dk || {}).tot || [])[0], Lp = h.kt == null && dt > van && dt % 1 === 0.5 ? dt : h.L, MIN = prin ? 0.5 : SEG;
+      const t = prin ? { x: Lp, o: mas(T, Lp) >= 0.5 } : segura((l) => mas(T, l), van) || { x: van + 0.5, o: mas(T, van + 0.5) >= 0.5 }, x = prin ? cerca(T, w, t.o, t.x, h.h + h.rh, h.a + h.ra) : esperado(T, w, t.o, t.x, ambos(T) >= 0.5), s = w === 1 ? (p[0] >= p[2] ? 0 : 2) : w, dc = p[w] < SEG ? { s, p: p[s] + p[1] } : null; let hc = null;
+      if (!dc) for (const s of [1, -1]) for (let l = -3.5; l <= 3.5; l++) { if (l === -0.5 && w === (s > 0 ? 0 : 2)) continue; if (s * (x[0] - x[1]) + l <= 0) continue; const q = suma_(T, (a, b) => s * (a - b) + l > 0); if (q >= MIN && (!hc || q < hc.p)) hc = { s, l, p: q }; }
+      if (prin && hc && hc.p > 0.7) hc = null;       // paga muy poco: no hay un hándicap parejo que quepa en el marcador esperado
+      const eq = [[h.rh, h.h], [h.ra, h.a]].map(([r, ya], i) => segura((l) => poMas(r, l - ya), ya, (l, o) => x[i] > l === o, MIN));
       return { T, p, w, o: t.o, L: t.x, pO: mas(T, t.x), x, hc, dc, eq };
     }
     const L = h.L, po_ = mas(T, h.L), o = po_ >= 0.5, x = esperado(T, w, o, h.L, ambos(T) >= 0.5); let hc = null;
@@ -280,11 +285,11 @@
     else P.push({ k: "GANADOR", v: v.w === 1 ? "Empate" : e(nm(t(v.w))), p: v.p[v.w], od: O.gana(v.w), r: ok(v.w === cual(g.sh, g.sa)) });
     if (v.hc) P.push({ k: "HÁNDICAP", v: `${e(nm(v.hc.s > 0 ? g.home : g.away))} ${nw((v.hc.l > 0 ? "+" : "−") + r1(Math.abs(v.hc.l)))}`, p: v.hc.p, od: O.hand(v.hc.s, v.hc.l), r: ok(v.hc.s * M + v.hc.l > 0) });
     P.push({ k: "TOTAL", v: `${v.o ? "Más" : "Menos"} de ${nw(r1(v.L))}`, p: v.o ? v.pO : 1 - v.pO, od: O.total(v.L, v.o), r: ok(T > v.L === v.o) });
-    const K0 = g.kalshi || {}, L = g.lines || {}, q0 = [L.h, L.d, L.a].every(Boolean) ? [L.h, L.d, L.a].map((x) => 1 / x) : null, w0 = K0.win || (q0 && q0.map((x) => x / (q0[0] + q0[1] + q0[2]))), t0 = (K0.total || []).reduce((b, x) => (!b || Math.abs(x[1] - 0.5) < Math.abs(b[1] - 0.5) ? x : b), null), f = h.kw ? (h.kw[2] > h.kw[0] ? 2 : 0) : 0, te = v.x[0] + v.x[1];
-    return mtCard({ uni: te === 1 ? "gol" : "goles", a: { ic: crest(g.home) }, h: { ic: crest(g.away) }, as: h.h, hs: h.a, fin: fin ? [g.sh, g.sa] : null, fijo: h.fijo, win: fin ? (M > 0 ? "a" : M < 0 ? "h" : "") : ["a", "", "h"][v.w],
-      C: [["1er tiempo", [h.h], [h.a]], ["2º tiempo", [fin ? g.sh - h.h : null, v.x[0] - h.h], [fin ? g.sa - h.a : null, v.x[1] - h.a]], ["Final", [fin ? g.sh : null, v.x[0]], [fin ? g.sa : null, v.x[1]]]],
+    const K0 = g.kalshi || {}, L = g.lines || {}, t0 = (K0.total || []).reduce((b, x) => (!b || Math.abs(x[1] - 0.5) < Math.abs(b[1] - 0.5) ? x : b), null), te = v.x[0] + v.x[1], dt = ((dk || {}).tot || [])[0];
+    return mtCard({ uni: "goles", tab: "Tiempos", a: { ic: crest(g.home), nm: e(nm(g.home)) }, h: { ic: crest(g.away), nm: e(nm(g.away)) }, as: h.h, hs: h.a, fin: fin ? [g.sh, g.sa] : null, fijo: h.fijo, win: fin ? (M > 0 ? "a" : M < 0 ? "h" : "") : ["a", "", "h"][v.w],
+      C: [["1º", [h.h], [h.a]], ["2º", [fin ? g.sh - h.h : null, v.x[0] - h.h], [fin ? g.sa - h.a : null, v.x[1] - h.a]], ["Final", [fin ? g.sh : null, v.x[0]], [fin ? g.sa : null, v.x[1]]]],
       P, E: eqMT(g, h, v, fin ? [g.sh, g.sa] : null).map((x, i) => Object.assign(x, { od: O.equipo(i, x.x, x.o) })), te, nota: dk ? `Cuotas de DraftKings y Kalshi ${h.fijo ? "al descanso" : "en vivo"}` : "",
-      kal: h.k ? { t: h.t, tot: h.kt != null && t0 ? [t0[0], h.L] : null, gan: h.kw && w0 ? [crest(t(f)), e(nm(t(f))), pc(w0[f]), pc(h.kw[f])] : null } : null });
+      lin: [t0 ? t0[0] : L.total, h.kt != null ? h.L : dt != null ? dt : null] });
   }
   function liveView(g) {
     if (g.state === "pre") { const n = deLiga().filter((x) => x.state === "in").length; return empty(`${n ? `Hay ${n} partido${n > 1 ? "s" : ""} en vivo: elígelo arriba.<br>` : ""}<b>${e(nm(g.home))} vs ${e(nm(g.away))}</b> empieza ${e(when(g.utc))}.<br>El análisis en vivo aparece al empezar.`); }

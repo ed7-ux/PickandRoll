@@ -778,17 +778,17 @@
   function halfCard(g, s) {
     const h = g.half || (D.half || {})[g.id]; if (!h) return "";
     const fin = s.state === "post" || s.done, M = fin ? s.sh - s.sa : null, T = fin ? s.sh + s.sa : null, r = (d) => (!fin ? null : d === 0 ? "push" : d > 0 ? "ok" : "ko"), n = (t) => e(tShort(t)), nw = (x) => `<span class="nw">${x}</span>`, P = [];
+    const L = g.lines || {}, A = kMain(g), kz = (x) => x && x.src === "Kalshi en vivo", t0 = A.tot ? A.tot.L : L.total, x0 = A.sp ? A.sp.x : L.spreadHome != null ? -L.spreadHome : null;
     if (h.win) P.push({ k: "GANADOR", v: n(h.win.tm), p: h.win.p, kp: h.win.kp, r: r(h.win.tm === g.home ? M : -M) });
-    if (h.sp) P.push({ k: "HÁNDICAP", v: `${n(h.sp.tm)} ${nw(sg(h.sp.line))}`, p: h.sp.p, kp: h.sp.kp, r: r(h.sp.tm === g.home ? M - h.sp.x : h.sp.x - M) });
+    if (h.sp) P.push({ k: "HÁNDICAP", v: `${n(h.sp.tm)} ${nw(sg(h.sp.line))}`, p: h.sp.p, kp: h.sp.kp, an: x0 == null || x0 === h.sp.x ? "" : sg(h.sp.tm === g.home ? -x0 : x0), r: r(h.sp.tm === g.home ? M - h.sp.x : h.sp.x - M) });
     if (h.tot) P.push({ k: "TOTAL", v: `${h.tot.over ? "Más" : "Menos"} de ${nw(r1(h.tot.L))}`, p: h.tot.p, kp: h.tot.kp, r: r(h.tot.over ? T - h.tot.L : h.tot.L - T) });
     const lq = s.lq || g.lq || {}, R = (k, i) => (fin && (lq[k] || []).length > i ? lq[k][i] : null), [FA, FH] = finMT(h);
     const Q = (i) => ["a", "h"].map((k) => [(lq[k] || []).length > i ? lq[k][i] : "–"]);
-    const L = g.lines || {}, A = kMain(g), kz = (x) => x && x.src === "Kalshi en vivo", t0 = A.tot ? A.tot.L : L.total, x0 = A.sp ? A.sp.x : L.spreadHome != null ? -L.spreadHome : null, fv = h.sp && h.sp.x >= 0 ? g.home : g.away, hc = (x) => (x == null ? null : fv === g.home ? -x : x);
     const v = h.val; let val = null;
     if (v) { const d = !fin ? 0 : v.k === "TOTAL" ? (v.over ? T - v.L : v.L - T) : v.tm === g.home ? M - v.x : v.x - M; val = { ic: v.tm ? crest(v.tm) : '<i class="sg">Σ</i>', v: v.k === "TOTAL" ? e(v.txt) : `${n(v.tm)} ${sg(v.line)}`, p: v.p, kp: v.kp, odds: v.odds, bk: v.bk === "DraftKings" ? "DraftKings" : "Kalshi", r: r(d), lim: "1.7+" }; }
-    return mtCard({ a: { ic: crest(g.away) }, h: { ic: crest(g.home) }, as: h.as, hs: h.hs, fin: fin ? [s.sa, s.sh] : null, fijo: h.frozen, win: (fin ? M : h.Mf) >= 0 ? "h" : "a",
+    return mtCard({ a: { ic: crest(g.away), nm: n(g.away) }, h: { ic: crest(g.home), nm: n(g.home) }, tab: "Cuartos", as: h.as, hs: h.hs, fin: fin ? [s.sa, s.sh] : null, fijo: h.frozen, win: (fin ? M : h.Mf) >= 0 ? "h" : "a",
       C: [["Q1", ...Q(0)], ["Q2", ...Q(1)], ["Q3", [R("a", 2), Math.round(h.q3[1])], [R("h", 2), Math.round(h.q3[0])]], ["Q4", [R("a", 3), Math.round(h.q4[1])], [R("h", 3), Math.round(h.q4[0])]], ["Final", [fin ? s.sa : null, FA], [fin ? s.sh : null, FH]]],
-      P, E: eqMT(g, h, [FA, FH], fin ? [s.sa, s.sh] : null), te: FA + FH, nota: h.tot && !kz(h.tot) ? `Con la línea de ${e(h.tot.src)}` : "", kal: kz(h.tot) || kz(h.sp) ? { t: h.t, tot: kz(h.tot) ? [t0, h.tot.L] : null, hc: kz(h.sp) ? [crest(fv), e(fv), hc(x0), hc(h.sp.x)] : null } : null, val });
+      P, E: eqMT(g, h, [FA, FH], fin ? [s.sa, s.sh] : null), te: FA + FH, nota: h.tot && !kz(h.tot) ? `Con la línea de ${e(h.tot.src)}` : "", lin: [t0, h.tot && h.tot.src !== "antes del partido" ? h.tot.L : null], val });
   }
   // Colores de la barra: si los dos equipos usan tonos oscuros o parecidos, el local usa su color alterno
   function barCols(g) {

@@ -183,7 +183,7 @@ def descanso(m, sh, sa, ro=(0, 0), K=None, ti=(None, None)):
             A, B, C = sum(x * x for x in ja) + 1e-4, sum(x * y for x, y in zip(ja, jb)), sum(x * x for x in jb) + 1e-4; u, v = sum(x * y for x, y in zip(ja, r)), sum(x * y for x, y in zip(jb, r)); D = A * C - B * B
             a = max(-4, min(1.5, a - max(-.4, min(.4, (C * u - B * v) / D)))); b = max(-4, min(1.5, b - max(-.4, min(.4, (A * v - B * u) / D))))
         rh, ra = math.exp(a), math.exp(b)
-    return {"n": 2, "h": sh, "a": sa, "rh": round(rh, 3), "ra": round(ra, 3), "L": L, "k": bool(w or t), "kw": w, "kt": t[1] if t else None, "tl": [r[:2] for r in K.get("total") or [] if r[0] > van]}      # n 2: selecciones de 60% o más (js/futbol.js, lee)
+    return {"n": 3, "h": sh, "a": sa, "rh": round(rh, 3), "ra": round(ra, 3), "L": L, "k": bool(w or t), "kw": w, "kt": t[1] if t else None, "tl": [r[:2] for r in K.get("total") or [] if r[0] > van]}      # n 3: línea principal del descanso (js/futbol.js, lee)
 
 
 def analiza(R, h, a, L):

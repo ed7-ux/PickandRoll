@@ -217,12 +217,9 @@ const MT_SEG = Date.parse("2026-12-30T04:00:00Z"), MT_MIN = 0.7;
 function lineaSegura(L, q) {
   let b = null; (L || []).forEach(([x, k]) => { const z = q(x), p = Math.max(z, 1 - z), s = p >= MT_MIN; if (!b || (s && !b.s) || (s === b.s && (s ? p < b.p : p > b.p))) b = { x, k, p, s, o: z >= 0.5 }; }); return b;
 }
-// Desde la v253: el dueño quiere cuotas de 1.66 a 2. Entre las líneas de Kalshi que pagan eso se toma la que más nos favorece (nuestro % menos su precio).
-// Medido en 60 partidos (hándicap y total): 62% contra 54% de la línea más pareja; la 2ª mitad de esos partidos quedó casi igual (52% y 50%), así que hay que seguir midiendo
-const MT_170 = Date.parse("2026-12-30T08:00:00Z");
-function lineaVentaja(L, q, volMin = 0) {
-  let b = null; (L || []).forEach(([x, k, vol]) => { if (k == null || (vol || 0) < volMin) return; const z = q(x), o = z >= 0.5, p = o ? z : 1 - z, kp = o ? k : 1 - k, c = 1 / kp; if (c >= 1.66 && c <= 2 && (!b || p - kp > b.v)) b = { x, k, p, o, v: p - kp, s: true }; }); return b;
-}
+// Desde la v254 (30 dic 2026) vuelve a la línea principal del descanso en todas las ligas: el dueño quiere saber cuánto termina el partido contra la línea que da el casino en ese momento, sin olvidar la de antes.
+// Medido en 63 partidos: error del total 14.7 con la línea de antes, 10.6 con la del descanso y 10.4 con nuestra fórmula
+const MT_PRIN = Date.parse("2026-12-30T08:00:00Z");
 const escalera = (c, ya = -1e9) => Array.from({ length: 41 }, (_, i) => [Math.floor(c) - 19.5 + i, null]).filter((r) => r[0] > ya);
 
 // Tarjeta de medio tiempo (hoy y días pasados del calendario)
@@ -267,15 +264,15 @@ function halfCardHTML(c) {
   // Líneas para las predicciones: las de tu casa si las escribes; si no, Kalshi en vivo; si no, las de antes
   st.hl = st.hl || {}; const my = st.hl[g.id] || {};
   const has = (x) => x !== undefined && x !== "" && isFinite(+x);
-  const tMT = Date.parse(hf.t || (kal || {}).t || 0), v170 = tMT >= MT_170, seg = tMT >= MT_SEG && !v170, pOverT = (x) => 1 - Phi((x - Tf) / sdT2), pHomeBy = (x) => 1 - Phi((x - Mf) / sdM2), vivas = (L) => L.filter((r) => r[1] >= 0.03 && r[1] <= 0.97);
-  const sT = v170 && !has(my.t) ? kT && lineaVentaja(kal.total, pOverT, 1000) : seg && !has(my.t) ? lineaSegura(kT ? vivas(kal.total) : escalera(Tf), pOverT) : null, sM = v170 && !has(my.s) ? kM && lineaVentaja(marList(kal).filter((r) => Math.abs(r[0]) > 1), pHomeBy, 1000) : seg && !has(my.s) ? lineaSegura((kM ? vivas(marList(kal)) : escalera(Mf)).filter((r) => Math.abs(r[0]) > 1), pHomeBy) : null;
+  const tMT = Date.parse(hf.t || (kal || {}).t || 0), seg = tMT >= MT_SEG && tMT < MT_PRIN, pOverT = (x) => 1 - Phi((x - Tf) / sdT2), pHomeBy = (x) => 1 - Phi((x - Mf) / sdM2), vivas = (L) => L.filter((r) => r[1] >= 0.03 && r[1] <= 0.97);
+  const sT = seg && !has(my.t) ? lineaSegura(kT ? vivas(kal.total) : escalera(Tf), pOverT) : null, sM = seg && !has(my.s) ? lineaSegura((kM ? vivas(marList(kal)) : escalera(Mf)).filter((r) => Math.abs(r[0]) > 1), pHomeBy) : null;
   const tLine = sT ? sT.x : has(my.t) ? +my.t : kT ? kT[0] : preT;
   const mLine = sM ? sM.x : has(my.s) ? -(+my.s) : kM ? kM[0] : preM;         // diferencia local − visitante
   const src = (mine) => (mine ? "TU CASA" : kal ? "EN VIVO" : "ANTES DEL PARTIDO");
   const sgn = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v));
   const rows = [];
   // Fuerte: nuestro cálculo se separa de la línea en vivo de Kalshi (medido 21-28 dic 2026: hándicap con ella 17 de 24, sin ella 12 de 30; en el total no ayudaba, 21 de 35 contra 12 de 19, y se quitó)
-  const fuM = !seg && !v170 && !!kM && !has(my.s) && Math.abs(m1 + M2s - kM[0]) >= 1;
+  const fuM = !seg && !!kM && !has(my.s) && Math.abs(m1 + M2s - kM[0]) >= 1;
   if (tLine != null) {
     const po = pOverT(tLine), ov = po >= 0.5, p = ov ? po : 1 - po;
     rows.push({ k: `TOTAL ${src(has(my.t))} · ${r1(tLine)}`, crest: "", v: `${ov ? "Más" : "Menos"} de ${r1(tLine)}`, kp: sT ? (sT.k == null ? null : ov ? sT.k : 1 - sT.k) : kT && kT[0] === tLine ? (ov ? kT[1] : 1 - kT[1]) : null, sub: `Esperamos ${Math.round(Tf)}`, p, chk: (T) => (T === tLine ? "push" : (T > tLine) === ov ? "ok" : "ko") });
@@ -285,15 +282,14 @@ function halfCardHTML(c) {
     const tm = homeSide ? P.home : P.away, hc = homeSide ? -mLine : mLine;  // hándicap del equipo elegido
     const nm = homeSide ? H : A, need = Math.floor(Math.abs(hc)) + 1;
     const expl = hc < 0 ? `Gana por ${need} o más` : hc > 0 ? (need > 1 ? `Gana, o pierde por ${need - 1} o menos` : "Gana") : "Gana";
-    rows.push({ k: `HÁNDICAP ${src(has(my.s))} · ${sgn(hc)}`, crest: photoTeam(tm), v: `${esc(nm)} ${sgn(hc)}`, kp: sM ? (sM.k == null ? null : homeSide ? sM.k : 1 - sM.k) : kM && kM[0] === mLine ? (homeSide ? kM[1] : 1 - kM[1]) : null, sub: expl, fu: fuM, p, chk: (T, M) => (M === mLine ? "push" : (M > mLine) === homeSide ? "ok" : "ko") });
+    rows.push({ k: `HÁNDICAP ${src(has(my.s))} · ${sgn(hc)}`, crest: photoTeam(tm), v: `${esc(nm)} ${sgn(hc)}`, kp: sM ? (sM.k == null ? null : homeSide ? sM.k : 1 - sM.k) : kM && kM[0] === mLine ? (homeSide ? kM[1] : 1 - kM[1]) : null, sub: expl, fu: fuM, an: preM != null && preM !== mLine ? sgn(homeSide ? -preM : preM) : "", p, chk: (T, M) => (M === mLine ? "push" : (M > mLine) === homeSide ? "ok" : "ko") });
   }
   const pH = Phi(Mf / sdM2), favH = pH >= 0.5;
   if (!seg || Math.max(pH, 1 - pH) >= 0.6) rows.push({ k: "GANADOR", crest: photoTeam(favH ? P.home : P.away), v: `${esc(favH ? H : A)} gana`, kp: ((kal || {}).win || {})[favH ? P.home : P.away], sub: "", p: favH ? pH : 1 - pH, chk: (T, M) => ((M > 0) === favH ? "ok" : "ko") });
   // Total por equipo: con la línea de Kalshi de cada equipo; si no hay, sale del total y el hándicap. El final esperado no contradice a ninguno
   const KE = NL.kalshi(kal, P.home, P.away), ke = [P.away, P.home].map((t, i) => { const k = KE && KE.mainE[t]; return k && k.x > [as, hs][i] ? k : null; }), eM = (l, x) => NL.equipoMas(c.calc, l, x);
   if (seg) [P.away, P.home].forEach((t, i) => { const ya = [as, hs][i], q = (x) => eM(i === 1, x), a = lineaSegura(vivas(lineasEq((kal || {}).team, [t])[0].map((r) => [r.x, r.p])).filter((r) => r[0] > ya), q), z = a && a.s ? a : lineaSegura(escalera(NL.equipo(c.calc, i === 1), ya), q); ke[i] = z && { x: z.x, p: z.k }; });
-  if (v170) [P.away, P.home].forEach((t, i) => { const a = lineaVentaja(((kal || {}).team || []).filter((r) => r[0] === t && r[1] > [as, hs][i]).map((r) => [r[1], r[2], r[3]]), (x) => eM(i === 1, x)); if (a) ke[i] = { x: a.x, p: a.k }; });
-  const kC = (seg || v170) && kT && kM ? Object.assign({}, c.calc, { T: kT[0] + sdT2 * invPhi(kT[1]), M: kM[0] + sdM2 * invPhi(kM[1]) }) : null;      // lo que dicen el total y el hándicap de Kalshi, para la cuota ≈
+  const kC = kT && kM ? Object.assign({}, c.calc, { T: kT[0] + sdT2 * invPhi(kT[1]), M: kM[0] + sdM2 * invPhi(kM[1]) }) : null;      // lo que dicen el total y el hándicap de Kalshi, para la cuota ≈
   {
     const xT = tLine, xS = mLine, o = xT != null ? pOverT(xT) >= 0.5 : null, s = xS != null ? pHomeBy(xS) >= 0.5 : null, eA = ke[0] ? [ke[0].x, eM(false, ke[0].x) >= 0.5] : null, eH = ke[1] ? [ke[1].x, eM(true, ke[1].x) >= 0.5] : null, va = (v, x, m) => x == null || (m ? v > x : v < x);
     if ((favH ? FH <= FA : FA <= FH) || !va(FA + FH, xT, o) || !va(FH - FA, xS, s) || (eA && !va(FA, eA[0], eA[1])) || (eH && !va(FH, eH[0], eH[1]))) {
@@ -326,14 +322,14 @@ function halfCardHTML(c) {
   const RS = D.hist && D.hist[g.id] && D.hist[g.id].res;
   const fin = RS && RS.hs != null ? { T: RS.hs + RS.as, M: RS.hs - RS.as, qa: (RS.q && RS.q[0]) || [], qh: (RS.q && RS.q[1]) || [] } : null;
   const gOver = c.past || !!(g.done || (liveBox[g.id] && liveBox[g.id].done));
-  const chk = (o) => (fin && o.chk ? o.chk(fin.T, fin.M) : null), favLive = kM ? (kM[0] >= 0 ? P.home : P.away) : null, hcOf = (m) => (m == null ? null : favLive === P.home ? -m : m);
+  const chk = (o) => (fin && o.chk ? o.chk(fin.T, fin.M) : null);
   // Se califican solo ganador, hándicap y total; el Valor lleva su propia marca y no suma
-  const pick = (k) => { const x = rows.find((o) => o.k.startsWith(k)); return x ? [{ k, v: k === "GANADOR" ? x.v.replace(/ gana$/, "") : x.v, p: x.p, kp: x.kp, r: chk(x), fu: x.fu }] : []; };
+  const pick = (k) => { const x = rows.find((o) => o.k.startsWith(k)); return x ? [{ k, v: k === "GANADOR" ? x.v.replace(/ gana$/, "") : x.v, p: x.p, kp: x.kp, r: chk(x), fu: x.fu, an: x.an }] : []; };
   const q4 = fin && fin.qa.length >= 4 && fin.qh.length >= 4, Q = (i) => [(tA.q || [])[i] ?? "–", (tH.q || [])[i] ?? "–"], [a1, h1q] = Q(0), [a2, h2q] = Q(1);
-  return mtCard({ a: { ic: photoTeam(P.away) }, h: { ic: photoTeam(P.home) }, as, hs, fin: fin ? [RS.as, RS.hs] : null, fijo: frozen || gOver, win: fin ? (RS.hs > RS.as ? "h" : "a") : FH > FA ? "h" : "a",
+  return mtCard({ a: { ic: photoTeam(P.away), nm: esc(A) }, h: { ic: photoTeam(P.home), nm: esc(H) }, tab: "Cuartos", as, hs, fin: fin ? [RS.as, RS.hs] : null, fijo: frozen || gOver, win: fin ? (RS.hs > RS.as ? "h" : "a") : FH > FA ? "h" : "a",
     C: [["Q1", [a1], [h1q]], ["Q2", [a2], [h2q]], ["Q3", [q4 ? fin.qa[2] : null, Q3[1]], [q4 ? fin.qh[2] : null, Q3[0]]], ["Q4", [q4 ? fin.qa[3] : null, Q4[1]], [q4 ? fin.qh[3] : null, Q4[0]]], ["Final", [fin ? RS.as : null, FA], [fin ? RS.hs : null, FH]]],
     P: [...pick("GANADOR"), ...pick("HÁNDICAP"), ...pick("TOTAL")], E: eqs(fin ? [RS.as, RS.hs] : null), te: FA + FH, nota: has(my.t) || has(my.s) ? "Con la línea de tu casa" : "",
-    kal: kal ? { t: kal.t || hf.t, tot: kT ? [preT, kT[0]] : null, hc: kM ? [photoTeam(favLive), esc(favLive), hcOf(preM), hcOf(kM[0])] : null } : null,
+    lin: [preT, has(my.t) ? +my.t : kT ? kT[0] : null], casa: has(my.t),
     val: !kal ? null : best ? { ic: best.crest || '<i class="sg">Σ</i>', v: best.v, p: best.p, kp: best.kp, odds: best.odds, r: chk(best), lim: "1.7 A 2.2" } : fin ? null : "no",
     mio: c.past ? "" : `<details class="hmine"${has(my.t) || has(my.s) ? " open" : ""}><summary>Usar las líneas de mi casa</summary>
         <div class="hin"><input inputmode="decimal" data-hl="t" aria-label="Total en vivo de tu casa" placeholder="Total ej. ${tLine != null ? r1(tLine) : Math.round(Tf) - 0.5}" value="${esc(my.t ?? "")}"><input inputmode="decimal" data-hl="s" aria-label="Hándicap en vivo de ${esc(H)}" placeholder="${esc(P.home)} ej. ${mLine != null ? sgn(-mLine) : "−5.5"}" value="${esc(my.s ?? "")}"></div>
