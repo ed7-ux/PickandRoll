@@ -17,4 +17,8 @@ const k = totEquipo({ a: T, h: T, ya: [50, 50], fin: [110, 108], b: [109, 109], 
   assert(z[0].x === 73.5 && !z[0].o && Math.abs(z[0].kp - 0.52) < 1e-9 && z[1].kp === null && z[1].x === 81.5, JSON.stringify(z));
   const y = totEquipo({ a: T, h: T, ya: [35, 40], fin: [75, 81], b: [72, 81], Ks: L, mas: (l, x) => 1 - Phi((x - (l ? 81 : 72)) / 8), res: null }); assert(y[0].x === 70.5 && y[0].o && y[0].kp === 0.62);
 }
+{ // sin puntos por equipo en Kalshi: cuota aproximada con su hándicap y total; con línea propia manda la de verdad
+  const o = { a: T, h: T, ya: [25, 44], fin: [59, 86], b: [59, 86], mas: (l, x) => 1 - Phi((x - (l ? 86 : 59)) / 7), km: (l, x) => 1 - Phi((x - (l ? 86.4 : 58.5)) / 7), res: null }, z = totEquipo(o);
+  assert(z.every((x) => x.kp === null && x.ka > 0.5 && x.ka < 0.65)); assert(totEquipo({ ...o, K: [{ x: 57.5, p: 0.6 }, null] })[0].ka === null && totEquipo({ ...o, km: null })[0].ka === null);
+}
 assert(NL.equipoMas({ T: 230, M: 4, sdT: 13.75, sdM: 10.6, p0: 0 }, true, 116.9) > 0.5); console.log("✓ Total por equipo al descanso");

@@ -35,12 +35,13 @@ function finalMT(T, M, mas, L) {
 // Ks: todas las líneas de Kalshi por equipo [[equipo, x, p]] e ids [visita, local]: se usa la más pareja que no contradiga el final esperado
 const lineasEq = (Ks, ids) => ids.map((t) => (Ks || []).filter((r) => r[0] === t).map((r) => ({ x: r[1], p: r[2] })));
 const parejaEq = (L, ya, fin, q) => (L || []).filter((r) => r.x > ya && r.x % 1 && Math.abs(r.p - 0.5) < 0.35 && q(r.x) >= 0.5 === fin > r.x).reduce((m, r) => (!m || Math.abs(r.p - 0.5) < Math.abs(m.p - 0.5) ? r : m), null);
-function totEquipo({ a, h, ya, fin, b, K, Ks, mas, res }) {
+// km: el % que sale del hándicap y total de Kalshi; con él se da una cuota aproximada cuando nadie abrió puntos por equipo
+function totEquipo({ a, h, ya, fin, b, K, Ks, mas, km, res }) {
   return [a, h].map((t, i) => {
     const q = (z) => Math.min(0.99, Math.max(0.01, mas(i === 1, z))), k = K && K[i] && K[i].x > ya[i] ? K[i] : Ks ? parejaEq(Ks[i], ya[i], fin[i], q) : null; let x = k ? k.x : Math.max(ya[i], Math.floor(b[i])) + 0.5;
     for (let n = 0; !k && n < 12; n++) { const o = q(x) >= 0.5; if (o && fin[i] <= x) { if (x - 1 > ya[i] && q(x + 1) >= 0.5) x--; else x++; } else if (!o && fin[i] >= x) x++; else break; }
     const o = q(x) >= 0.5, p = o ? q(x) : 1 - q(x), R = res ? res[i] : null;
-    return { tm: `${t.ic}${t.nm}`, v: `${o ? "Más" : "Menos"} de ${r1(x)}`, p, kp: k && k.p != null ? (o ? k.p : 1 - k.p) : null, x, o, r: R == null ? null : R === x ? "push" : R > x === o ? "ok" : "ko" };
+    return { tm: `${t.ic}${t.nm}`, v: `${o ? "Más" : "Menos"} de ${r1(x)}`, p, kp: k && k.p != null ? (o ? k.p : 1 - k.p) : null, ka: k || !km ? null : ((z) => Math.min(0.99, Math.max(0.01, o ? z : 1 - z)))(km(i === 1, x)), x, o, r: R == null ? null : R === x ? "push" : R > x === o ? "ok" : "ko" };
   });
 }
 const sumaE = (E) => E.filter((x) => x.r === "ok" || x.r === "ko").map((x) => x.r === "ok");
@@ -54,7 +55,7 @@ function mtCard(o) {
   const cel = ([r, ia], w) => `<span class="${r == null ? "p" : "r"}${w ? " w" : ""}">${r == null ? ia : r}${r != null && ia != null ? `<small>IA ${ia}</small>` : ""}</span>`;
   const fila = (t, i, lado) => `<b>${t.ic}</b>${o.C.map((c, k) => cel(c[i], k === o.C.length - 1 && o.win === lado)).join("")}`;
   const aro = (p) => { const x = P100(p); return `<svg width="66" height="66" viewBox="0 0 64 64" role="img" aria-label="${x}%"><circle cx="32" cy="32" r="27" fill="none" stroke="#E3E6EB" stroke-width="6"/><circle cx="32" cy="32" r="27" fill="none" stroke="${p >= 0.6 ? "#15803D" : "#D97706"}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(1.696 * x).toFixed(1)} 170" transform="rotate(-90 32 32)"/><text x="32" y="37.5" text-anchor="middle" font-size="15.5" font-weight="700" font-family="Space Grotesk, Inter, sans-serif" fill="#0E1116">${x}%</text></svg>`; };
-  const pick = (x) => `<div class="mtp ${x.r || ""}">${x.tm ? `<span class="tm">${x.tm}</span>` : `<small class="k">${x.k}</small>`}${aro(x.p)}<b>${x.v}</b><small>${x.od > 1 ? `cuota <b>${(+x.od).toFixed(2)}</b>` : x.kp > 0 && x.kp < 1 ? `cuota <b>${Math.max(1.01, 1 / x.kp).toFixed(2)}</b>` : `mínimo ${Math.max(1.01, 1 / x.p).toFixed(2)}`}</small>${res(x.r) || (x.fu ? '<em class="hres ok">Fuerte</em>' : "")}</div>`;
+  const pick = (x) => `<div class="mtp ${x.r || ""}">${x.tm ? `<span class="tm">${x.tm}</span>` : `<small class="k">${x.k}</small>`}${aro(x.p)}<b>${x.v}</b><small>${x.od > 1 ? `cuota <b>${(+x.od).toFixed(2)}</b>` : x.kp > 0 && x.kp < 1 ? `cuota <b>${Math.max(1.01, 1 / x.kp).toFixed(2)}</b>` : x.ka ? `cuota ≈ <b>${Math.max(1.01, 1 / x.ka).toFixed(2)}</b>` : `mínimo ${Math.max(1.01, 1 / x.p).toFixed(2)}`}</small>${res(x.r) || (x.fu ? '<em class="hres ok">Fuerte</em>' : "")}</div>`;
   // Barra de movimiento: desde antes del partido hasta el descanso (inv: el hándicap más negativo es más favorito)
   const mov = (lbl, a, b, f, inv) => {
     if (a == null || b == null) return "";
@@ -68,7 +69,7 @@ function mtCard(o) {
     : `<div class="mtv ${v.r || ""}"><div><span>★ VALOR · CUOTA ${v.lim}</span><span>+${Math.round((v.p - v.kp) * 100)} pts</span></div><p>${v.ic}<span><b>${v.v}</b><small>Paga <b>${(+v.odds).toFixed(2)}</b> · ${v.bk || "Kalshi"} ${P100(v.kp)}%</small></span><span class="x"><b>${P100(v.p)}%</b>${res(v.r)}</span></p></div>`;
   return `<section class="mt"><header><div><b>${o.tit || "Análisis IA al medio tiempo"}</b>${tag}</div><div class="s">${o.a.ic}<div><b>${o.as} – ${o.hs}</b>${o.fin ? `<small>Final ${o.fin[0]} – ${o.fin[1]}</small>` : ""}</div>${o.h.ic}</div></header>
     <div class="mtc"><div class="mtq" style="grid-template-columns:30px repeat(${o.C.length},minmax(0,1fr))"><i></i>${o.C.map((c) => `<small class="${c[1][1] != null ? "pp" : ""}">${c[0]}</small>`).join("")}${fila(o.a, 1, "a")}${fila(o.h, 2, "h")}</div>
-    <div class="mt3${o.P.length === 2 ? " dos" : ""}">${o.P.map(pick).join("")}</div>${o.E ? `<div class="mt2"><small>TOTAL POR EQUIPO</small>${o.E.map(pick).join("")}</div>` : ""}${o.nota ? `<div class="mtn">${o.nota}</div>` : ""}
+    <div class="mt3${o.P.length === 2 ? " dos" : ""}">${o.P.map(pick).join("")}</div>${o.E ? `<div class="mt2"><small>TOTAL POR EQUIPO</small>${o.E.map(pick).join("")}${o.E.some((x) => x.ka && !x.kp && !x.od) ? "<small>≈ calculada con el hándicap y total de Kalshi</small>" : ""}</div>` : ""}${o.nota ? `<div class="mtn">${o.nota}</div>` : ""}
     ${barras || o.mio ? `<div class="hlive"><div class="hlh"><b>${barras ? "Líneas en vivo · Kalshi" : "Kalshi sin línea en vivo"}</b><small>${barras ? hora || "al descanso" : "se usan las de antes del partido"}</small></div>${barras}${o.mio || ""}</div>` : ""}
     ${val}<div class="mte">Total esperado<b>${o.te} ${o.uni || "pts"}</b></div>${o.info || ""}</div></section>`;
 }

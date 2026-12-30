@@ -290,7 +290,12 @@
   function eqMT(g, h, res) {
     const mc = esperado(g, h), E = [(h.T - h.M) / 2, (h.T + h.M) / 2], ya = [h.a, h.h], s = (t) => ({ ic: crest(t), nm: e(nm(t)) });
     const mas = (l, x) => { const i = l ? 1 : 0, m = Math.max(0.02, E[i] - ya[i]); let p = Math.exp(-m), ac = 0; for (let k = 0; k <= Math.floor(x) - ya[i]; k++) { ac += p; p *= m / (k + 1); } return 1 - ac; };
-    return totEquipo({ a: s(g.away), h: s(g.home), ya, fin: [mc.a, mc.h], b: E, Ks: lineasEq(h.eq, [g.away, g.home]), mas, res });
+    const pT = (h.kp || [])[2], po = (m, x) => { let p = Math.exp(-m), ac = 0; for (let k = 0; k <= Math.floor(x); k++) { ac += p; p *= m / (k + 1); } return 1 - ac; }; let km = null;
+    if (pT > 0) {                                       // goles que faltan según el total de Kalshi, repartidos entre los dos como en nuestro análisis
+      const R = E.map((m, i) => Math.max(0.02, m - ya[i])), q = h.tot[1] === "o" ? pT : 1 - pT, f = h.tot[0] - h.a - h.h; let lo = 0.02, hi = 12; for (let n = 0; n < 40; n++) { const m = (lo + hi) / 2; if (po(m, f) < q) lo = m; else hi = m; }
+      km = (l, x) => { const i = l ? 1 : 0; return po(lo * R[i] / (R[0] + R[1]), x - ya[i]); };
+    }
+    return totEquipo({ a: s(g.away), h: s(g.home), km, ya, fin: [mc.a, mc.h], b: E, Ks: lineasEq(h.eq, [g.away, g.home]), mas, res });
   }
   function tablero(g, h, per) {
     const fin = !!g.done, M = g.sh - g.sa, T0 = g.sh + g.sa, r = (d) => (!fin ? null : d === 0 ? "push" : d > 0 ? "ok" : "ko"), nw = (x) => `<span class="nw">${x}</span>`, hm = (t) => t === g.home, lado = (t) => (hm(t) ? M : -M);
