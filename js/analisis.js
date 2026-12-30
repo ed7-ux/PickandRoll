@@ -210,6 +210,15 @@ function renderPast() {
   $("#pPrev").addEventListener("click", () => cm(-1)); $("#pNext").addEventListener("click", () => cm(1));
 }
 
+// Desde la v252 el medio tiempo escoge selecciones de 70% o más: antes tomaba la línea más pareja de Kalshi, casi 50/50. Medido en 1,403 partidos: 58% → 75%; en 57 con precios de Kalshi: 61% → 73%.
+// Los descansos anteriores a esta hora se quedan con su regla, para no cambiar lo ya calificado
+const MT_SEG = Date.parse("2026-12-30T04:00:00Z"), MT_MIN = 0.7;
+// L: [[línea, precio de Kalshi del «más»]] · q(x): nuestro % del «más» → la que apenas pasa de 70% (la que mejor paga); si ninguna llega, la más clara
+function lineaSegura(L, q) {
+  let b = null; (L || []).forEach(([x, k]) => { const z = q(x), p = Math.max(z, 1 - z), s = p >= MT_MIN; if (!b || (s && !b.s) || (s === b.s && (s ? p < b.p : p > b.p))) b = { x, k, p, s, o: z >= 0.5 }; }); return b;
+}
+const escalera = (c, ya = -1e9) => Array.from({ length: 41 }, (_, i) => [Math.floor(c) - 19.5 + i, null]).filter((r) => r[0] > ya);
+
 // Tarjeta de medio tiempo (hoy y días pasados del calendario)
 function halfCardHTML(c) {
   const { g, P, QP, QM, GL, H, A } = c;
@@ -252,29 +261,32 @@ function halfCardHTML(c) {
   // Líneas para las predicciones: las de tu casa si las escribes; si no, Kalshi en vivo; si no, las de antes
   st.hl = st.hl || {}; const my = st.hl[g.id] || {};
   const has = (x) => x !== undefined && x !== "" && isFinite(+x);
-  const tLine = has(my.t) ? +my.t : kT ? kT[0] : preT;
-  const mLine = has(my.s) ? -(+my.s) : kM ? kM[0] : preM;         // diferencia local − visitante
+  const seg = Date.parse(hf.t || (kal || {}).t || 0) >= MT_SEG, pOverT = (x) => 1 - Phi((x - Tf) / sdT2), pHomeBy = (x) => 1 - Phi((x - Mf) / sdM2), vivas = (L) => L.filter((r) => r[1] >= 0.03 && r[1] <= 0.97);
+  const sT = seg && !has(my.t) ? lineaSegura(kT ? vivas(kal.total) : escalera(Tf), pOverT) : null, sM = seg && !has(my.s) ? lineaSegura((kM ? vivas(marList(kal)) : escalera(Mf)).filter((r) => Math.abs(r[0]) > 1), pHomeBy) : null;
+  const tLine = sT ? sT.x : has(my.t) ? +my.t : kT ? kT[0] : preT;
+  const mLine = sM ? sM.x : has(my.s) ? -(+my.s) : kM ? kM[0] : preM;         // diferencia local − visitante
   const src = (mine) => (mine ? "TU CASA" : kal ? "EN VIVO" : "ANTES DEL PARTIDO");
-  const pOverT = (x) => 1 - Phi((x - Tf) / sdT2), pHomeBy = (x) => 1 - Phi((x - Mf) / sdM2);
   const sgn = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + r1(Math.abs(v));
   const rows = [];
   // Fuerte: nuestro cálculo se separa de la línea en vivo de Kalshi (medido 21-28 dic 2026: hándicap con ella 17 de 24, sin ella 12 de 30; en el total no ayudaba, 21 de 35 contra 12 de 19, y se quitó)
-  const fuM = !!kM && !has(my.s) && Math.abs(m1 + M2s - kM[0]) >= 1;
+  const fuM = !seg && !!kM && !has(my.s) && Math.abs(m1 + M2s - kM[0]) >= 1;
   if (tLine != null) {
     const po = pOverT(tLine), ov = po >= 0.5, p = ov ? po : 1 - po;
-    rows.push({ k: `TOTAL ${src(has(my.t))} · ${r1(tLine)}`, crest: "", v: `${ov ? "Más" : "Menos"} de ${r1(tLine)}`, kp: kT && kT[0] === tLine ? (ov ? kT[1] : 1 - kT[1]) : null, sub: `Esperamos ${Math.round(Tf)}`, p, chk: (T) => (T === tLine ? "push" : (T > tLine) === ov ? "ok" : "ko") });
+    rows.push({ k: `TOTAL ${src(has(my.t))} · ${r1(tLine)}`, crest: "", v: `${ov ? "Más" : "Menos"} de ${r1(tLine)}`, kp: sT ? (sT.k == null ? null : ov ? sT.k : 1 - sT.k) : kT && kT[0] === tLine ? (ov ? kT[1] : 1 - kT[1]) : null, sub: `Esperamos ${Math.round(Tf)}`, p, chk: (T) => (T === tLine ? "push" : (T > tLine) === ov ? "ok" : "ko") });
   }
   if (mLine != null) {
     const ph = pHomeBy(mLine), homeSide = ph >= 0.5, p = homeSide ? ph : 1 - ph;
     const tm = homeSide ? P.home : P.away, hc = homeSide ? -mLine : mLine;  // hándicap del equipo elegido
     const nm = homeSide ? H : A, need = Math.floor(Math.abs(hc)) + 1;
     const expl = hc < 0 ? `Gana por ${need} o más` : hc > 0 ? (need > 1 ? `Gana, o pierde por ${need - 1} o menos` : "Gana") : "Gana";
-    rows.push({ k: `HÁNDICAP ${src(has(my.s))} · ${sgn(hc)}`, crest: photoTeam(tm), v: `${esc(nm)} ${sgn(hc)}`, kp: kM && kM[0] === mLine ? (homeSide ? kM[1] : 1 - kM[1]) : null, sub: expl, fu: fuM, p, chk: (T, M) => (M === mLine ? "push" : (M > mLine) === homeSide ? "ok" : "ko") });
+    rows.push({ k: `HÁNDICAP ${src(has(my.s))} · ${sgn(hc)}`, crest: photoTeam(tm), v: `${esc(nm)} ${sgn(hc)}`, kp: sM ? (sM.k == null ? null : homeSide ? sM.k : 1 - sM.k) : kM && kM[0] === mLine ? (homeSide ? kM[1] : 1 - kM[1]) : null, sub: expl, fu: fuM, p, chk: (T, M) => (M === mLine ? "push" : (M > mLine) === homeSide ? "ok" : "ko") });
   }
   const pH = Phi(Mf / sdM2), favH = pH >= 0.5;
-  rows.push({ k: "GANADOR", crest: photoTeam(favH ? P.home : P.away), v: `${esc(favH ? H : A)} gana`, kp: ((kal || {}).win || {})[favH ? P.home : P.away], sub: "", p: favH ? pH : 1 - pH, chk: (T, M) => ((M > 0) === favH ? "ok" : "ko") });
+  if (!seg || Math.max(pH, 1 - pH) >= 0.6) rows.push({ k: "GANADOR", crest: photoTeam(favH ? P.home : P.away), v: `${esc(favH ? H : A)} gana`, kp: ((kal || {}).win || {})[favH ? P.home : P.away], sub: "", p: favH ? pH : 1 - pH, chk: (T, M) => ((M > 0) === favH ? "ok" : "ko") });
   // Total por equipo: con la línea de Kalshi de cada equipo; si no hay, sale del total y el hándicap. El final esperado no contradice a ninguno
   const KE = NL.kalshi(kal, P.home, P.away), ke = [P.away, P.home].map((t, i) => { const k = KE && KE.mainE[t]; return k && k.x > [as, hs][i] ? k : null; }), eM = (l, x) => NL.equipoMas(c.calc, l, x);
+  if (seg) [P.away, P.home].forEach((t, i) => { const ya = [as, hs][i], q = (x) => eM(i === 1, x), a = lineaSegura(vivas(lineasEq((kal || {}).team, [t])[0].map((r) => [r.x, r.p])).filter((r) => r[0] > ya), q), z = a && a.s ? a : lineaSegura(escalera(NL.equipo(c.calc, i === 1), ya), q); ke[i] = z && { x: z.x, p: z.k }; });
+  const kC = seg && kT && kM ? Object.assign({}, c.calc, { T: kT[0] + sdT2 * invPhi(kT[1]), M: kM[0] + sdM2 * invPhi(kM[1]) }) : null;      // lo que dicen el total y el hándicap de Kalshi, para la cuota ≈
   {
     const xT = tLine, xS = mLine, o = xT != null ? pOverT(xT) >= 0.5 : null, s = xS != null ? pHomeBy(xS) >= 0.5 : null, eA = ke[0] ? [ke[0].x, eM(false, ke[0].x) >= 0.5] : null, eH = ke[1] ? [ke[1].x, eM(true, ke[1].x) >= 0.5] : null, va = (v, x, m) => x == null || (m ? v > x : v < x);
     if ((favH ? FH <= FA : FA <= FH) || !va(FA + FH, xT, o) || !va(FH - FA, xS, s) || (eA && !va(FA, eA[0], eA[1])) || (eH && !va(FH, eH[0], eH[1]))) {
@@ -282,7 +294,7 @@ function halfCardHTML(c) {
     }
   }
   const eT = tLine != null ? tLine : Tf, eS = mLine != null ? mLine : Mf;
-  const eqs = (res) => totEquipo({ a: { ic: photoTeam(P.away), nm: esc(A) }, h: { ic: photoTeam(P.home), nm: esc(H) }, ya: [as, hs], fin: [FA, FH], b: [(eT - eS) / 2, (eT + eS) / 2], K: ke, Ks: lineasEq((kal || {}).team, [P.away, P.home]), mas: eM, res });
+  const eqs = (res) => totEquipo({ a: { ic: photoTeam(P.away), nm: esc(A) }, h: { ic: photoTeam(P.home), nm: esc(H) }, ya: [as, hs], fin: [FA, FH], b: [(eT - eS) / 2, (eT + eS) / 2], K: ke, Ks: lineasEq((kal || {}).team, [P.away, P.home]), mas: eM, km: kC && ((l, x) => NL.equipoMas(kC, l, x)), res });
   c.calc.ex = { a: FA, h: FH }; { const z = eqs(null); c.calc.eq = { [P.away]: z[0].x, [P.home]: z[1].x }; }
   // Valor con cuota de 1.7 a 2.2 en todas las líneas de Kalshi en vivo (las que pagan más casi siempre fallaron)
   let best = null;

@@ -41,7 +41,7 @@ function totEquipo({ a, h, ya, fin, b, K, Ks, mas, km, res }) {
     const q = (z) => Math.min(0.99, Math.max(0.01, mas(i === 1, z))), k = K && K[i] && K[i].x > ya[i] ? K[i] : Ks ? parejaEq(Ks[i], ya[i], fin[i], q) : null; let x = k ? k.x : Math.max(ya[i], Math.floor(b[i])) + 0.5;
     for (let n = 0; !k && n < 12; n++) { const o = q(x) >= 0.5; if (o && fin[i] <= x) { if (x - 1 > ya[i] && q(x + 1) >= 0.5) x--; else x++; } else if (!o && fin[i] >= x) x++; else break; }
     const o = q(x) >= 0.5, p = o ? q(x) : 1 - q(x), R = res ? res[i] : null;
-    return { tm: `${t.ic}${t.nm}`, v: `${o ? "Más" : "Menos"} de ${r1(x)}`, p, kp: k && k.p != null ? (o ? k.p : 1 - k.p) : null, ka: k || !km ? null : ((z) => Math.min(0.99, Math.max(0.01, o ? z : 1 - z)))(km(i === 1, x)), x, o, r: R == null ? null : R === x ? "push" : R > x === o ? "ok" : "ko" };
+    return { tm: `${t.ic}${t.nm}`, v: `${o ? "Más" : "Menos"} de ${r1(x)}`, p, kp: k && k.p != null ? (o ? k.p : 1 - k.p) : null, ka: (k && k.p != null) || !km ? null : ((z) => Math.min(0.99, Math.max(0.01, o ? z : 1 - z)))(km(i === 1, x)), x, o, r: R == null ? null : R === x ? "push" : R > x === o ? "ok" : "ko" };
   });
 }
 const sumaE = (E) => E.filter((x) => x.r === "ok" || x.r === "ko").map((x) => x.r === "ok");
