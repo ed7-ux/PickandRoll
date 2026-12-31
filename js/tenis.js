@@ -1,4 +1,4 @@
-/* Pick&Roll · Tenis (ATP, WTA y Grand Slams), independiente de las otras ligas.
+/* Pick&Roll · Tenis (ATP, WTA, Grand Slams y United Cup), independiente de las otras ligas.
  * Lee data/tenis.json (scripts/tenis/update_ten.py) y, durante los partidos, lo que calcula la VPS cada 20 s (viaja en cbb_vivo.json).
  * Pestañas: En vivo | Análisis IA (Partido, Calendario) | Odds. Aquí no se calcula nada: la fórmula está en scripts/tenis/ten_model.py.
  */
@@ -27,7 +27,7 @@
     if (!n && !D && window.caches) { try { const c = await caches.match("data/tenis.json"); if (c) n = await c.json(); } catch (x) { /* sin copia */ } }
     if (!n) return !!D;
     const old = new Map((D ? D.games : []).map((g) => [g.id, g]));
-    for (const g of n.games) { const o = old.get(g.id); if (o && peso(o) >= peso(g) && o.state !== "pre") for (const k of ["state", "done", "tname", "s", "w", "v"]) if (o[k] != null) g[k] = o[k]; if (o && o.sets) g.sets = Object.assign({}, g.sets, o.sets); }
+    for (const g of n.games) { const o = old.get(g.id); if (o && peso(o) >= peso(g) && o.state !== "pre") for (const k of ["state", "done", "tname", "s", "w", "v", "pt", "sv"]) if (o[k] != null) g[k] = o[k]; if (o && o.sets) g.sets = Object.assign({}, g.sets, o.sets); }
     D = n; cargado = Date.now(); return true;
   }
   // Marcador, % en vivo y análisis de cada set: los manda la VPS dentro del archivo de Colegial
@@ -36,7 +36,7 @@
     const x = await j("https://api.cubehero.us/cbb_vivo.json?_=" + Date.now()), V = x && x.ten; if (!V) return; let ch = false; VT = Date.parse(V.updated) || 0;
     for (const g of D.games) {
       const q = (V.games || {})[g.id], z = (V.sets || {})[g.id]; if (z && JSON.stringify(z) !== JSON.stringify(g.sets)) { g.sets = z; ch = true; }
-      if (q && peso(q) >= peso(g)) { const a = JSON.stringify([g.state, g.s, g.v]); for (const k of ["state", "done", "tname", "s", "w"]) g[k] = q[k]; g.v = q.v || null; if (a !== JSON.stringify([g.state, g.s, g.v])) ch = true; }
+      if (q && peso(q) >= peso(g)) { const f = () => JSON.stringify([g.state, g.s, g.v, g.pt, g.sv]), a = f(); for (const k of ["state", "done", "tname", "s", "w"]) g[k] = q[k]; g.v = q.v || null; g.pt = q.pt || null; g.sv = q.sv == null ? null : q.sv; if (a !== f()) ch = true; }
     }
     if (ch) pantalla();
   }
@@ -58,13 +58,13 @@
 
   // ---------------------------------------------------------------- piezas
   const enCal = () => st.tab === "ia" && st.sec === "cal";
-  const kT = (g) => g.tid + "|" + g.tour;
+  const mixto = (g) => /united-cup/.test(g.tid), kT = (g) => g.tid + "|" + (mixto(g) ? "" : g.tour);      // la United Cup va junta: hombres y mujeres
   const torneos = () => { const M = new Map(); D.games.forEach((g) => { const k = kT(g), t = M.get(k) || { k, nm: g.torneo, tour: g.tour, sup: g.sup, slam: g.slam, v: 0, n: 0 }; t.v += g.state === "in"; t.n += g.state === "pre"; M.set(k, t); }); return [...M.values()].sort((a, b) => b.slam - a.slam || a.nm.localeCompare(b.nm) || a.tour.localeCompare(b.tour)); };
   const delTor = () => D.games.filter((g) => kT(g) === st.tor);
   const game = () => { const L = delTor(); return L.find((g) => g.id === st.gid) || L[0]; };
   function elige() { const L = delTor(), g = (st.tab === "live" && L.find((x) => x.state === "in")) || L.find((x) => x.state === "pre") || L.find((x) => x.state === "in") || L[L.length - 1]; st.gid = g ? g.id : null; }
   const nm = (p) => p.c || p.n, ap = (p) => String(p.c || p.n).replace(/^\S+\.\s*/, "");
-  const cara = (p, cls = "") => `<span class="tnf ${cls}" aria-hidden="true"><b>${e(p.p || "")}</b>${p.p ? `<img src="https://a.espncdn.com/i/teamlogos/countries/500/${e(p.p.toLowerCase())}.png" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>`;
+  const cara = (p, cls = "") => `<span class="tnf ${cls}" aria-hidden="true"><b>${e(p.p || String(p.n).split(" ").map((x) => x[0]).slice(0, 2).join(""))}</b>${p.p ? `<img src="https://a.espncdn.com/i/teamlogos/countries/500/${e(p.p.toLowerCase())}.png" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>`;
   const bola = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">${BOLA}</svg>`;
   const when = (u) => { const d = new Date(u); return isNaN(d) ? "" : d.toLocaleString("es-MX", { weekday: "short", hour: "numeric", minute: "2-digit" }).replace(/^(\S+?)\.?,? /, "$1 "); };
   // Sin hora todavía: ESPN manda la medianoche de Nueva York de ese día
@@ -122,8 +122,9 @@
   function liveView(g) {
     if (g.state === "pre") { const n = delTor().filter((x) => x.state === "in").length; return empty(`${n ? `Hay ${n} partido${n > 1 ? "s" : ""} en vivo: elígelo arriba.<br>` : ""}<b>${e(nm(g.a))} vs ${e(nm(g.b))}</b><br>${g.hora === false ? "Todavía no tiene hora." : mins(g) < 0 ? "Espera a que termine el partido anterior en su cancha." : `Empieza ${e(when(g.utc))}, más o menos: depende de los partidos de antes en su cancha.`}<br>El análisis en vivo aparece al empezar.`); }
     const s = g.s || [], fin = g.state === "post", v = fin ? null : g.v, act = fin ? -1 : s.length - 1, viejo = !fin && Date.now() - Math.max(VT, Date.parse(D.updated)) > 12e4, R = setsDe(s.filter(FIN));
-    const fila = (p, i) => `<div class="tnj"><b>${e(nm(p))}</b><span>${e(p.p)}${p.sd ? ` · ${p.sd}` : ""}</span></div>${s.map((x, q) => `<b class="${q === act ? "ac" : x[i] < x[1 - i] ? "pe" : ""}">${x[i]}</b>`).join("")}`;
-    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : "<em>EN VIVO</em>"}<span>${fin ? (limpio(g) ? "Final" : "No se terminó de jugar") : `${ORD[v ? v.n : Math.max(1, s.length)]} set · ${SUP[g.sup][1]}`}</span><span style="flex-grow:1"></span><span>${viejo ? "⟳ actualizando…" : e(ronda(g.ronda))}</span></div><div class="tnt" style="grid-template-columns:minmax(0,1fr) repeat(${Math.max(1, s.length)},34px)"><i></i>${(s.length ? s : [0]).map((x, i) => `<small>${i + 1}º</small>`).join("")}${fila(g.a, 0)}${fila(g.b, 1)}</div>${v ? barra(g, v.p) : ""}</section>`;
+    const pt = !fin && g.pt, muerte = act >= 0 && s[act][0] === 6 && s[act][1] === 6, saca = `<svg width="13" height="13" viewBox="0 0 24 24" role="img" aria-label="Saca"><circle cx="12" cy="12" r="10" fill="#C6E03A"/></svg>`;
+    const fila = (p, i) => `<div class="tnj"><b>${e(nm(p))}</b><span>${e(p.p)}${p.sd ? ` · ${p.sd}` : ""}</span>${!fin && g.sv === i ? saca : ""}</div>${s.map((x, q) => `<b class="${q === act ? (pt ? "" : "ac") : x[i] < x[1 - i] ? "pe" : ""}">${x[i]}</b>`).join("")}${pt ? `<b class="ac">${pt[i] === 50 && !muerte ? "AD" : pt[i]}</b>` : ""}`;
+    const board = `<section class="nf-live"><div class="nfst">${fin ? "" : "<em>EN VIVO</em>"}<span>${fin ? (limpio(g) ? "Final" : "No se terminó de jugar") : `${ORD[v ? v.n : Math.max(1, s.length)]} set · ${SUP[g.sup][1]}`}</span><span style="flex-grow:1"></span><span>${viejo ? "⟳ actualizando…" : e(ronda(g.ronda))}</span></div><div class="tnt" style="grid-template-columns:minmax(0,1fr) repeat(${Math.max(1, s.length)},${pt ? 28 : 34}px)${pt ? " 46px" : ""}"><i></i>${(s.length ? s : [0]).map((x, i) => `<small>${i + 1}º</small>`).join("")}${pt ? `<small>${muerte ? "Tie-b." : "Juego"}</small>` : ""}${fila(g.a, 0)}${fila(g.b, 1)}</div>${v ? barra(g, v.p) : ""}</section>`;
     if (fin) return board + todosSets(g) + partido(g); if (!v) return board + empty("El análisis en vivo llega en unos segundos.") + todosSets(g);
     const w = v.p >= 0.5, o = v.pO >= 0.5, y = v.ps >= 0.5, E = setsDe(v.g), H = hcp(g, v.hc), dv = H ? (H.s ? 1 : -1) * difer(s) : 0, h = (g.sets || {})[v.n - 1], cambio = h && !h.fijo;
     const an = `<section class="nf-card"><div class="nf-h"><b>Análisis IA en vivo</b><small>van <b style="color:var(--txt);font-size:inherit">${v.van}</b> juegos</small></div>${row(cara(w ? g.a : g.b), "Ganador", `${e(nm(w ? g.a : g.b))} gana`, `${txt(lado(v.kw, w), w ? v.p : 1 - v.p, dePM(v, "win"))} · final ${E.join("–")}`, w ? v.p : 1 - v.p)}${H ? row(cara(H.q), `Hándicap de juegos · va ${dv > 0 ? "+" : dv < 0 ? "−" : ""}${Math.abs(dv)}`, H.v, txt(H.k, H.p, dePM(v, "sp")), H.p) : ""}${row(bola, `Total de juegos · esperamos ${juegos(v.g)}`, `${o ? "Más" : "Menos"} de ${r1(v.L)}`, txt(lado(v.kt, o), o ? v.pO : 1 - v.pO, dePM(v, "total")), o ? v.pO : 1 - v.pO)}</section>`;

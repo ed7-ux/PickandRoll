@@ -87,7 +87,7 @@ def previo(p, S, bo, tour):
     return (lo + hi) / 2
 
 
-def estado(m, S, bo, tour, sets=(), van=(0, 0), meta=None):
+def estado(m, S, bo, tour, sets=(), van=(0, 0), meta=None, solo=False):
     """Todo lo que sale de un partido en ese punto. sets: terminados [(a, b)]; van: juegos del set actual. meta: precio de Kalshi para ganar el partido (pesa 70%).
     {p, ps: P(A gana este set), D: marcadores de este set, tot: {juegos finales: prob}, dif: {juegos de A menos los de B: prob}, fin: {(sets a, sets b): prob}, exp}"""
     sd, need = PAR[tour, bo][0], bo // 2 + 1; wa = sum(a > b for a, b in sets); wb = len(sets) - wa; ya = sum(map(sum, sets))
@@ -106,6 +106,8 @@ def estado(m, S, bo, tour, sets=(), van=(0, 0), meta=None):
         for _ in range(11):
             x = (lo + hi) / 2; N = nodos(x); v = sum(n[0] * n[4] for n in N); lo, hi = (x, hi) if v < q else (lo, x)
         p = sum(n[0] * n[4] for n in N)
+    if solo:
+        return {"p": p}
     D, tot, fin, dif, ini = {}, {}, {}, {}, sum(a - b for a, b in sets)
     for w, D0, D1, _, _ in N:
         for k, v in D1.items():
@@ -128,6 +130,63 @@ def estado(m, S, bo, tour, sets=(), van=(0, 0), meta=None):
         for k in T:
             T[k] /= z
     return {"p": p, "ps": gana_set(D), "D": D, "tot": tot, "dif": dif, "fin": fin, "exp": sum(k * v for k, v in tot.items())}
+
+
+def gana_juego(p, x, y):
+    """P(gana el juego quien saca, con p por punto) si va x-y puntos (3 = 40, 4 = ventaja)"""
+    if x >= 4 and x - y >= 2:
+        return 1.
+    if y >= 4 and y - x >= 2:
+        return 0.
+    if x >= 3 and y >= 3:
+        d = p * p / (p * p + (1 - p) ** 2); return d if x == y else p + (1 - p) * d if x > y else p * d
+    return p * gana_juego(p, x + 1, y) + (1 - p) * gana_juego(p, x, y + 1)
+
+
+def gana_muerte(r, x, y):
+    """P(A gana el tie-break) si va x-y y gana cada punto con r (promedio de los dos saques)"""
+    if x >= 7 and x - y >= 2:
+        return 1.
+    if y >= 7 and y - x >= 2:
+        return 0.
+    if x >= 6 and y >= 6:
+        d = r * r / (r * r + (1 - r) ** 2); return d if x == y else r + (1 - r) * d if x > y else r * d
+    return r * gana_muerte(r, x + 1, y) + (1 - r) * gana_muerte(r, x, y + 1)
+
+
+def vivo(m, S, bo, tour, sets, van, pts=None, saca=None, meta=None):
+    """estado() con el juego que se está jugando. pts: puntos (x, y) de A y B; saca: 0 A, 1 B. Es el promedio de lo que pasa si A gana este juego y si lo gana B"""
+    if pts is None or saca is None and tuple(van) != (6, 6):
+        return estado(m, S, bo, tour, sets, van, meta)
+    need = bo // 2 + 1; sets, van = tuple(map(tuple, sets)), tuple(van)
+
+    def rama(mm, ga, solo):
+        v = (van[0] + ga, van[1] + (not ga))
+        if v not in FIN:
+            return estado(mm, S, bo, tour, sets, v, solo=solo)
+        J = sets + (v,); w = sum(a > b for a, b in J); fijo = {"ps": float(ga), "D": {v: 1.}}
+        if max(w, len(J) - w) == need:
+            return {"p": float(ga), "tot": {sum(map(sum, J)): 1.}, "dif": {sum(a - b for a, b in J): 1.}, "fin": {(w, len(J) - w): 1.}, **fijo}
+        return {**estado(mm, S, bo, tour, J, solo=solo), **fijo}
+
+    def q(mm):
+        pa, pb = saque(S, mm); x, y = pts
+        return gana_muerte((pa + 1 - pb) / 2, x, y) if van == (6, 6) else gana_juego(pa, x, y) if saca == 0 else 1 - gana_juego(pb, y, x)
+
+    def solo_p(mm):
+        g = q(mm); return g * rama(mm, True, True)["p"] + (1 - g) * rama(mm, False, True)["p"]
+    if meta is not None:
+        obj = max(.01, min(.99, .3 * solo_p(m) + .7 * meta)); lo, hi = m - .35, m + .35
+        for _ in range(10):
+            x = (lo + hi) / 2; lo, hi = (x, hi) if solo_p(x) < obj else (lo, x)
+        m = (lo + hi) / 2
+    g = q(m); A, B = rama(m, True, False), rama(m, False, False); E = {k: g * A[k] + (1 - g) * B[k] for k in ("p", "ps")}
+    for k in ("D", "tot", "dif", "fin"):
+        E[k] = {}
+        for w, X in ((g, A), (1 - g, B)):
+            for z, v in X[k].items():
+                E[k][z] = E[k].get(z, 0) + w * v
+    E["exp"] = sum(k * v for k, v in E["tot"].items()); return E
 
 
 def mas(tot, L):

@@ -1,5 +1,5 @@
 """Tenis: la fórmula, la lectura de ESPN y Kalshi, lo que se congela y el análisis al terminar cada set."""
-import copy, json, os, sys, tempfile
+import copy, json, os, sys, tempfile, time
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "tenis"))
@@ -27,6 +27,16 @@ m = M.previo(.5, 2 * M.BASE["atp", "H"], 3, "atp"); a = M.estado(m, 1.3, 3, "atp
 assert a > b > .7, "ganar 6-1 dice más que ganar 7-6"
 assert abs(M.estado(m, 1.3, 3, "atp", ((6, 4),), (0, 0), .5)["p"] - (.3 * M.estado(m, 1.3, 3, "atp", ((6, 4),))["p"] + .35)) < .004, "Kalshi pesa 70% en juego"
 w, l = M.nuevo("A"), M.nuevo("B"); M.aprende(w, l, "H", "2027-01-01"); assert w["e"] > 1500 > l["e"] and w["s"]["H"][0] > 1500 and w["s"]["C"][0] == 1500 and w["f"][0] > 0 > l["f"][0]
+
+
+assert abs(M.gana_juego(.62, 0, 0) - M.juego(.62)) < 1e-9 and M.gana_juego(.62, 3, 0) > .95 and M.gana_juego(.62, 4, 3) > M.gana_juego(.62, 3, 3) > M.gana_juego(.62, 3, 4) and M.gana_muerte(.5, 0, 0) == .5 and M.gana_muerte(.5, 6, 4) > .8
+S = 2 * M.BASE["atp", "H"]; m = M.previo(.55, S, 3, "atp")
+for se, van, pts, sv in (((), (3, 2), (0, 0), 0), (((6, 4),), (5, 4), (3, 1), 0), (((6, 4), (3, 6)), (5, 4), (3, 0), 0), (((6, 4),), (6, 6), (6, 5), 1), (((4, 6),), (4, 5), (1, 3), 0)):
+    for meta in (None, .7):
+        E = M.vivo(m, S, 3, "atp", se, van, pts, sv, meta); assert all(abs(sum(E[k].values()) - 1) < 1e-6 for k in ("D", "tot", "dif", "fin")) and 0 < E["p"] < 1
+        L = M.pareja(E["tot"]) or min(E["tot"]) + .5; G = M.guion(E, 2, se, van, L, M.mas(E["tot"], L) >= .5); w = [sum(a > b for a, b in list(se) + [tuple(x) for x in G]), 0]; assert (w[0] == 2) == (E["p"] >= .5), (se, van, G, E["p"])
+a, b = (M.vivo(m, S, 3, "atp", ((6, 4),), (5, 4), x, 0)["p"] for x in ((3, 0), (0, 3))); assert a > b + .04, "los puntos mueven el %"
+assert abs(M.vivo(m, S, 3, "atp", ((6, 4),), (2, 2), (0, 0), 0, .8)["p"] - (.3 * M.vivo(m, S, 3, "atp", ((6, 4),), (2, 2), (0, 0), 0)["p"] + .56)) < .004
 
 
 # ---- superficie
@@ -82,6 +92,26 @@ _g = C.U.get; C.U.get = lambda u, **k: [EV] if "polymarket" in u else _g(u, **k)
 
 
 # ---- la vuelta completa: se congela al empezar, no cambia después y se califica al terminar
+# ---- marcador de Kalshi: puntos, ventaja, saque y final
+LV = lambda q, st="live", p=(0, 0), sv="", ad="", win="", ms="2nd_set": {"competitor1_id": "u1", "competitor2_id": "u2", "competitor1_name": "Hubert Hurkacz", "competitor2_name": "Jerome Kym", "status": st, "match_status": ms, "server": sv, "advantage": ad, "winner": win, "competitor1_current_round_score": p[0], "competitor2_current_round_score": p[1], **{f"competitor{k}_round_scores": [{"score": x[k - 1]} for x in q] for k in (1, 2)}}  # noqa: E731
+v = C.leer_vivo(LV([(6, 4), (2, 3)], p=(40, 40), sv="u2", ad="u1")); assert v["state"] == "in" and v["s"] == [[6, 4], [2, 3]] and v["pt"] == [50, 40] and v["sv"] == 1 and C.voltea(v)["pt"] == [40, 50] and C.voltea(v)["sv"] == 0 and C.voltea(v)["s"] == [[4, 6], [3, 2]]
+v = C.leer_vivo(LV([(6, 4), (6, 3)], "closed", win="u1", ms="ended")); assert v["done"] and v["w"] == 0 and v["tname"] == "STATUS_FINAL"; assert C.leer_vivo(LV([(6, 4), (2, 3)], "closed", win="u2", ms="retired"))["tname"] == "STATUS_RETIRED" and C.leer_vivo(LV([], "not_started"))["state"] == "pre"
+
+# ---- United Cup: ESPN no la trae, Kalshi sí
+HU = {"id": "af34c5df-x", "start_date": iso(4) + "", "related_event_tickers": [f"KXATPMATCH-{fe}HURKYM"], "details": {"first_competitor_id": "u1", "second_competitor_id": "u2", "gender": "men", "tournament_name": "United Cup", "round": "Group E", "best_of": 3}}
+HS = {"id": "bbbbbbbb-x", "start_date": iso(5), "related_event_tickers": [f"KXATPMATCH-{fe}ALCSIN"], "details": {"first_competitor_id": "c", "second_competitor_id": "s", "gender": "men", "tournament_name": "Australian Open", "best_of": 5}}
+HI = {"id": "i", "start_date": iso(5), "related_event_tickers": ["KXITFMATCH-X"], "details": {"first_competitor_id": "q", "second_competitor_id": "r", "tournament_name": "M25 Bali"}}
+idk = lambda m, i: dict(m, custom_strike={"tennis_competitor": i})  # noqa: E731
+MK["KXATPMATCH"] = [idk(MK["KXATPMATCH"][0], "c"), idk(MK["KXATPMATCH"][1], "s"), idk(mk(f"KXATPMATCH-{fe}HURKYM", "Hubert Hurkacz", .68), "u1"), idk(mk(f"KXATPMATCH-{fe}HURKYM", "Jerome Kym", .32), "u2")]
+base = C.U.get; VIVO = {}; C.U.get = lambda u, **k: {"milestones": [HU, HS, HI]} if "/milestones?" in u else {"live_datas": [{"milestone_id": a, "details": b} for a, b in VIVO.items()]} if "/live_data/" in u else base(u, **k)
+assert [h["km"] for h in C.hitos()] == ["af34c5df-x", "bbbbbbbb-x"]
+G2 = copy.deepcopy(G); C.con_kalshi(G2, {}); u = G2["kaf34c5df"]; assert set(G2) - set(G) == {"kaf34c5df"} and u["torneo"] == "United Cup" and u["a"]["n"] == "Hubert Hurkacz" and u["a"]["p"] == "POL" and u["a"]["c"] == "H. Hurkacz" and u["sup"] == "H" and u["bo"] == 3 and u["state"] == "pre"
+G3 = copy.deepcopy(G); G3["10"].update(a=G["10"]["b"], b=G["10"]["a"]); C.con_kalshi(G3, {}); assert G3["10"]["kid"] == ["c", "s"]
+assert G2["10"]["km"] == "bbbbbbbb-x" and G2["10"]["kid"] == ["s", "c"], "el de ESPN toma el marcador de Kalshi, en el orden de sus jugadores"
+R = C.load(os.path.join(C.ROOT, "data", "ten_fuerza.json"), None); I2 = {t: C.indice(R, t) for t in ("atp", "wta")}; u["kalshi"] = C.kalshi([u])[u["id"]]; u["model"] = C.analiza(R, I2, u, u["kalshi"]); assert .6 < u["model"]["p"] < .76, u["model"]["p"]
+VIVO["af34c5df-x"] = LV([(6, 4), (2, 3)], p=(40, 15), sv="u1"); X = {}; V.vuelta({"games": [u]}, X, {}, {}, "t", C.en_vivo_k(["af34c5df-x"])); r = X["games"]["kaf34c5df"]; assert r["pt"] == [40, 15] and r["sv"] == 0 and r["v"]["n"] == 2 and r["s"] == [[6, 4], [2, 3]]
+VIVO["af34c5df-x"] = LV([(6, 4), (6, 3)], "closed", win="u1", ms="ended"); V.vuelta({"games": [u]}, X, {}, {}, "t", C.en_vivo_k(["af34c5df-x"])); r = X["games"]["kaf34c5df"]; assert r["done"] and r["w"] == 0 and "pt" not in r
+C.U.get = base; C._hitos.update(t=time.time(), L=[])
 T = tempfile.mkdtemp(); C.OUT, C.RAT, C.DIAS = os.path.join(T, "tenis.json"), os.path.join(T, "fuerza.json"), os.path.join(T, "dias"); R = C.load(os.path.join(C.ROOT, "data", "ten_fuerza.json"), None); assert R; R["hasta"] = (now - timedelta(days=2)).strftime("%Y-%m-%d"); R["hechos"] = []; R["t"] = 0; e0 = {j["n"]: j["e"] for j in R["atp"]["j"].values()}
 C.escribe(C.RAT, R); C.main(); D = C.load(C.OUT, None); g = {x["id"]: x for x in D["games"]}; assert set(g) == {"10", "20"}, set(g)      # los que ya habían empezado sin análisis no salen
 assert abs(g["10"]["model"]["p"] - .6) < .07 and g["10"]["model"]["L"] == 38.5 and g["10"]["model"]["kt"] == .52 and g["10"]["model"]["hc"][2] is not None and g["20"]["model"]["hc"][2] is None and g["20"]["model"]["kt"] is None and D["hist"]["10"][0][1] == .6

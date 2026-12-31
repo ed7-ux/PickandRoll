@@ -1,9 +1,9 @@
 """Pick&Roll · Tenis -> data/tenis.json
 
-  - partidos individuales (ATP, WTA y Grand Slams; ESPN no trae la United Cup) de ayer a pasado mañana, de ESPN; sin clasificación previa ni dobles
+  - partidos individuales (ATP, WTA y Grand Slams) de ayer a pasado mañana, de ESPN; los que no trae, como la United Cup, de Kalshi; sin clasificación previa ni dobles
   - análisis de antes del partido (ten_model.py) con el precio de Kalshi si lo hay; se congela al empezar y se califica al terminar (data/registro/ten_dias)
   - nivel de cada jugador, que aprende solo con cada resultado (data/ten_fuerza.json)
-El punto a punto no viene en estos datos: en vivo se sabe el set y los juegos (scripts/tenis/vivo_ten.py).
+El marcador en vivo, con puntos y saque, lo lee scripts/tenis/vivo_ten.py.
 """
 import difflib, json, os, re, sys, time, unicodedata
 from datetime import datetime, timedelta, timezone
@@ -159,7 +159,7 @@ def aprender(R, G):
             for q in ("e",):
                 j[q] = round(j[q], 1)
             j["s"][g["sup"]][0] = round(j["s"][g["sup"]][0], 1)
-    R["hechos"] = sorted(hechos, key=int)[-6000:]
+    R["hechos"] = sorted(hechos, key=lambda x: (x[0] == "k", len(x), x))[-6000:]
     return n
 
 
@@ -335,6 +335,111 @@ def precios(G):
     return out
 
 
+# ---------------------------------------------------------------- Kalshi: partidos y marcador en vivo (con puntos y saque)
+KAPI = "https://api.elections.kalshi.com/trade-api/v2"
+KTOR = ("KXATPMATCH-", "KXWTAMATCH-", "KXUNITEDCUPMATCH-")      # sin Challenger ni ITF
+PAIS = {n: k for k, v in load(os.path.join(HERE, "paises.json"), {}).items() for n in v if k != "POC"}
+PAIS = {n: {"ROU": "ROM", "SRB": "SER", "TPE": "TPO"}.get(k, k) for n, k in PAIS.items()}      # como los escribe ESPN en sus banderas
+_hitos = {"t": 0, "L": []}
+
+
+def hitos():
+    """Los partidos que Kalshi tiene programados o en juego [{km, ev, utc, tour, torneo, ronda, bo, ids}], leídos cada 10 min como mucho"""
+    if time.time() - _hitos["t"] > 600:
+        L, cur, ini = [], "", (datetime.now(timezone.utc) - timedelta(hours=40)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        for _ in range(8):
+            j = U.get(f"{KAPI}/milestones?limit=200&category=Sports&type=tennis_tournament_singles&minimum_start_date={ini}" + (f"&cursor={cur}" if cur else ""), tries=2, timeout=25) or {}
+            for x in j.get("milestones") or []:
+                d = x.get("details") or {}; ev = next((e for e in x.get("related_event_tickers") or [] if e.startswith(KTOR)), None)
+                if ev and x.get("start_date") and d.get("first_competitor_id") and d.get("second_competitor_id") and not re.search(r"next gen|kings|exhib", d.get("tournament_name") or "", re.I):
+                    L.append({"km": x["id"], "ev": ev, "utc": x["start_date"][:16] + "Z", "tour": "wta" if str(d.get("gender") or "").startswith("w") else "atp", "torneo": d.get("tournament_name") or "", "ronda": d.get("round") or "", "bo": 5 if d.get("best_of") == 5 else 3, "ids": [d["first_competitor_id"], d["second_competitor_id"]]})
+            cur = j.get("cursor") or ""
+            if not cur:
+                break
+            time.sleep(.5)
+        _hitos.update(t=time.time(), L=L)
+    return _hitos["L"]
+
+
+def en_vivo_k(ids):
+    """{id del partido en Kalshi: {state, done, tname, s, w, pt, sv, n: nombres, ids}} con a = el primero de Kalshi. pt: puntos del juego (o del tie-break); sv: quién saca"""
+    out = {}
+    for i in range(0, len(ids), 50):
+        j = U.get(f"{KAPI}/live_data/batch?" + "&".join("milestone_ids=" + x for x in ids[i:i + 50]), tries=1, timeout=12) or {}
+        for x in j.get("live_datas") or []:
+            r = leer_vivo(x.get("details") or {})
+            if r:
+                out[x.get("milestone_id")] = r
+    return out
+
+
+def leer_vivo(d):
+    ids = [d.get("competitor1_id"), d.get("competitor2_id")]; e = str(d.get("status") or "").lower(); m = str(d.get("match_status") or "").lower()
+    if None in ids:
+        return None
+    fin = bool(d.get("winner")) or e in ("closed", "ended", "finalized", "complete", "co"); st = "post" if fin else "in" if e in ("live", "inprogress", "in_progress", "interrupted", "suspended") else "pre"
+    q = [[entero(z.get("score")) for z in d.get(f"competitor{k}_round_scores") or []] for k in (1, 2)]; n = max(map(len, q)); s = [[(l + [0] * n)[i] for l in q] for i in range(n)]; w = ids.index(d["winner"]) if d.get("winner") in ids else None
+    r = {"state": st, "done": fin, "tname": "" if not fin else "STATUS_FINAL" if w is not None and s and all(tuple(z) in M.FIN for z in s) and not re.search(r"retire|walk|default|cancel", m) else "STATUS_RETIRED", "s": s, "w": w, "ids": ids, "n": [d.get("competitor1_name"), d.get("competitor2_name")]}
+    if st == "in" and s:
+        p = [entero(d.get(f"competitor{k}_current_round_score")) for k in (1, 2)]
+        if d.get("advantage") in ids:
+            k = ids.index(d["advantage"]); p[k], p[1 - k] = 50, 40
+        r["pt"], r["sv"] = p, ids.index(d["server"]) if d.get("server") in ids else None
+    return r
+
+
+def entero(v):
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return 0
+
+
+def voltea(r):
+    """El mismo partido con los jugadores al revés"""
+    return dict(r, s=[z[::-1] for z in r["s"]], w=None if r["w"] is None else 1 - r["w"], pt=r["pt"][::-1] if r.get("pt") else None, sv=None if r.get("sv") is None else 1 - r["sv"])
+
+
+def con_kalshi(G, viejos):
+    """A cada partido de ESPN le pone su id de Kalshi (km, kid) y agrega los que ESPN no trae, como la United Cup"""
+    import kalshi as K
+    H = hitos()
+    if not H:
+        return
+    nom = {}
+    for s in sorted({h["ev"].split("-")[0] for h in H}):
+        try:
+            for m in K._markets(s):
+                i = (m.get("custom_strike") or {}).get("tennis_competitor")
+                if i and m.get("yes_sub_title"):
+                    nom[i] = m["yes_sub_title"]
+        except Exception as e:  # noqa: BLE001
+            log("   Kalshi", s, type(e).__name__)
+        time.sleep(1.2)
+    faltan = []
+    for h in H:
+        n = [{"n": nom[i]} if i in nom else None for i in h["ids"]]; g = None
+        if all(n):
+            for x in G.values():
+                if x["tour"] == h["tour"] and abs(ts(x["utc"]) - ts(h["utc"])) < 2.5 * 86400:
+                    if mismo(n[0]["n"], x["a"]) and mismo(n[1]["n"], x["b"]):
+                        g = x, h["ids"]
+                    elif mismo(n[0]["n"], x["b"]) and mismo(n[1]["n"], x["a"]):
+                        g = x, h["ids"][::-1]
+        if g:
+            g[0]["km"], g[0]["kid"] = h["km"], g[1]
+        else:
+            faltan.append((h, n))
+    V = en_vivo_k([h["km"] for h, _ in faltan if ts(h["utc"]) < time.time() + 1800]) if faltan else {}
+    for h, n in faltan:
+        i = "k" + h["km"][:8]; v = V.get(h["km"]); o = viejos.get(i); N = [x["n"] if x else (v or {}).get("n", [None, None])[q] or ((o or {}).get("ab"[q]) or {}).get("n") for q, x in enumerate(n)]
+        if not all(N):
+            continue
+        j = [{"i": "k" + h["ids"][q][:8], "n": N[q], "c": (N[q][0] + ". " + N[q].split(" ", 1)[1]) if " " in N[q] else N[q], "p": PAIS.get(limpio(N[q]), ""), "sd": None} for q in (0, 1)]; slam = any(x in h["torneo"].lower() for x in SLAM)
+        G[i] = {"id": i, "tour": h["tour"], "tid": "k-" + limpio(h["torneo"]).replace(" ", "-"), "torneo": h["torneo"], "slam": slam, "sup": superficie(h["torneo"], "", h["utc"]), "bo": h["bo"], "utc": h["utc"], "ronda": h["ronda"], "hora": True, "a": j[0], "b": j[1],
+                "km": h["km"], "kid": h["ids"], **{k: (v or {"state": "pre", "done": False, "tname": "", "s": [], "w": None})[k] for k in ("state", "done", "tname", "s", "w")}}
+
+
 # ---------------------------------------------------------------- análisis
 def linea(tot, K, ya=0):
     """(línea, P(más), P de Kalshi o None): la principal de Kalshi; si no hay, la más pareja nuestra"""
@@ -342,6 +447,11 @@ def linea(tot, K, ya=0):
     if r:
         return r[0], .3 * M.mas(tot, r[0]) + .7 * r[1], r[1]
     L = M.pareja(tot); return L, M.mas(tot, L), None
+
+
+def rd(p):
+    """3 decimales sin cambiar de lado: 0.4996 no se vuelve 0.5"""
+    r = round(p, 3); return .499 if p < .5 <= r else r
 
 
 def hand(E, K, G):
@@ -364,7 +474,7 @@ def casa_hand(E, K):
 
 
 def con_hand(r, E, K, G):
-    h = hand(E, K, G); r["hc"] = [h[0], round(h[1], 3), h[2]] if h else None
+    h = hand(E, K, G); r["hc"] = [h[0], rd(h[1]), h[2]] if h else None
     if (K or {}).get("pm"):
         r["pm"] = K["pm"]
     return r
@@ -388,18 +498,21 @@ def analiza(R, I, g, K):
         lo = lambda x: __import__("math").log(x / (1 - x)); z = .2 * lo(max(.02, min(.98, p))) + .8 * lo(max(.02, min(.98, kw))); p = 1 / (1 + 2.718281828 ** -z)  # noqa: E731
     S = M.puntos(na, nb, g["sup"], t, g["bo"]); m = M.previo(p, S, g["bo"], t); E = M.estado(m, S, g["bo"], t); need = g["bo"] // 2 + 1
     L, po, kt = linea(E["tot"], K); o = po >= .5; G = M.guion(E, need, L=L, o=o, H=casa_hand(E, K))
-    return con_hand({"p": round(E["p"], 3), "m": round(m, 4), "S": round(S, 4), "s1": round(E["ps"], 3), "fin": {f"{x}-{y}": round(v, 3) for (x, y), v in sorted(E["fin"].items())}, "exp": round(E["exp"], 1), "L": L, "pO": round(po, 3), "kt": kt, "g": G,
+    return con_hand({"p": rd(E["p"]), "m": round(m, 4), "S": round(S, 4), "s1": rd(E["ps"]), "fin": {f"{x}-{y}": round(v, 3) for (x, y), v in sorted(E["fin"].items())}, "exp": round(E["exp"], 1), "L": L, "pO": rd(po), "kt": kt, "g": G,
             "h": h, "fa": ficha(a, g["sup"]), "fb": ficha(b, g["sup"])}, E, K, G)
 
 
-def momento(g, m, K=None):
-    """En juego: lo que sale con los sets terminados y los juegos de este set. K: precios de Kalshi de ese instante"""
+def momento(g, m, K=None, pt=None, sv=None):
+    """En juego: lo que sale con los sets terminados, los juegos de este set y, si se saben, los puntos (pt) y quién saca (sv). K: precios de Kalshi de ese instante"""
     need = g["bo"] // 2 + 1; s = [tuple(x) for x in g["s"]]; fin = [x for x in s if x in M.FIN]; van = s[len(fin)] if len(s) > len(fin) else (0, 0)
     if s[:len(fin)] != fin or max(sum(a > b for a, b in fin), sum(b > a for a, b in fin)) >= need or max(van) > 6:
         return None
-    E = M.estado(m["m"], m["S"], g["bo"], g["tour"], tuple(fin), van, (K or {}).get("win")); ya = sum(map(sum, fin)) + sum(van); n = len(fin) + 1; ks = ((K or {}).get("set") or {}).get(str(n)); ps = E["ps"] if ks is None else .3 * E["ps"] + .7 * ks
+    pts = None
+    if pt and max(van) <= 6:                                   # 0, 15, 30, 40, ventaja; en el tie-break, los puntos tal cual
+        pts = tuple(pt) if van == (6, 6) else tuple({0: 0, 15: 1, 30: 2, 40: 3, 50: 4}.get(x, 0) for x in pt)
+    E = M.vivo(m["m"], m["S"], g["bo"], g["tour"], tuple(fin), van, pts, sv, (K or {}).get("win")); ya = sum(map(sum, fin)) + sum(van); n = len(fin) + 1; ks = ((K or {}).get("set") or {}).get(str(n)); ps = E["ps"] if ks is None else .3 * E["ps"] + .7 * ks
     L, po, kt = linea(E["tot"], K, ya); G = M.guion(E, need, tuple(fin), van, L, po >= .5, ps >= .5, casa_hand(E, K)); x = [(k, v) for k, v in E["D"].items() if (k[0] > k[1]) == (ps >= .5)]
-    return con_hand({"n": n, "p": round(E["p"], 3), "kw": (K or {}).get("win"), "ps": round(ps, 3), "ks": ks, "L": L, "pO": round(po, 3), "kt": kt, "exp": round(E["exp"], 1), "g": [list(q) for q in fin] + G, "ms": list(max(x, key=lambda q: q[1])[0]) if x else None, "van": ya}, E, K, [list(q) for q in fin] + G)
+    return con_hand({"n": n, "p": rd(E["p"]), "kw": (K or {}).get("win"), "ps": rd(ps), "ks": ks, "L": L, "pO": rd(po), "kt": kt, "exp": round(E["exp"], 1), "g": [list(q) for q in fin] + G, "ms": list(max(x, key=lambda q: q[1])[0]) if x else None, "van": ya}, E, K, [list(q) for q in fin] + G)
 
 
 # ---------------------------------------------------------------- calificar y guardar
@@ -432,6 +545,10 @@ def main():
     if not R:
         log("Tenis: falta data/ten_fuerza.json"); return
     G = tablero([(hoy + timedelta(days=i)).strftime("%Y%m%d") for i in (-1, 0, 1, 2)])
+    try:
+        con_kalshi(G, old)
+    except Exception as e:  # noqa: BLE001  (sin Kalshi salen los de ESPN)
+        log("   Kalshi: partidos", type(e).__name__, e)
     # el nivel se guarda cada 6 horas: el archivo pesa y no hace falta más seguido
     if now - R.get("t", 0) > 6 * 3600 or R["hasta"] < (hoy - timedelta(days=3)).strftime("%Y-%m-%d"):
         copia = json.dumps(R)
@@ -455,6 +572,8 @@ def main():
         o = old.get(g["id"]) or {}
         if o and o["a"]["i"] == g["b"]["i"]:                    # siempre en el mismo orden que la primera vez
             g.update(a=g["b"], b=g["a"], s=[q[::-1] for q in g["s"]], w=None if g["w"] is None else 1 - g["w"])
+            if g.get("kid"):
+                g["kid"] = g["kid"][::-1]
         if g["state"] == "pre":
             g["kalshi"] = K.get(g["id"]) or (o.get("kalshi") if o.get("state") == "pre" else None); g["model"] = analiza(R, I, g, g["kalshi"])
             if (g["kalshi"] or {}).get("win"):
