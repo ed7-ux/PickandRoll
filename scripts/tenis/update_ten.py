@@ -497,6 +497,17 @@ def identifica(R, I, g):
         p["e"] = p["i"] if p["i"][0] != "k" else j.get("x") if str(j.get("x") or "k")[0] != "k" else None; p["p"] = p["p"] or PAIS.get(limpio(j.get("n")), "")
 
 
+def aprox(r, K, n, calcula):
+    """ka: % de lo que la casa todavía no abre (set, total, hándicap), sacado solo de su precio del ganador. De ahí sale la cuota aproximada (≈)"""
+    if (K or {}).get("win") is None:
+        return r
+    falta = [k for k, si in (("set", (K.get("set") or {}).get(str(n)) is None), ("total", r["kt"] is None and r["L"] is not None), ("sp", r["hc"] and r["hc"][2] is None)) if si]
+    if falta:
+        E = calcula(); v = {"set": lambda: E["ps"], "total": lambda: M.mas(E["tot"], r["L"]), "sp": lambda: M.mas(E["dif"], r["hc"][0])}
+        r["ka"] = {k: max(.01, min(.99, rd(v[k]()))) for k in falta}
+    return r
+
+
 def analiza(R, I, g, K):
     """El análisis de antes del partido. None si no conocemos a los dos y Kalshi tampoco tiene precio"""
     t = g["tour"]; ka, kb = busca(R, I[t], t, g["a"]), busca(R, I[t], t, g["b"]); a, b = (R[t]["j"].get(k) if k else None for k in (ka, kb)); kw = (K or {}).get("win"); h = duelos(R, t, ka, kb) if ka and kb else [0, 0]
@@ -507,8 +518,9 @@ def analiza(R, I, g, K):
         lo = lambda x: __import__("math").log(x / (1 - x)); z = .2 * lo(max(.02, min(.98, p))) + .8 * lo(max(.02, min(.98, kw))); p = 1 / (1 + 2.718281828 ** -z)  # noqa: E731
     S = M.puntos(na, nb, g["sup"], t, g["bo"]); m = M.previo(p, S, g["bo"], t); E = M.estado(m, S, g["bo"], t); need = g["bo"] // 2 + 1
     L, po, kt = linea(E["tot"], K); o = po >= .5; G = M.guion(E, need, L=L, o=o, H=casa_hand(E, K))
-    return con_hand({"p": rd(E["p"]), "m": round(m, 4), "S": round(S, 4), "s1": rd(E["ps"]), "fin": {f"{x}-{y}": round(v, 3) for (x, y), v in sorted(E["fin"].items())}, "exp": round(E["exp"], 1), "L": L, "pO": rd(po), "kt": kt, "g": G,
+    r = con_hand({"p": rd(E["p"]), "m": round(m, 4), "S": round(S, 4), "s1": rd(E["ps"]), "fin": {f"{x}-{y}": round(v, 3) for (x, y), v in sorted(E["fin"].items())}, "exp": round(E["exp"], 1), "L": L, "pO": rd(po), "kt": kt, "g": G,
             "h": h, "fa": ficha(a, g["sup"]), "fb": ficha(b, g["sup"])}, E, K, G)
+    return aprox(r, K, 1, lambda: M.estado(M.previo(kw, S, g["bo"], t), S, g["bo"], t))
 
 
 def momento(g, m, K=None, pt=None, sv=None):
@@ -521,7 +533,8 @@ def momento(g, m, K=None, pt=None, sv=None):
         pts = tuple(pt) if van == (6, 6) else tuple({0: 0, 15: 1, 30: 2, 40: 3, 50: 4}.get(x, 0) for x in pt)
     E = M.vivo(m["m"], m["S"], g["bo"], g["tour"], tuple(fin), van, pts, sv, (K or {}).get("win")); ya = sum(map(sum, fin)) + sum(van); n = len(fin) + 1; ks = ((K or {}).get("set") or {}).get(str(n)); ps = E["ps"] if ks is None else .3 * E["ps"] + .7 * ks
     L, po, kt = linea(E["tot"], K, ya); G = M.guion(E, need, tuple(fin), van, L, po >= .5, ps >= .5, casa_hand(E, K)); x = [(k, v) for k, v in E["D"].items() if (k[0] > k[1]) == (ps >= .5)]
-    return con_hand({"n": n, "p": rd(E["p"]), "kw": (K or {}).get("win"), "ps": rd(ps), "ks": ks, "L": L, "pO": rd(po), "kt": kt, "exp": round(E["exp"], 1), "g": [list(q) for q in fin] + G, "ms": list(max(x, key=lambda q: q[1])[0]) if x else None, "van": ya}, E, K, [list(q) for q in fin] + G)
+    r = con_hand({"n": n, "p": rd(E["p"]), "kw": (K or {}).get("win"), "ps": rd(ps), "ks": ks, "L": L, "pO": rd(po), "kt": kt, "exp": round(E["exp"], 1), "g": [list(q) for q in fin] + G, "ms": list(max(x, key=lambda q: q[1])[0]) if x else None, "van": ya}, E, K, [list(q) for q in fin] + G)
+    return aprox(r, K, n, lambda: M.vivo(m["m"], m["S"], g["bo"], g["tour"], tuple(fin), van, pts, sv, K["win"], 1.))
 
 
 # ---------------------------------------------------------------- calificar y guardar

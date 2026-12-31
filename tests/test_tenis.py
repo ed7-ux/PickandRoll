@@ -135,6 +135,12 @@ juega([(6, 4), (7, 6), (6, 3)], "post"); assert "v" not in X["games"]["10"] and 
 assert g["model"] == antes and g["a"]["n"] == "Jannik Sinner" and g["w"] == 0 and g["s"] == [[6, 4], [7, 6], [6, 3]] and set(g["sets"]) == {"1", "2"}
 ind = C.load(os.path.join(C.DIAS, "indice.json"), {}); assert list(ind.values()) == [[*C.aciertos(g), 1]], ind
 ATP[0]["status"]["type"]["name"] = "STATUS_RETIRED"; assert not C.completo(C.leer(ATP[0], {"name": "Australian Open"}, "mens-singles")), "con retiro no se califica"
+# ---- cuota aproximada: solo donde la casa no abrió el mercado, y sale de su ganador
+k0 = {"win": .43}; g0 = dict(G["20"], kalshi=k0); I0 = {t: C.indice(R, t) for t in ("atp", "wta")}; m0 = C.analiza(R, I0, g0, k0); assert set(m0["ka"]) == {"set", "total", "sp"} and .43 < m0["ka"]["set"] < .5 and abs(m0["ka"]["total"] - .5) < .1, m0
+E0 = M.vivo(m0["m"], m0["S"], 3, "wta", (), (0, 0), None, None, .43, 1.); assert abs(E0["p"] - .43) < .005
+k1 = {"win": .43, "set": {"1": .45}, "total": [[21.5, .5, 0]], "sp": [[-1.5, .5, 0]]}; assert "ka" not in C.analiza(R, I0, g0, k1) and "ka" not in C.analiza(R, I0, g0, None) and set(C.analiza(R, I0, g0, {"win": .43, "total": [[21.5, .5, 0]]})["ka"]) == {"set", "sp"}
+for z in ([[6, 4]], [[6, 4], [2, 3]]):
+    v0 = C.momento(dict(g0, s=z), m0, {"win": .7}); assert set(v0["ka"]) == {"set", "total", "sp"} and "ka" not in C.momento(dict(g0, s=z), m0)
 print("Tenis: bien")
 for x in (g["model"], *g["sets"].values()):                 # el hándicap nunca contradice el marcador esperado
     assert x["hc"] is None or (sum(a - b for a, b in x["g"]) > x["hc"][0]) == (x["hc"][1] >= .5)
