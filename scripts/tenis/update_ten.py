@@ -317,8 +317,18 @@ def leer_pm(ev, g):
 
 
 def precios(G):
-    """Kalshi y, para lo que le falte, Polymarket. pm: qué mercados salieron de Polymarket"""
-    out = kalshi(G); F = [g for g in G if any(not (out.get(g["id"]) or {}).get(k) for k in ("win", "total", "sp"))]
+    """Kalshi; para lo que le falte, SX Bet, y luego Polymarket. pm: qué mercados salieron de Polymarket; sx: las cuotas que salieron de SX Bet"""
+    out = kalshi(G)
+    try:
+        import sx as X
+        L = X.mercados()
+        for g in G if L else ():
+            o, q = X.leer(L, g, mismo); k = out.get(g["id"]) or {}; n = {i: v for i, v in o.items() if i != "set" and not k.get(i)}; s = {i: v for i, v in (o.get("set") or {}).items() if i not in (k.get("set") or {})}
+            if n or s:
+                out[g["id"]] = {**k, **n, **({"set": {**s, **(k.get("set") or {})}} if s else {}), "sx": {**{i: q[i] for i in n}, **({"set": {i: q["set"][i] for i in s}} if s else {})}}
+    except Exception as e:  # noqa: BLE001  (sin SX Bet sigue todo igual; el tipo de error nada más, nunca la petición)
+        log("   SX Bet:", type(e).__name__)
+    F = [g for g in G if any(not (out.get(g["id"]) or {}).get(k) for k in ("win", "total", "sp"))]
     if F:
         try:
             for g in F:
@@ -479,6 +489,12 @@ def con_hand(r, E, K, G):
     h = hand(E, K, G); r["hc"] = [h[0], rd(h[1]), h[2]] if h else None
     if (K or {}).get("pm"):
         r["pm"] = K["pm"]
+    X = (K or {}).get("sx")
+    if X:                                                      # cuota real de SX Bet para las líneas que enseña la tarjeta
+        q = {"win": X.get("win"), "set": (X.get("set") or {}).get(str(r.get("n") or 1)), "total": (X.get("total") or {}).get(str(float(r["L"]))) if r["L"] is not None and r["kt"] is not None else None, "sp": (X.get("sp") or {}).get(str(float(h[0]))) if h and h[2] is not None else None}
+        q = {i: v for i, v in q.items() if v}
+        if q:
+            r["sx"] = q
     return r
 
 
@@ -584,6 +600,12 @@ def main():
     if not G:
         log("Tenis: ESPN no respondió o no hay torneos; se queda lo anterior"); G = {k: v for k, v in old.items() if ts(v["utc"]) > now - 40 * 3600}
     L = [g for g in G.values() if not re.search(r"qualif", g["ronda"], re.I) and now - 40 * 3600 < ts(g["utc"]) < now + 60 * 3600 and ts(g["utc"])]
+    for g in L:                                                # siempre en el mismo orden que la primera vez, antes de pedir precios
+        o = old.get(g["id"])
+        if o and o["a"]["i"] == g["b"]["i"]:
+            g.update(a=g["b"], b=g["a"], s=[q[::-1] for q in g["s"]], w=None if g["w"] is None else 1 - g["w"])
+            if g.get("kid"):
+                g["kid"] = g["kid"][::-1]
     I = {t: indice(R, t) for t in ("atp", "wta")}; K = {}; pre = [g for g in L if g["state"] == "pre"]
     try:
         K = precios(pre) if pre else {}
@@ -592,10 +614,6 @@ def main():
     vv = U.get("https://api.cubehero.us/cbb_vivo.json", tries=1, timeout=15); V = ((vv.get("ten") or {}).get("sets") or {}) if isinstance(vv, dict) else {}; games = []
     for g in sorted(L, key=lambda x: (x["utc"], x["id"])):
         identifica(R, I, g); o = old.get(g["id"]) or {}
-        if o and o["a"]["i"] == g["b"]["i"]:                    # siempre en el mismo orden que la primera vez
-            g.update(a=g["b"], b=g["a"], s=[q[::-1] for q in g["s"]], w=None if g["w"] is None else 1 - g["w"])
-            if g.get("kid"):
-                g["kid"] = g["kid"][::-1]
         if g["state"] == "pre":
             g["kalshi"] = K.get(g["id"]) or (o.get("kalshi") if o.get("state") == "pre" else None); g["model"] = analiza(R, I, g, g["kalshi"])
             if (g["kalshi"] or {}).get("win"):

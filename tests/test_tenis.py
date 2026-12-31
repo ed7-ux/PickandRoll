@@ -89,6 +89,15 @@ EV = {"slug": "wta-x", "title": "Melbourne: Iga Swiatek vs. Aryna Sabalenka", "m
 assert C.leer_pm(EV, G["20"]) == {"win": .55, "total": [[21.5, .52, 2000]], "sp": [[1.5, .45, 2000]], "set": {"1": .54}}, C.leer_pm(EV, G["20"])
 assert C.leer_pm(EV, G["10"]) is None and C.leer_pm({"title": "UTR: A B vs. C D"}, G["20"]) is None
 _g = C.U.get; C.U.get = lambda u, **k: [EV] if "polymarket" in u else _g(u, **k); k = C.precios([G["10"], G["20"]]); assert k["20"]["pm"] == ["win", "set", "total", "sp"] and "pm" not in k["10"], k; C.U.get = _g; C._pm.update(t=0, ev=[])
+# ---- SX Bet de mentira: llena lo que falta con su cuota tal cual, en el orden de nuestros jugadores, y sin clave no hace nada
+import sx as X  # noqa: E402
+assert X.mercados() == [] and X.cuota({"percentageOdds": "50000000000000000000", "size": "10000000"}) is None and X.cuota({"percentageOdds": "50000000000000000000", "size": "90000000"}) == 2.0 and X.cuota(None) is None
+sm = lambda t, c, L=None, n=("Iga Swiatek", "Aryna Sabalenka"): ({"type": t, "line": L, "teamOneName": n[0], "teamTwoName": n[1], "outcomeOneName": "Over 21.5" if t == 166 else n[0] + " x"}, c)  # noqa: E731
+XL = [sm(52, [2.2, 1.7]), sm(202, [1.9, 1.8]), sm(201, [1.8, 1.9], 1.5), sm(166, [1.77, 1.84], 21.5), sm(52, [3., 1.3], None, ("Otra Persona", "Aryna Sabalenka"))]
+o, q = X.leer(XL, G["20"], C.mismo); ab = C.mismo("Iga Swiatek", G["20"]["a"]); assert q["set"]["1"] == ([1.9, 1.8] if ab else [1.8, 1.9]) and list(q["sp"]) == ["-1.5" if ab else "1.5"] and q["total"] == {"21.5": [1.77, 1.84]} and (o["win"] < .5) == ab, (o, q)
+X.mercados = lambda: XL; C.eventos_pm = lambda: []; k = C.precios([G["10"], G["20"]]); assert "sx" not in k["10"] or set(k["10"]["sx"]) <= {"set"}; assert set(k["20"]["sx"]) == {"win", "set", "total", "sp"}
+mx = C.analiza(R, {t: C.indice(R, t) for t in ("atp", "wta")}, G["20"], k["20"]); assert mx["sx"]["total"] == [1.77, 1.84] and mx["sx"]["set"] == q["set"]["1"] and len(mx["sx"]["sp"]) == 2 and "ka" not in mx, mx
+X.mercados = lambda: (_ for _ in ()).throw(OSError("x")); assert C.precios([G["10"]])["10"]["win"] == .6; X.mercados = lambda: []
 
 
 # ---- la vuelta completa: se congela al empezar, no cambia después y se califica al terminar
