@@ -15,6 +15,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path[:0] = [HERE, os.path.join(ROOT, "scripts", "nfl"), os.path.join(ROOT, "scripts")]
 import update_nfl as U  # noqa: E402  (get, now_iso, log)
 import fut_model as M  # noqa: E402
+import reserva  # noqa: E402
 
 LIGAS = {"eng.1": "Premier League", "uefa.champions": "Champions League", "esp.1": "La Liga", "ita.1": "Serie A", "ger.1": "Bundesliga", "fra.1": "Ligue 1", "mex.1": "Liga MX", "por.1": "Liga Portugal",
          "eng.2": "Championship", "ned.1": "Eredivisie", "bra.1": "Brasileirão", "usa.1": "MLS"}
@@ -392,6 +393,7 @@ def main():
         pre = [g for g in G.values() if g["state"] == "pre" and ts(g["utc"]) - now < 60 * 3600]
         with ThreadPoolExecutor(4) as ex:
             X = dict(zip([g["id"] for g in pre], ex.map(lambda g: extras(lg, g["id"]), pre)))
+        reserva.rellena([g for g in G.values() if g["state"] == "pre"], lg, lambda t: [teams[t]["n"], teams[t]["short"]], old, log)      # lo que DraftKings no traiga
         for g in sorted(G.values(), key=lambda x: (x["utc"], x["id"])):
             o = old.get(g["id"]) or {}
             if g["state"] == "pre":

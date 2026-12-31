@@ -26,7 +26,7 @@ jobs:
       - name: NHL
         run: python tests/test_nhl.py && python tests/test_ligas.py && python tests/test_futbol.py && python tests/test_tenis.py && python tests/test_fotos.py && python tests/test_kalshi_equipo.py
       - name: Básquet colegial
-        run: python tests/test_cbb.py && python tests/test_aprende.py
+        run: python tests/test_reserva.py && python tests/test_cbb.py && python tests/test_aprende.py
       - name: Rendimiento de En vivo
         run: python tests/test_envivo.py
       - name: NBA en vivo

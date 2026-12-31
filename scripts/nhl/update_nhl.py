@@ -271,6 +271,8 @@ def main():
     G = tablero([(hoy + timedelta(days=i)).strftime("%Y%m%d") for i in (-1, 0, 1)], teams)
     if not G:
         log("NHL: sin partidos en ESPN"); return
+    import reserva
+    reserva.rellena([g for g in G.values() if g["state"] == "pre"], "nhl", lambda t: [teams[t]["short"]], old, log)      # lo que DraftKings no traiga
     games = []
     for g in sorted(G.values(), key=lambda x: (x["utc"], x["id"])):
         o = old.get(g["id"]) or {}

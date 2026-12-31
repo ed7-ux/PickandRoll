@@ -1573,6 +1573,11 @@ def lineups_only():
         for g in games:
             if g.get("utc") and g["utc"][:16] <= now.strftime("%Y-%m-%dT%H:%M") and g.get("id") in old_lines:
                 g["lines"] = old_lines[g["id"]]
+        try:                                                   # lo que DraftKings no traiga
+            import reserva
+            TT = base.get("teams") or {}; reserva.rellena([g for g in games if g.get("utc") and g["utc"][:16] > now.strftime("%Y-%m-%dT%H:%M") and g.get("home") in TT and g.get("away") in TT], "nba", lambda t: [TT[t].get(k) for k in ("name", "short")], {k: {"lines": v} for k, v in old_lines.items()}, log)
+        except Exception as e:  # noqa: BLE001
+            log(f"   reserva: {e.__class__.__name__}")
         out["lines"] = {g["id"]: g["lines"] for g in games if g.get("lines")}
         # Primera línea que vimos de cada partido (apertura), para mostrar el movimiento
         lo = {k: v for k, v in (live.get("linesOpen") or {}).items() if k in out["lines"]}

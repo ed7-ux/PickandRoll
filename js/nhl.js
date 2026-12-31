@@ -191,7 +191,7 @@
   const filaG = (g, pH, sub, tit = "Ganador", q) => { const h = pH >= 0.5; return row(crest(h ? g.home : g.away), tit, `${e(nm(h ? g.home : g.away))} gana`, sub ? sub(h) : "", h ? pH : 1 - pH, rMar(g, 0, h) || (q ? cuo(q(h)) : "")); };
   const filaH = (g, q, x, tit, sub, k) => { const h = q >= 0.5; return row(crest(h ? g.home : g.away), tit, `${e(nm(h ? g.home : g.away))} ${sg(h ? -x : x)}`, sub ? sub(h) : "", h ? q : 1 - q, rMar(g, x, h) || (k ? cuo(k(h)) : "")); };
   const filaT = (g, q, L, tit, sub, k) => { const o = q >= 0.5; return row(sum, tit, `${o ? "Más" : "Menos"} de ${r1(L)}`, sub ? sub(o) : "", o ? q : 1 - q, rTot(g, L, o) || (k ? cuo(k(o)) : "")); };
-  const cta = (o) => (o ? `cuota <b>${(+o).toFixed(2)}</b>` : "");
+  const cta = (o, x) => (o ? `cuota <b>${(+o).toFixed(2)}</b>${x ? " · " + x : ""}` : ""), cK = (p) => `cuota <b>${Math.max(1.01, 1 / Math.max(.01, p)).toFixed(2)}</b> · Kalshi ${pc(p)}%`;
   // Reparte goles enteros según lo que se espera en cada periodo
   function reparte(n, w) { const s = w.reduce((a, b) => a + b, 0) || 1, x = w.map((v) => v / s * n), r = x.map(Math.floor); let f = n - r.reduce((a, b) => a + b, 0); x.map((v, i) => [v - r[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (f-- > 0) r[i]++; }); return r; }
 
@@ -223,13 +223,13 @@
     const seg = hasK ? `<div class="nf-seg two" role="group" aria-label="Casa"><button data-book="dk" aria-pressed="${!k}">DraftKings</button><button data-book="k" aria-pressed="${!!k}">Kalshi</button></div>` : "";
     const pH = m.pWinHome, esp = `esperamos ${mc.a + mc.h}`; let rows = "";
     if (!k) {
-      rows = filaG(g, pH, (h) => cta(h ? L.mlHome : L.mlAway));
-      if (m.pCoverHome != null) rows += filaH(g, m.pCoverHome, -m.spreadHome, "Hándicap", (h) => cta(h ? L.spreadHomeOdds : L.spreadAwayOdds));
-      if (m.pOver != null) rows += filaT(g, m.pOver, m.total, `Total · ${esp}`, (o) => cta(o ? L.over : L.under));
+      rows = filaG(g, pH, (h) => cta(h ? L.mlHome : L.mlAway, sxq(L, "gana")));
+      if (m.pCoverHome != null) rows += filaH(g, m.pCoverHome, -m.spreadHome, "Hándicap", (h) => cta(h ? L.spreadHomeOdds : L.spreadAwayOdds, sxq(L, "hand")));
+      if (m.pOver != null) rows += filaT(g, m.pOver, m.total, `Total · ${esp}`, (o) => cta(o ? L.over : L.under, sxq(L, "total")));
     } else {
-      if (KM.winH != null) rows += filaG(g, pH, (h) => `Kalshi ${pc(h ? KM.winH : 1 - KM.winH)}%`, "Ganador · Kalshi");
-      if (KM.sp) rows += filaH(g, por(v, KM.sp.x), KM.sp.x, "Hándicap · Kalshi", (h) => `Kalshi ${pc(h ? KM.sp.p : 1 - KM.sp.p)}%`);
-      if (KM.tot) rows += filaT(g, mas(v, KM.tot.L), KM.tot.L, `Total · ${esp}`, (o) => `Kalshi ${pc(o ? KM.tot.p : 1 - KM.tot.p)}%`);
+      if (KM.winH != null) rows += filaG(g, pH, (h) => cK(h ? KM.winH : 1 - KM.winH), "Ganador");
+      if (KM.sp) rows += filaH(g, por(v, KM.sp.x), KM.sp.x, "Hándicap", (h) => cK(h ? KM.sp.p : 1 - KM.sp.p));
+      if (KM.tot) rows += filaT(g, mas(v, KM.tot.L), KM.tot.L, `Total · ${esp}`, (o) => cK(o ? KM.tot.p : 1 - KM.tot.p));
     }
     const ext = `<div class="nhx"><span>${fin ? "¿Se iba a tiempo extra?" : "¿Se va a tiempo extra?"}</span><b>${pc(m.ot)}%</b>${fin ? `<em>${g.period > 3 ? "sí hubo" : "no hubo"}</em>` : ""}</div>`;
     return `<section class="nf-card"><div class="nf-match">${team(g.away, "visita")}<div class="nf-score">${score}</div>${team(g.home, g.neutral ? "sede neutral" : "local")}</div>${seg}${rows}${ext}</section>${g.state === "pre" ? valor(g, pH, (x) => por(v, x), (x) => mas(v, x), KM, L, "VALOR") : ""}${porteros(g)}${periodos(g, m, mc)}

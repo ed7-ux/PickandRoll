@@ -721,6 +721,11 @@ def main():
     if not games:
         log("Sin partidos de la NFL en ESPN"); return
     log(f"NFL {season} semana {week}: {len(games)} partidos")
+    try:                                                       # lo que DraftKings no traiga
+        sys.path.append(os.path.join(ROOT, "scripts")); import reserva
+        reserva.rellena([x for x in games if x["state"] == "pre"], "nfl", lambda t: [teams[t].get(k) for k in ("name", "short")], {x["id"]: x for x in prev.get("games") or []}, log)
+    except Exception as e:  # noqa: BLE001
+        log("   reserva:", type(e).__name__)
     playing = {x["home"] for x in games} | {x["away"] for x in games}
     try:
         import viento

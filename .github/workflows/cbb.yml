@@ -30,6 +30,8 @@ jobs:
           python-version: "3.12"
       - run: pip install requests
       - name: Actualizar cada 20 min durante ~5.5 h
+        env:
+          SX_API_KEY: ${{ secrets.SX_API_KEY }}      # cuotas de reserva: solo lee
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"

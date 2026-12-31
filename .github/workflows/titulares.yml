@@ -35,6 +35,7 @@ jobs:
       - name: Vigilar mientras haya partidos hoy
         env:
           GH_TOKEN: ${{ github.token }}
+          SX_API_KEY: ${{ secrets.SX_API_KEY }}      # cuotas de reserva: solo lee
         run: |
           set +e                          # ningún error detiene la vigilancia (sobre todo el movimiento de líneas)
           git config user.name "github-actions"

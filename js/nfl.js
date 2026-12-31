@@ -464,18 +464,18 @@
     const L = g.lines || {}, km = kMain(g), hasK = !!(km.winH != null || km.sp || km.tot);
     const book = hasK && st.book === "k" ? "k" : "dk";
     const bookSeg = hasK ? `<div class="nf-seg two" role="group" aria-label="Casa"><button data-book="dk" aria-pressed="${book === "dk"}">DraftKings</button><button data-book="k" aria-pressed="${book === "k"}">Kalshi</button></div>` : "";
+    const cK = (p) => `cuota <b>${Math.max(1.01, 1 / Math.max(.01, p)).toFixed(2)}</b> · Kalshi ${pc(p)}%`;
     let rows = "";
     if (book === "dk") {
-      const imp = (a, b) => (a && b ? (1 / a) / (1 / a + 1 / b) : null);
-      const wImp = imp(v.win.tm === g.home ? L.mlHome : L.mlAway, v.win.tm === g.home ? L.mlAway : L.mlHome);
-      rows = row(crest(v.win.tm), "Ganador", `${e(tShort(v.win.tm))} gana`, v.win.p, v.win.res, wImp ? `DraftKings ${pc(wImp)}%` : "");
-      if (v.sp) rows += row(crest(v.sp.tm), "Hándicap · DraftKings", `${e(tShort(v.sp.tm))} ${sg(v.sp.line)}`, v.sp.p, v.sp.res);
-      if (v.tot) rows += row(sumIcon, `Total · esperamos ${Math.round(m.exp + (m.med || 0))}`, `${v.tot.over ? "Más" : "Menos"} de ${r1(v.tot.line)}${strong(v.tot.p)}`, v.tot.p, v.tot.res, bajo(m));
+      const cq = (o, ...x) => [o ? `cuota <b>${(+o).toFixed(2)}</b>` : "", ...x].filter(Boolean).join(" · ");
+      rows = row(crest(v.win.tm), "Ganador", `${e(tShort(v.win.tm))} gana`, v.win.p, v.win.res, cq(v.win.tm === g.home ? L.mlHome : L.mlAway, sxq(L, "gana")));
+      if (v.sp) rows += row(crest(v.sp.tm), "Hándicap", `${e(tShort(v.sp.tm))} ${sg(v.sp.line)}`, v.sp.p, v.sp.res, cq(v.sp.tm === g.home ? L.spreadHomeOdds : L.spreadAwayOdds, sxq(L, "hand")));
+      if (v.tot) rows += row(sumIcon, `Total · esperamos ${Math.round(m.exp + (m.med || 0))}`, `${v.tot.over ? "Más" : "Menos"} de ${r1(v.tot.line)}${strong(v.tot.p)}`, v.tot.p, v.tot.res, cq(v.tot.over ? L.over : L.under, sxq(L, "total"), bajo(m)));
     } else {
       const fin = v.final; const M = fin ? fin.sh - fin.sa : null, T = fin ? fin.sh + fin.sa : null;
-      if (km.winH != null) { const h = m.pWinHome >= 0.5; const kp = h ? km.winH : 1 - km.winH; rows += row(crest(h ? g.home : g.away), "Ganador · Kalshi", `${e(tShort(h ? g.home : g.away))} gana`, h ? m.pWinHome : 1 - m.pWinHome, fin ? (M === 0 ? "push" : (M > 0) === h ? "ok" : "ko") : null, `Kalshi ${pc(kp)}%`); }
-      if (km.sp) { const ph = pMargin(m, km.sp.x), h = ph >= 0.5; rows += row(crest(h ? g.home : g.away), "Hándicap · Kalshi", `${e(tShort(h ? g.home : g.away))} ${sg(h ? -km.sp.x : km.sp.x)}`, h ? ph : 1 - ph, fin ? (M === km.sp.x ? "push" : (M > km.sp.x) === h ? "ok" : "ko") : null, `Kalshi ${pc(h ? km.sp.p : 1 - km.sp.p)}%`); }
-      if (km.tot) { const po = pTotal(m, km.tot.L), ov = po >= 0.5; rows += row(sumIcon, `Total · Kalshi · esperamos ${Math.round(m.exp + (m.med || 0))}`, `${ov ? "Más" : "Menos"} de ${r1(km.tot.L)}${strong(ov ? po : 1 - po)}`, ov ? po : 1 - po, fin ? (T === km.tot.L ? "push" : (T > km.tot.L) === ov ? "ok" : "ko") : null, `Kalshi ${pc(ov ? km.tot.p : 1 - km.tot.p)}%`); }
+      if (km.winH != null) { const h = m.pWinHome >= 0.5; const kp = h ? km.winH : 1 - km.winH; rows += row(crest(h ? g.home : g.away), "Ganador", `${e(tShort(h ? g.home : g.away))} gana`, h ? m.pWinHome : 1 - m.pWinHome, fin ? (M === 0 ? "push" : (M > 0) === h ? "ok" : "ko") : null, cK(kp)); }
+      if (km.sp) { const ph = pMargin(m, km.sp.x), h = ph >= 0.5; rows += row(crest(h ? g.home : g.away), "Hándicap", `${e(tShort(h ? g.home : g.away))} ${sg(h ? -km.sp.x : km.sp.x)}`, h ? ph : 1 - ph, fin ? (M === km.sp.x ? "push" : (M > km.sp.x) === h ? "ok" : "ko") : null, cK(h ? km.sp.p : 1 - km.sp.p)); }
+      if (km.tot) { const po = pTotal(m, km.tot.L), ov = po >= 0.5; rows += row(sumIcon, `Total · esperamos ${Math.round(m.exp + (m.med || 0))}`, `${ov ? "Más" : "Menos"} de ${r1(km.tot.L)}${strong(ov ? po : 1 - po)}`, ov ? po : 1 - po, fin ? (T === km.tot.L ? "push" : (T > km.tot.L) === ov ? "ok" : "ko") : null, cK(ov ? km.tot.p : 1 - km.tot.p)); }
     }
     const q = qTiles(g, m);
     const val = v.val && !v.final ? `<section class="nf-val">${v.val.tm ? crest(v.val.tm) : sumIcon}<div style="flex-grow:1"><div class="t">★ VALOR · CUOTA 1.7+</div><b class="v">${e(v.val.txt)}</b></div><div class="o"><b>${v.val.odds.toFixed(2)}</b><div>IA ${pc(v.val.p)}% · ${v.val.book} ${pc(1 / v.val.odds)}%</div></div></section>` : "";
