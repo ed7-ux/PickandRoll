@@ -109,6 +109,8 @@ G2 = copy.deepcopy(G); C.con_kalshi(G2, {}); u = G2["kaf34c5df"]; assert set(G2)
 G3 = copy.deepcopy(G); G3["10"].update(a=G["10"]["b"], b=G["10"]["a"]); C.con_kalshi(G3, {}); assert G3["10"]["kid"] == ["c", "s"]
 assert G2["10"]["km"] == "bbbbbbbb-x" and G2["10"]["kid"] == ["s", "c"], "el de ESPN toma el marcador de Kalshi, en el orden de sus jugadores"
 R = C.load(os.path.join(C.ROOT, "data", "ten_fuerza.json"), None); I2 = {t: C.indice(R, t) for t in ("atp", "wta")}; u["kalshi"] = C.kalshi([u])[u["id"]]; u["model"] = C.analiza(R, I2, u, u["kalshi"]); assert .6 < u["model"]["p"] < .76, u["model"]["p"]
+R["atp"]["j"][C.busca(R, I2["atp"], "atp", {"i": "z", "n": "Hubert Hurkacz"})]["x"] = "2726"; C.identifica(R, I2, u); assert u["a"]["e"] == "2726" and u["a"]["p"] == "POL"
+z = {"tour": "atp", "a": {"i": "kq", "n": "Aleksandr Shevchenko", "p": ""}, "b": {"i": "777", "n": "Nadie Conocido", "p": "MEX"}}; C.identifica(R, I2, z); assert z["a"]["p"] == "KAZ" and z["b"]["e"] == "777", z
 VIVO["af34c5df-x"] = LV([(6, 4), (2, 3)], p=(40, 15), sv="u1"); X = {}; V.vuelta({"games": [u]}, X, {}, {}, "t", C.en_vivo_k(["af34c5df-x"])); r = X["games"]["kaf34c5df"]; assert r["pt"] == [40, 15] and r["sv"] == 0 and r["v"]["n"] == 2 and r["s"] == [[6, 4], [2, 3]]
 VIVO["af34c5df-x"] = LV([(6, 4), (6, 3)], "closed", win="u1", ms="ended"); V.vuelta({"games": [u]}, X, {}, {}, "t", C.en_vivo_k(["af34c5df-x"])); r = X["games"]["kaf34c5df"]; assert r["done"] and r["w"] == 0 and "pt" not in r
 C.U.get = base; C._hitos.update(t=time.time(), L=[])
@@ -137,3 +139,7 @@ print("Tenis: bien")
 for x in (g["model"], *g["sets"].values()):                 # el hándicap nunca contradice el marcador esperado
     assert x["hc"] is None or (sum(a - b for a, b in x["g"]) > x["hc"][0]) == (x["hc"][1] >= .5)
 print("Hándicap: bien")
+import importlib.util  # noqa: E402
+_s = importlib.util.spec_from_file_location("ft", os.path.join(C.HERE, "fotos.py")); FT = importlib.util.module_from_spec(_s); _s.loader.exec_module(FT)
+h = datetime(2026, 12, 31, tzinfo=timezone.utc); assert FT.mayor("2005-08-05", h) and not FT.mayor("2009-03-01", h) and not FT.mayor("", h) and FT.mayor("2008-12-31", h) and not FT.mayor("2009-01-01", h)
+print("Fotos: bien")

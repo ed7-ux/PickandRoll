@@ -63,11 +63,11 @@ def lee_commons(d):
     return out
 
 
-def wikidata(S, jug):
+def wikidata(S, jug, oficio="Q937857"):
     fechas = sorted({j["d"] for j in jug.values() if re.fullmatch(r"\d{4}-\d\d-\d\d", j["d"])})
     if not fechas:
         return []
-    q = ("SELECT ?p ?d ?l ?e ?m WHERE{VALUES ?d{" + " ".join(f'"{f}T00:00:00Z"^^xsd:dateTime' for f in fechas) + "} ?p wdt:P569 ?d; wdt:P106 wd:Q937857; wdt:P18 ?m."
+    q = ("SELECT ?p ?d ?l ?e ?m WHERE{VALUES ?d{" + " ".join(f'"{f}T00:00:00Z"^^xsd:dateTime' for f in fechas) + "} ?p wdt:P569 ?d; wdt:P106 wd:" + oficio + "; wdt:P18 ?m."
          " {?p rdfs:label ?l} UNION {?p skos:altLabel ?l} FILTER(LANG(?l) IN('en','es','pt','mul')) OPTIONAL{?p wdt:P3681 ?e}}")
     r = S.post("https://query.wikidata.org/sparql", data={"query": q, "format": "json"}, timeout=60); r.raise_for_status()
     return [{"p": x["p"]["value"], "d": x["d"]["value"][:10], "l": x["l"]["value"], "e": (x.get("e") or {}).get("value"), "m": unquote(x["m"]["value"].rsplit("/", 1)[-1])} for x in r.json()["results"]["bindings"]]

@@ -133,7 +133,9 @@ def busca(R, I, tour, p, crea=False):
     if not k and crea:
         k = "e" + p["i"]; R[tour]["j"][k] = M.nuevo(p["n"]); I[limpio(p["n"])] = k
     if k:
-        R[tour]["j"][k]["x"] = p["i"]; I["#" + p["i"]] = k
+        I["#" + p["i"]] = k
+        if p["i"][0] != "k":                                  # los de Kalshi traen otro número: se conserva el de ESPN
+            R[tour]["j"][k]["x"] = p["i"]
     return k
 
 
@@ -488,6 +490,13 @@ def ficha(j, sup):
     return {"su": [sum(s), len(s)], "u": [x[2] for x in U_[-10:]], "d": U_[-1][0] if U_ else None}
 
 
+def identifica(R, I, g):
+    """e: su número en ESPN (para la foto) y, si falta, su país, aunque Kalshi lo escriba distinto"""
+    for q in "ab":
+        p = g[q]; j = R[g["tour"]]["j"].get(busca(R, I[g["tour"]], g["tour"], p) or "") or {}
+        p["e"] = p["i"] if p["i"][0] != "k" else j.get("x") if str(j.get("x") or "k")[0] != "k" else None; p["p"] = p["p"] or PAIS.get(limpio(j.get("n")), "")
+
+
 def analiza(R, I, g, K):
     """El análisis de antes del partido. None si no conocemos a los dos y Kalshi tampoco tiene precio"""
     t = g["tour"]; ka, kb = busca(R, I[t], t, g["a"]), busca(R, I[t], t, g["b"]); a, b = (R[t]["j"].get(k) if k else None for k in (ka, kb)); kw = (K or {}).get("win"); h = duelos(R, t, ka, kb) if ka and kb else [0, 0]
@@ -569,7 +578,7 @@ def main():
         log("   Kalshi tenis: error", type(e).__name__, e)
     vv = U.get("https://api.cubehero.us/cbb_vivo.json", tries=1, timeout=15); V = ((vv.get("ten") or {}).get("sets") or {}) if isinstance(vv, dict) else {}; games = []
     for g in sorted(L, key=lambda x: (x["utc"], x["id"])):
-        o = old.get(g["id"]) or {}
+        identifica(R, I, g); o = old.get(g["id"]) or {}
         if o and o["a"]["i"] == g["b"]["i"]:                    # siempre en el mismo orden que la primera vez
             g.update(a=g["b"], b=g["a"], s=[q[::-1] for q in g["s"]], w=None if g["w"] is None else 1 - g["w"])
             if g.get("kid"):

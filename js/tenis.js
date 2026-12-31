@@ -64,7 +64,12 @@
   const game = () => { const L = delTor(); return L.find((g) => g.id === st.gid) || L[0]; };
   function elige() { const L = delTor(), g = (st.tab === "live" && L.find((x) => x.state === "in")) || L.find((x) => x.state === "pre") || L.find((x) => x.state === "in") || L[L.length - 1]; st.gid = g ? g.id : null; }
   const nm = (p) => p.c || p.n, ap = (p) => String(p.c || p.n).replace(/^\S+\.\s*/, "");
-  const cara = (p, cls = "") => `<span class="tnf ${cls}" aria-hidden="true"><b>${e(p.p || String(p.n).split(" ").map((x) => x[0]).slice(0, 2).join(""))}</b>${p.p ? `<img src="https://a.espncdn.com/i/teamlogos/countries/500/${e(p.p.toLowerCase())}.png" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>`;
+// Fotos: data/ten_fotos.json (ESPN o Wikimedia, con su crédito). Con foto, la bandera va chica en la esquina; sin foto, la bandera llena el círculo
+  let F = null, tF = 0;
+  async function fotos() { if (Date.now() - tF < 36e5) return; tF = Date.now(); const x = await j("data/ten_fotos.json"); if (x) { F = x; pantalla(); } else tF = Date.now() - 33e5; }
+  const fotoDe = (p) => { const f = ((F || {})[p.e] || {}).f; return f && /^https:\/\//.test(f[0]) ? f : null; };
+  const cara = (p, cls = "") => { const f = fotoDe(p), b = p.p ? `<img class="fl" src="https://a.espncdn.com/i/teamlogos/countries/500/${e(p.p.toLowerCase())}.png" alt="" loading="lazy" onerror="this.remove()">` : ""; return `<span class="tnf ${cls}" aria-hidden="true"><span><b>${e(p.p || String(p.n).split(" ").map((x) => x[0]).slice(0, 2).join(""))}</b>${b}${f ? `<img class="ph" src="${e(f[0])}" alt="" loading="lazy" onerror="this.parentNode.parentNode.classList.remove('cf');this.remove()">` : ""}</span>${f && b ? `<i>${b}</i>` : ""}</span>`.replace('class="tnf', f ? 'class="tnf cf' : 'class="tnf'); };
+  const creditos = (g) => [g.a, g.b].map((p) => [p, fotoDe(p)]).filter(([, f]) => f && f[1]).map(([p, f]) => `Foto de ${e(p.n)}: ${e(String(f[1]).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))} · ${e(f[2])} · Wikimedia Commons`).join("<br>");
   const bola = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">${BOLA}</svg>`;
   const when = (u) => { const d = new Date(u); return isNaN(d) ? "" : d.toLocaleString("es-MX", { weekday: "short", hour: "numeric", minute: "2-digit" }).replace(/^(\S+?)\.?,? /, "$1 "); };
   // Sin hora todavía: ESPN manda la medianoche de Nueva York de ese día
@@ -160,7 +165,7 @@
 
   // ---------------------------------------------------------------- pantalla
   function render() {
-    const el = $("#tenView"); if (!el || !D) return; const T = torneos(); if (!T.some((t) => t.k === st.tor)) { st.tor = (T.find((t) => t.v) || T[0] || {}).k || null; elige(); }
+    const el = $("#tenView"); if (!el || !D) return; fotos(); const T = torneos(); if (!T.some((t) => t.k === st.tor)) { st.tor = (T.find((t) => t.v) || T[0] || {}).k || null; elige(); }
     const g = game(), L = delTor(), t = T.find((x) => x.k === st.tor), nV = D.games.filter((x) => x.state === "in").length, varios = (x) => T.filter((q) => q.nm === x.nm).length > 1, tn = (x) => e(x.nm) + (varios(x) ? ` · ${x.tour === "atp" ? "hombres" : "mujeres"}` : "");
     $("#updatedTen").textContent = `Tenis · ${D.games.length} partido${D.games.length === 1 ? "" : "s"}${nV ? ` · ${nV} en vivo` : ""}`;
     const nav = `<div class="nf-nav" role="group" aria-label="Secciones Tenis">${[["live", `${nV ? '<i class="nf-dot"></i>' : ""}En vivo`], ["ia", "Análisis IA"], ["odds", "Odds"]].map(([k, l]) => `<button data-nt="${k}" aria-pressed="${st.tab === k}">${l}</button>`).join("")}</div>`;
@@ -170,7 +175,7 @@
     const src = (n, u) => { const m = u ? (Date.now() - Date.parse(u)) / 6e4 : null; return `<div class="src"><span><i class="${m == null ? "na" : m > 60 ? "lo" : m > 30 ? "md" : "ok"}"></i>${n}</span><b>${u ? new Date(u).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "—"}</b></div>`; };
     const sub = st.tab === "ia" ? seg("ts", [["partido", "Partido"], ["cal", "Calendario"]], st.sec) : "", cab = g && t && !enCal() && st.tab === "ia" ? `<div class="tnh">${tn(t)} · ${e(ronda(g.ronda))}${g.bo === 5 ? " · a 5 sets" : ""}</div>` : "";
     const body = enCal() ? calView() : !g ? empty("<b>No hay partidos en los próximos días.</b><br>Aparecen solos cuando empieza un torneo.") : st.tab === "ia" ? partido(g) : st.tab === "live" ? liveView(g) : oddsView(g);
-    el.innerHTML = `<div class="nf"><div class="srcs"><div class="srow">${src("Datos ESPN", D.updated)}${src("Kalshi", D.kalshiUpdated)}</div></div>${nav}${fila}${sub}${cab}${body}<p class="nf-note">Son estimaciones, no garantías. Apuesta con responsabilidad.</p><p class="nf-note ftcred">Nivel de los jugadores: resultados de Jeff Sackmann / Tennis Abstract (CC BY-NC-SA 4.0) y ESPN</p></div>`;
+    el.innerHTML = `<div class="nf"><div class="srcs"><div class="srow">${src("Datos ESPN", D.updated)}${src("Kalshi", D.kalshiUpdated)}</div></div>${nav}${fila}${sub}${cab}${body}<p class="nf-note">Son estimaciones, no garantías. Apuesta con responsabilidad.</p><p class="nf-note ftcred">Nivel de los jugadores: resultados de Jeff Sackmann / Tennis Abstract (CC BY-NC-SA 4.0) y ESPN${g && creditos(enCal() ? ((dia[st.cDay] || {}).games || {})[st.cGid] || g : g) ? "<br>" + creditos(enCal() ? ((dia[st.cDay] || {}).games || {})[st.cGid] || g : g) : ""}</p></div>`;
     const each = (q, f) => el.querySelectorAll(q).forEach((b) => b.addEventListener("click", () => { f(b.dataset); render(); })), arr = () => setTimeout(() => window.scrollTo(0, 0));
     each("[data-nt]", (d) => { st.tab = d.nt; st.lista = false; const x = game(); if (d.nt === "live" && x && !st.manual && x.state !== "in") { const v = torneos().find((q) => q.v); if (v && !delTor().some((q) => q.state === "in")) st.tor = v.k; elige(); } }); each("[data-ts]", (d) => { st.sec = d.ts; st.cGid = null; });
     each("[data-tl]", () => { st.lista = !st.lista; }); each("[data-ti]", (d) => { st.tor = d.ti; st.lista = false; st.manual = false; elige(); }); each("[data-cgid]", (d) => { st.cGid = d.cgid; arr(); }); each("[data-cback]", () => { st.cGid = null; arr(); });
