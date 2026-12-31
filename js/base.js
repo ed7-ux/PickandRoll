@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v265";
+const APP_VER = "propsnba-v266";
 // La cuota la puso la reserva (SX Bet) porque DraftKings no la traía
 const sxq = (L, k) => (((L && L.sx) || []).includes(k) ? "SX Bet" : "");
 // Última actualización de cada fuente: [[nombre, hora, minutos para ponerse naranja]]. false en vez de minutos: sin color (ya no hay nada que actualizar)
@@ -6,7 +6,7 @@ const franja = (F) => `<div class="srow">${F.map(([n, t, lim = 30]) => {
   const x = typeof t === "string" ? Date.parse(t) : t, m = x ? (Date.now() - x) / 6e4 : null, d = new Date(x || 0);
   const h = m == null ? "—" : m > 1200 ? d.toLocaleDateString("es-MX", { day: "numeric", month: "short" }) : d.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }).replace(/\s*[ap]\.?\s*m\.?$/i, "");
   return `<div class="src"><b>${h}</b><span>${n}</span><i class="${m == null || lim === false ? "na" : m > 60 ? "lo" : m > lim ? "md" : "ok"}"></i></div>`;
-}).join("")}</div>`;
+}).join("")}</div><div class="slg"><span><i class="ok"></i>Al día</span><span><i class="md"></i>Más de 30 min</span><span><i class="lo"></i>Más de 1 hora</span></div>`;
 /* Props NBA — lógica de la app (PC y celular)
  * Lee data/nba.json (lo genera scripts/update_data.py) y calcula todo en el navegador.
  * Partido guardado: [fecha, rival, local(1/0), minutos, PTS, REB, AST, TRIPLES, ROBOS, TAPONES]

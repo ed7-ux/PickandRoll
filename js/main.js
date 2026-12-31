@@ -44,7 +44,7 @@ function showUpdated() {
   if (sb) {
     const upcoming = (D.today || []).some((g) => !started(g));
     const espn = [D.updated, D.liveUpdated, D.resUpdated].filter(Boolean).sort().pop();
-    const lim = upcoming ? 15 : false; sb.innerHTML = franja([["ESPN", espn, 15], [esc(bookN), D.oddsUpdated, lim], ["Kalshi", D.kalshiUpdated, lim], ["SX Bet", D.sxUpdated, upcoming ? 30 : false]]);
+    const lim = upcoming ? 30 : false; sb.innerHTML = franja([["ESPN", espn], [esc(bookN), D.oddsUpdated, lim], ["Kalshi", D.kalshiUpdated, lim], ["SX Bet", D.sxUpdated, lim]]);
   }
 }
 async function start(saved) {
