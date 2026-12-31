@@ -447,7 +447,7 @@ def main():
     except Exception as e:  # noqa: BLE001
         log("   Fútbol historial: error", type(e).__name__, e)
     ids = {g["id"] for g in games}; usa = {t for g in games for t in (g["home"], g["away"])}; games.sort(key=lambda g: (g["utc"], g["id"]))
-    escribe(OUT, {"updated": U.now_iso(), "ligas": LIGAS, "teams": {k: v for k, v in teams.items() if k in usa}, "games": games, "kalshiUpdated": U.now_iso() if kal else prev.get("kalshiUpdated"), "kd": diag, "hist": {k: v for k, v in hist.items() if k in ids}})
+    escribe(OUT, {"updated": U.now_iso(), "ligas": LIGAS, "teams": {k: v for k, v in teams.items() if k in usa}, "games": games, "sxUpdated": reserva.leido[0] or prev.get("sxUpdated"), "kalshiUpdated": U.now_iso() if kal else prev.get("kalshiUpdated"), "kd": diag, "hist": {k: v for k, v in hist.items() if k in ids}})
     log(f"Fútbol: {len(games)} partidos · {sum(1 for g in games if (g.get('lines') or {}).get('h'))} con cuota · {os.path.getsize(OUT) // 1024} KB")
 
 

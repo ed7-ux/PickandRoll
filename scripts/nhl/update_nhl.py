@@ -314,7 +314,7 @@ def main():
         log("   NHL historial por día: error", e)
     ids = {g["id"] for g in games}; usa = {t for g in games for t in (g["home"], g["away"])}
     escribe(OUT, {"updated": U.now_iso(), "season": temporada(hoy), "teams": {k: v for k, v in teams.items() if k in usa}, "games": games, "hist": hist,
-                  "half": {k: v for k, v in half.items() if k in ids}, "kalshiUpdated": U.now_iso() if kal else prev.get("kalshiUpdated")})
+                  "half": {k: v for k, v in half.items() if k in ids}, "kalshiUpdated": U.now_iso() if kal else prev.get("kalshiUpdated"), "sxUpdated": reserva.leido[0] or prev.get("sxUpdated")})
     log(f"NHL: {len(games)} partidos con línea de {len(G)} · {os.path.getsize(OUT) // 1024} KB")
 
 

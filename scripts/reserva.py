@@ -1,6 +1,7 @@
 """Pick&Roll · Cuotas de reserva (SX Bet), para todas las ligas menos Tenis, que tiene la suya.
 
-Solo se usa si DraftKings no trae el ganador, el hándicap o el total de un partido que todavía no empieza: si no falta nada no se conecta.
+Solo se usa si DraftKings no trae el ganador, el hándicap o el total de un partido que todavía no empieza. Se consulta en cada vuelta
+para tenerla lista (y la app enseña a qué hora fue).
 Lo que DraftKings sí trae nunca se toca. La clave SX_API_KEY vive en los secretos de GitHub (permiso: solo leer cuotas) y no se escribe
 en los registros. Sin clave, o si SX Bet falla, todo sigue como antes.
 """
@@ -12,7 +13,7 @@ LIGAS = {"nba": 1, "nfl": 243, "nhl": 3, "cbb": 2, "eng.1": 29, "eng.2": 1313, "
 GANA, HAND, TOTAL = (226, 52), (342, 3), (28, 2)                 # primero el tipo que cuenta la prórroga
 CAMPOS = {"gana": ("mlHome", "mlAway"), "hand": ("spreadHome", "spreadHomeOdds", "spreadAwayOdds"), "total": ("total", "over", "under")}
 FUT = {"gana": ("h", "d", "a"), "total": ("total", "over", "under")}
-_c = {}
+_c, leido = {}, [None]                                         # leido: a qué hora contestó SX Bet por última vez en esta corrida
 
 
 def _pide(ruta, clave=None):
@@ -49,7 +50,7 @@ def mercados(lid):
             c = [cuota((P.get(m["marketHash"]) or {}).get(k)) for k in ("outcomeOne", "outcomeTwo")]
             if all(c) and .97 < 1 / c[0] + 1 / c[1] < 1.15:
                 L.append((m, c))
-        _c[lid] = (time.time(), L)
+        _c[lid] = (time.time(), L); leido[0] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     return _c[lid][1]
 
 
@@ -115,8 +116,8 @@ def sin_reserva(L, F):
     return r if any(r.get(c) for k in F.values() for c in k) else None
 
 
-def rellena(games, liga, nombres, old=None, log=print):
-    """old: {id: el partido de la vuelta anterior}; si SX Bet falla, se queda lo último que puso.
+def rellena(games, liga, nombres, old=None, log=print, consulta=True):
+    """old: {id: el partido de la vuelta anterior}; si SX Bet falla, se queda lo último que puso. consulta=False: no se conecta esta vez.
     Pone en g["lines"] lo que DraftKings no trae (y lo anota en lines.sx). liga: nombre fijo o función; nombres: equipo -> sus nombres. Devuelve cuántos partidos completó"""
     n, por = 0, {}
     for g in games:
@@ -125,12 +126,12 @@ def rellena(games, liga, nombres, old=None, log=print):
             g["lines"] = sin_reserva(v, F)                      # ESPN a veces las quita unos minutos
         L = g.get("lines") or {}
         falta = [k for k, c in F.items() if not L.get(c[1]) and not (k == "hand" and L.get("spreadHome") is not None) and not (k == "total" and L.get("total") is not None)]
-        if falta and l in LIGAS:
+        if l in LIGAS:
             por.setdefault(l, []).append((g, falta, F))
     for l, P in por.items():
         try:
-            M = mercados(LIGAS[l])
-            for g, falta, F in P if M else ():
+            M = mercados(LIGAS[l]) if consulta else []
+            for g, falta, F in [x for x in P if x[1]] if M else ():
                 o = lineas(M, g, nombres, l in ("nba", "nfl", "nhl")); v = {}; hay = []
                 for k in falta:
                     x = o.get("1x2" if l.count(".") and k == "gana" else k)

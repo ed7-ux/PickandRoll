@@ -394,10 +394,9 @@
     const tag = (x) => (x.state === "in" ? `${descansa(x) && x.period < 3 ? "Desc." : "Vivo"} ${x.sa}–${x.sh}` : x.state === "post" ? `${x.sa}–${x.sh}` : when(x.utc));
     const grp = (t, f) => { const a = D.games.filter(f); return a.length ? `<optgroup label="${t}">${a.map((x) => `<option value="${x.id}" data-t="${e(tag(x))}"${g && x.id === g.id ? " selected" : ""}>${e(nm(x.away))} @ ${e(nm(x.home))}${g && x.id === g.id ? "" : ` · ${e(tag(x))}`}</option>`).join("")}</optgroup>` : ""; };
     const sel = g ? `<label class="sr" for="nhG">Partido</label><div class="nf-gsel"><select id="nhG">${grp("En vivo", (x) => x.state === "in")}${grp("Próximos", (x) => x.state === "pre")}${grp("Terminados", (x) => x.state === "post")}</select></div>` : "";
-    const hm = (t) => (t ? new Date(t).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "—"), src = (n, t) => { const m = t ? (Date.now() - t) / 6e4 : null; return `<div class="src"><span><i class="${m == null ? "na" : m > 60 ? "lo" : m > 30 ? "md" : "ok"}"></i>${n}</span><b>${hm(t)}</b></div>`; };
     const tD = Math.max(Date.parse(D.updated) || 0, Date.parse(D.vivoUpdated) || 0) || null;
     const body = enCal() ? modo() + calView() : (st.tab === "ia" ? modo() : "") + (!g ? empty("<b>No hay partidos con línea por ahora.</b><br>Aparecen solos cuando DraftKings publica sus cuotas.") : st.tab === "ia" ? iaView(g) : st.tab === "live" ? liveView(g) : oddsView(g));
-    el.innerHTML = `<div class="nf"><div class="srcs"><div class="srow">${src("Datos ESPN", tD)}${src("DraftKings", tD)}${src("Kalshi", Date.parse(D.kalshiUpdated) || null)}</div></div>${nav}${enCal() ? "" : sel}${body}<p class="nf-note">Son estimaciones, no garantías. Apuesta con responsabilidad.</p></div>`;
+    el.innerHTML = `<div class="nf"><div class="srcs">${franja([["ESPN", tD], ["DraftKings", tD], ["Kalshi", D.kalshiUpdated], ["SX Bet", D.sxUpdated]])}</div>${nav}${enCal() ? "" : sel}${body}<p class="nf-note">Son estimaciones, no garantías. Apuesta con responsabilidad.</p></div>`;
     const each = (q, f) => el.querySelectorAll(q).forEach((b) => b.addEventListener("click", () => { f(b.dataset); render(); }));
     each("[data-nt]", (d) => { st.tab = d.nt; const g = game(); if (d.nt === "live" && g && !st.manual && g.state !== "in") elige(); });
     const arr = () => setTimeout(() => window.scrollTo(0, 0));

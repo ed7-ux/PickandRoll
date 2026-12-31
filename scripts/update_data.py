@@ -1575,7 +1575,9 @@ def lineups_only():
                 g["lines"] = old_lines[g["id"]]
         try:                                                   # lo que DraftKings no traiga
             import reserva
-            TT = base.get("teams") or {}; reserva.rellena([g for g in games if g.get("utc") and g["utc"][:16] > now.strftime("%Y-%m-%dT%H:%M") and g.get("home") in TT and g.get("away") in TT], "nba", lambda t: [TT[t].get(k) for k in ("name", "short")], {k: {"lines": v} for k, v in old_lines.items()}, log)
+            out["sxUpdated"] = live.get("sxUpdated")
+            TT = base.get("teams") or {}; reserva.rellena([g for g in games if g.get("utc") and g["utc"][:16] > now.strftime("%Y-%m-%dT%H:%M") and g.get("home") in TT and g.get("away") in TT], "nba", lambda t: [TT[t].get(k) for k in ("name", "short")], {k: {"lines": v} for k, v in old_lines.items()}, log, _age(live.get("sxUpdated")) >= 600)
+            out["sxUpdated"] = reserva.leido[0] or out["sxUpdated"]
         except Exception as e:  # noqa: BLE001
             log(f"   reserva: {e.__class__.__name__}")
         out["lines"] = {g["id"]: g["lines"] for g in games if g.get("lines")}

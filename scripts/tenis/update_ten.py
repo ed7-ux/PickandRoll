@@ -630,7 +630,8 @@ def main():
     except Exception as e:  # noqa: BLE001
         log("   Tenis: no se guardó el día", type(e).__name__, e)
     ids = {g["id"] for g in games}
-    escribe(OUT, {"updated": t0, "kalshiUpdated": t0 if K else prev.get("kalshiUpdated"), "games": games, "hist": {k: v for k, v in hist.items() if k in ids}})
+    import sx
+    escribe(OUT, {"updated": t0, "sxUpdated": sx._c.get("h") or prev.get("sxUpdated"), "kalshiUpdated": t0 if K else prev.get("kalshiUpdated"), "games": games, "hist": {k: v for k, v in hist.items() if k in ids}})
     log(f"Tenis: {len(games)} partidos, {len(K)} con Kalshi")
 
 

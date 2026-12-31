@@ -721,9 +721,10 @@ def main():
     if not games:
         log("Sin partidos de la NFL en ESPN"); return
     log(f"NFL {season} semana {week}: {len(games)} partidos")
+    sxu = prev.get("sxUpdated")
     try:                                                       # lo que DraftKings no traiga
         sys.path.append(os.path.join(ROOT, "scripts")); import reserva
-        reserva.rellena([x for x in games if x["state"] == "pre"], "nfl", lambda t: [teams[t].get(k) for k in ("name", "short")], {x["id"]: x for x in prev.get("games") or []}, log)
+        reserva.rellena([x for x in games if x["state"] == "pre"], "nfl", lambda t: [teams[t].get(k) for k in ("name", "short")], {x["id"]: x for x in prev.get("games") or []}, log); sxu = reserva.leido[0] or sxu
     except Exception as e:  # noqa: BLE001
         log("   reserva:", type(e).__name__)
     playing = {x["home"] for x in games} | {x["away"] for x in games}
@@ -776,7 +777,7 @@ def main():
     hist = record_lines(games, pr)
     data = {"updated": now_iso(), "season": season, "week": week, "teams": teams, "games": games,
             "inj": inj, "players": players, "def": dfac, "starters": starters, "depth": depth, "props": pr,
-            "hist": hist, "kalshiUpdated": data_k, "half": half}
+            "hist": hist, "kalshiUpdated": data_k, "sxUpdated": sxu, "half": half}
     json.dump(data, open(OUT, "w"), separators=(",", ":"), ensure_ascii=False)
     try:
         import aciertos_nfl

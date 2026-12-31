@@ -22,7 +22,8 @@ y = g("b", "2", "1"); X.rellena([y], "cbb", nom, log=log); L = y["lines"]; asser
 z = g("c", "3", "4"); X.rellena([z], "cbb", nom, log=log); assert z["lines"]["mlHome"] == 3. and z["lines"]["total"] is None, z                    # Alabama State no es Alabama
 w = g("d", "1", "2", None, "2027-01-03T20:00Z"); assert X.rellena([w], "cbb", nom, log=log) == 0 and w["lines"] is None                    # otro día
 DK = {"book": "DraftKings", "mlHome": 1.7, "mlAway": 2.2, "spreadHome": -2.5, "spreadHomeOdds": 1.9, "spreadAwayOdds": 1.9, "total": 149.5, "over": 1.9, "under": 1.9, "open": {}}
-pidio.clear(); q = g("e", "1", "2", dict(DK)); assert X.rellena([q], "cbb", nom, log=log) == 0 and q["lines"] == DK and not pidio            # completo: ni se conecta
+pidio.clear(); q = g("e", "1", "2", dict(DK)); assert X.rellena([q], "cbb", nom, log=log) == 0 and q["lines"] == DK and pidio == [2]            # completo: se consulta, pero no cambia nada
+pidio.clear(); X.rellena([g("e", "1", "2")], "cbb", nom, log=log, consulta=False); assert not pidio
 q = g("e", "1", "2", {**DK, "mlHome": None, "mlAway": None}); X.rellena([q], "cbb", nom, log=log); assert q["lines"]["mlHome"] == 1.8 and q["lines"]["total"] == 149.5 and q["lines"]["sx"] == ["gana"]
 # hockey (con el apodo) y fútbol (gana, empate, pierde)
 X.mercados = lambda l: [m(226, "Ottawa Senators", "Pittsburgh Penguins", [1.53, 2.83])]; h = g("h", "O", "P"); X.rellena([h], "nhl", nom, log=log); assert h["lines"]["mlHome"] == 1.53

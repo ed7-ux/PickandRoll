@@ -37,7 +37,7 @@ def mercados():
             c = [cuota((P.get(m["marketHash"]) or {}).get(k)) for k in ("outcomeOne", "outcomeTwo")]
             if all(c) and .97 < 1 / c[0] + 1 / c[1] < 1.15:
                 L.append((m, c))
-        _c.update(t=time.time(), L=L)
+        _c.update(t=time.time(), L=L, h=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     return _c["L"]
 
 

@@ -391,8 +391,7 @@
     const tD = Math.max(Date.parse(D.updated) || 0, Date.parse(D.injUpdated) || 0) || null, tL = live.sbT || null;
     const tDK = Math.max(Date.parse(D.updated) || 0, Date.parse(D.vivoUpdated) || 0) || null;
     const anyLive = D.games.some((x) => lvState(x) === "in");
-    const srcs = `<div class="srcs"><div class="srow"><div class="src"><span><i class="${dot(ago(tD))}"></i>Datos ESPN</span><b>${hm(tD)}</b></div><div class="src"><span><i class="${dot(ago(tDK))}"></i>DraftKings</span><b>${hm(tDK)}</b></div><div class="src kz"><span><i class="${dot(ago(Date.parse(D.kalshiUpdated) || null))}"></i>Kalshi</span><b>${hm(Date.parse(D.kalshiUpdated) || null)}</b></div></div>
-      <div class="slg"><span><i class="ok"></i>al día</span><span><i class="md"></i>más de 15 min</span><span><i class="lo"></i>más de 1 h</span></div></div>`;
+    const srcs = `<div class="srcs">${franja([["ESPN", tD], ["DraftKings", tDK], ["Kalshi", D.kalshiUpdated], ["SX Bet", D.sxUpdated]])}</div>`;
     const upd = D.updated ? new Date(D.updated).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "";
     el.innerHTML = `<div class="nf">${srcs}${nav}${st.tab === "ia" && (st.pid || st.sec === "rend" || (st.sec === "partido" && st.gm === "cal")) ? "" : gsel}${body}
       <p class="nf-note">Datos ESPN y líneas DraftKings · actualizado ${e(upd)}. Son estimaciones, no garantías. Apuesta con responsabilidad.</p></div>`;

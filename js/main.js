@@ -43,14 +43,8 @@ function showUpdated() {
   const sb = $("#srcs");
   if (sb) {
     const upcoming = (D.today || []).some((g) => !started(g));
-    const box = (name, iso, cls, live) => {
-      const t = Date.parse(iso), age = isFinite(t) ? (Date.now() - t) / 60000 : null;
-      const dot = age == null ? "na" : !live ? "na" : age > 60 ? "lo" : age > 15 ? "md" : "ok";
-      return `<div class="src ${cls}"><span><i class="${dot}"></i>${name}</span><b>${age == null ? "—" : esc(hm(iso))}</b></div>`;
-    };
     const espn = [D.updated, D.liveUpdated, D.resUpdated].filter(Boolean).sort().pop();
-    sb.innerHTML = `<div class="srow">${box("Datos ESPN", espn, "", true)}${box(esc(bookN), D.oddsUpdated, "", upcoming)}${box("Kalshi", D.kalshiUpdated, "kz", upcoming)}</div>
-      <div class="slg"><span><i class="ok"></i>al día</span><span><i class="md"></i>más de 15 min</span><span><i class="lo"></i>más de 1 h</span></div>`;
+    const lim = upcoming ? 15 : false; sb.innerHTML = franja([["ESPN", espn, 15], [esc(bookN), D.oddsUpdated, lim], ["Kalshi", D.kalshiUpdated, lim], ["SX Bet", D.sxUpdated, upcoming ? 30 : false]]);
   }
 }
 async function start(saved) {
