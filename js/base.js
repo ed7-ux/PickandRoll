@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v266";
+const APP_VER = "propsnba-v267";
 // La cuota la puso la reserva (SX Bet) porque DraftKings no la traía
 const sxq = (L, k) => (((L && L.sx) || []).includes(k) ? "SX Bet" : "");
 // Última actualización de cada fuente: [[nombre, hora, minutos para ponerse naranja]]. false en vez de minutos: sin color (ya no hay nada que actualizar)
@@ -302,5 +302,11 @@ const escribiendo = () => {
   const a = document.activeElement; return !!a && /INPUT|TEXTAREA/.test(a.tagName);
 };
 // Siempre en vertical en el celular (app instalada). La computadora no se toca; donde el teléfono no lo permite, no pasa nada
+// Datos de una liga al día: al volver a ella (desde otra liga o desde otra app) y cada 4 min mientras la ves. Si falla, lo intenta otra vez a los 30 s
+// o = { on() → ¿se está viendo?, t() → cuándo se cargó, carga(), pinta() }
+const recargador = (o) => { let ocupado = false; const f = async (ms = 12e4) => {
+  if (ocupado || document.hidden || !o.on() || Date.now() - o.t() < ms || escribiendo()) return;
+  ocupado = true; try { await o.carga(); if (o.on()) o.pinta(); } catch (e) { /* se intenta otra vez */ } finally { ocupado = false; }
+}; setInterval(() => f(24e4), 3e4); return f; };
 const enVertical = () => { try { if (matchMedia("(display-mode: standalone)").matches && matchMedia("(pointer: coarse)").matches && screen.orientation && screen.orientation.lock) screen.orientation.lock("portrait").catch(() => {}); } catch (e) { /* no se puede en este teléfono */ } };
 enVertical(); document.addEventListener("visibilitychange", () => { if (!document.hidden) enVertical(); });

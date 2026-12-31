@@ -12,7 +12,7 @@
   const gol = (n) => `${n} gol${n === 1 ? "" : "es"}`;
   const VPS = "https://api.cubehero.us/cbb_vivo.json";                   // la NHL viaja dentro del archivo de Colegial
   const LOGO = '<svg width="40" height="40" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#0E1116"/><path d="M27 8L18.5 25.5q-1 2.5-3.5 2.5H8" fill="none" stroke="#FF6A1A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 28.5v3c0 1.4 2.7 2.5 6 2.500s6-1.100 6-2.500v-3" fill="#FF6A1A"/><ellipse cx="26" cy="28.5" rx="6" ry="2.5" fill="#FFB38A"/></svg>';
-  let D = null, loading = null, on = false, vivoT = 0, timers = false;
+  let D = null, loading = null, on = false, vivoT = 0, timers = false, cargado = 0;
   const st = { tab: "ia", gid: null, book: "dk", oKind: "total", oSide: null, oBook: "dk", manual: false };
 
   // ---------------------------------------------------------------- la fórmula (la misma cuenta de scripts/nhl/nhl_model.py)
@@ -78,7 +78,7 @@
     const old = new Map((D ? D.games : []).map((g) => [g.id, g]));
     for (const g of n.games) { const o = old.get(g.id); if (!o) continue; g.sb = o.sb; if (avance(o) > avance(g) || (o.state === "in" && avance(o) === avance(g))) for (const k of LK.concat("vT", "dT")) g[k] = o[k]; for (const k of ["kalshiLive", "ppl"]) if (o[k]) g[k] = o[k]; if (o.box && !g.box) g.box = o.box; }
     if (D && D.half) n.half = Object.assign({}, n.half, D.half);
-    D = n; return true;
+    D = n; cargado = Date.now(); return true;
   }
   async function vivo() {
     const X = await j(VPS + "?_=" + Date.now()), V = X && X.nhl; if (!V || !V.games) return false;
@@ -109,9 +109,10 @@
     if (g && (g.state === "in" || (g.state === "pre" && mins(g) < 0)) && (!ok || Date.now() - (g.vT || 0) > 6e4)) await espn(g);
     pantalla();
   }
+  let rec = null; const fresco = () => (rec || (rec = recargador({ on: () => on && !!D, t: () => cargado, carga: async () => { await load(); await vivo(); }, pinta: () => { const y = window.scrollY; render(); window.scrollTo(0, y); } })))();
   async function start() {
     on = true;
-    if (D) { render(); tick(true); return; }
+    if (D) { render(); tick(true); fresco(); return; }
     if (loading) return loading;
     $("#nhlView").innerHTML = '<div class="loading">Cargando NHL…</div>';
     loading = (async () => {
@@ -121,8 +122,7 @@
       elige(); if (on) render(); tick(true); rp().pulso();
       if (!timers) {
         timers = true; setInterval(tick, 2e4); setInterval(() => rp().pulso(), 2e3); setInterval(pinta, 1e3);
-        setInterval(async () => { if (on && !escribiendo() && document.visibilityState === "visible") { await load(); await vivo(); pantalla(); } }, 3e5);
-        const wake = () => { if (on && document.visibilityState === "visible") { tick(true); rp().ya(); } };
+        fresco(); const wake = () => { if (on && document.visibilityState === "visible") { tick(true); rp().ya(); fresco(); } };
         document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
       }
     })();

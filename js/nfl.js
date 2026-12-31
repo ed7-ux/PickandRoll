@@ -19,7 +19,7 @@
   const NBA_LOGO = '<svg width="40" height="40" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#0E1116"/><circle cx="20" cy="20" r="11" fill="none" stroke="#FF6A1A" stroke-width="2.4"/><path d="M9 20h22M20 9v22M12.5 12.5c4 4 4 11 0 15M27.5 12.5c-4 4-4 11 0 15" fill="none" stroke="#FF6A1A" stroke-width="1.8"/></svg>';
   const NFL_LOGO = '<svg width="40" height="40" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#0E1116"/><g transform="rotate(-35 20 20)"><ellipse cx="20" cy="20" rx="12" ry="8" fill="#8B4513"/><path d="M15 20h10M17 18v4M20 18v4M23 18v4" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round"/></g></svg>';
 
-  let D = null, loading = null;
+  let D = null, loading = null, cargado = 0;
   const st = { oSide: null, topT: null, tab: "ia", gid: null, sec: "partido", injT: null, luT: null, luG: "of", pT: null, more: false, q: "", qres: null, pid: null, stat: null, n: 5, line: null, oKind: "total", lT: null };
   const live = { sb: {}, box: {}, sumT: 0, sbT: 0 };
 
@@ -58,7 +58,7 @@
     for (let i = 0; i < 3; i++) {
       try {
         const r = await fetch("data/nfl.json?h=" + Math.floor(Date.now() / 120000) + (i ? "&r=" + i : ""), { cache: "no-store" });
-        if (r.ok) { D = await r.json(); break; }
+        if (r.ok) { D = await r.json(); cargado = Date.now(); break; }
       } catch (x) { await new Promise((ok) => setTimeout(ok, 800 * (i + 1))); }
     }
     if (!D && window.caches) { try { const c = await caches.match("data/nfl.json"); if (c) D = await c.json(); } catch (x) { /* sin copia */ } }
@@ -110,8 +110,9 @@
       return true;
     } catch (x) { return false; }
   }
+  let rec = null; const fresco = () => (rec || (rec = recargador({ on: () => getLg() === "nfl" && !!D, t: () => cargado, carga: async () => { await load(); await loadVivo(); }, pinta: () => { const y = window.scrollY; render(); window.scrollTo(0, y); } })))();
   async function start() {
-    if (D) { render(); return; }
+    if (D) { render(); fresco(); return; }
     if (loading) return loading;
     $("#nflView").innerHTML = '<div class="loading">Cargando NFL…</div>';
     loading = (async () => {
@@ -125,9 +126,8 @@
       tick();
       setInterval(tick, 20000); setInterval(() => rp().pulso(), 2000); setInterval(() => { if (getLg() === "nfl" && !document.hidden) ponTxt("nfAct", rp().txt()); }, 1000); rp().pulso();
       // Al volver a la app (pantalla apagada, otra app): actualiza YA, sin esperar los 20 s, y reintenta pronto si la red aún no despierta
-      const wake = () => { if (document.visibilityState !== "visible" || getLg() !== "nfl") return; vivoT = 0; live.sbT = 0; live.sumT = 0; tick(); rp().ya(); setTimeout(() => { if (Date.now() - vivoT > 15000) { vivoT = 0; tick(); } }, 4000); };
+      fresco(); const wake = () => { if (document.visibilityState !== "visible" || getLg() !== "nfl") return; vivoT = 0; live.sbT = 0; live.sumT = 0; tick(); rp().ya(); fresco(); setTimeout(() => { if (Date.now() - vivoT > 15000) { vivoT = 0; tick(); } }, 4000); };
       document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
-      setInterval(async () => { if (getLg() === "nfl" && !typing() && !document.hidden) { const y = window.scrollY; await load(); await loadVivo(); render(); window.scrollTo(0, y); } }, 5 * 60000);
     })();
     return loading;
   }

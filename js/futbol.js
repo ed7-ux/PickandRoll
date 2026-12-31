@@ -131,8 +131,9 @@
     async pide(g) { const foto = () => JSON.stringify([g.state, g.sh, g.sa, g.period, g.clock, g.tname, g.box]), a = foto(), x = await espnEvento("soccer/" + g.lg, g.id); if (!x) return false; pon(g, x); if (foto() !== a) pantalla(); return true; }
   }));
   const pantalla = () => { if (on && !escribiendo()) { const y = window.scrollY; render(); window.scrollTo(0, y); } };
+  let rec = null; const recarga = () => (rec || (rec = recargador({ on: () => on && !!D, t: () => cargado, carga: load, pinta: () => pantalla() })))();
   async function start() {
-    on = true; if (D) { render(); marcadores(); return; } if (loading) return loading;
+    on = true; if (D) { render(); marcadores(); recarga(); return; } if (loading) return loading;
     try { const l = localStorage.getItem("pr_fut_lg"); if (LIG[l]) st.lg = l; } catch (x) { /* sin almacenamiento */ }
     $("#futView").innerHTML = '<div class="loading">Cargando Fútbol…</div>';
     loading = (async () => {
@@ -142,8 +143,7 @@
       elige(); if (on) render(); marcadores();
       if (!timers) {
         timers = true; document.addEventListener("click", (x) => { if (!on || !st.ligas || (x.target.closest && x.target.closest(".ftb, .ftpop"))) return; st.ligas = false; const q = $(".ftpop"), b = $(".ftb"); if (q) q.remove(); if (b) b.setAttribute("aria-expanded", "false"); }, true); setInterval(marcadores, 6e4); setInterval(kalshiVivo, 3e4); kalshiVivo(); setInterval(() => rp().pulso(), 2e3);
-        setInterval(async () => { if (on && !escribiendo() && document.visibilityState === "visible") { await load(); pantalla(); } }, 3e5);
-        const wake = () => { if (on && document.visibilityState === "visible") { marcadores(); kalshiVivo(); rp().ya(); if (Date.now() - cargado > 12e4) load().then(pantalla); } }; document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
+        recarga(); const wake = () => { if (on && document.visibilityState === "visible") { marcadores(); kalshiVivo(); rp().ya(); recarga(); } }; document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
       }
     })();
     return loading;

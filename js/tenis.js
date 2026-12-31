@@ -41,16 +41,17 @@
     if (ch) pantalla();
   }
   const pantalla = () => { if (on && !escribiendo()) { const y = window.scrollY; render(); window.scrollTo(0, y); } };
+  let rec = null; const fresco = () => (rec || (rec = recargador({ on: () => on && !!D, t: () => cargado, carga: load, pinta: () => { pantalla(); vivo(); } })))();
   async function start() {
-    on = true; if (D) { render(); vivo(); return; } if (loading) return loading;
+    on = true; if (D) { render(); vivo(); fresco(); return; } if (loading) return loading;
     $("#tenView").innerHTML = '<div class="loading">Cargando Tenis…</div>';
     loading = (async () => {
       if (!(await load())) { loading = null; $("#tenView").innerHTML = '<div class="err"><b>Todavía no hay datos de Tenis.</b><br>Se generan solos en unos minutos; vuelve a intentar.<br><button class="addbtn" id="tnRetry" style="margin-top:12px">Reintentar</button></div>'; $("#tnRetry").onclick = start; return; }
       const T = torneos(), v = T.find((t) => t.v); st.tor = (v || T.find((t) => t.n) || T[0] || {}).k || null; if (v) st.tab = "live"; elige(); if (on) render(); vivo();
       if (!timers) {
         timers = true; document.addEventListener("click", (x) => { if (!on || !st.lista || (x.target.closest && x.target.closest(".ftb, .ftpop"))) return; st.lista = false; const q = $("#tenView .ftpop"), b = $("#tenView .ftb"); if (q) q.remove(); if (b) b.setAttribute("aria-expanded", "false"); }, true);
-        setInterval(vivo, 2e4); setInterval(async () => { if (on && !escribiendo() && document.visibilityState === "visible") { await load(); pantalla(); } }, 3e5);
-        const wake = () => { if (on && document.visibilityState === "visible") { vivo(); if (Date.now() - cargado > 12e4) load().then(pantalla); } }; document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
+        setInterval(vivo, 2e4);
+        fresco(); const wake = () => { if (on && document.visibilityState === "visible") { vivo(); fresco(); } }; document.addEventListener("visibilitychange", wake); window.addEventListener("pageshow", wake); window.addEventListener("online", wake);
       }
     })();
     return loading;

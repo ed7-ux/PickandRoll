@@ -1538,6 +1538,11 @@ def lineups_only():
     src = EspnSource()
     src._teams = {a: {"id": t.get("id"), "name": t.get("name")} for a, t in base.get("teams", {}).items()}
     now = datetime.now(timezone.utc)
+    def _age(iso):
+        try:
+            return (now - datetime.strptime(iso[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)).total_seconds()
+        except (TypeError, ValueError):
+            return 1e9
     games = [dict(g) for g in base.get("today", [])]
     old = live.get("starters") or {}
     starters = {gid: v for gid, v in old.items() if any(g.get("id") == gid for g in games)}
@@ -1597,11 +1602,6 @@ def lineups_only():
     keep = {k: v for k, v in (live.get("odds") or {}).items() if team_of.get(int(k)) in todays}
     out["odds"], out["oddsUpdated"], out["oddsBook"] = keep, live.get("oddsUpdated"), live.get("oddsBook")
     out["oddsChanged"] = live.get("oddsChanged") or live.get("oddsUpdated")
-    def _age(iso):
-        try:
-            return (now - datetime.strptime(iso[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)).total_seconds()
-        except (TypeError, ValueError):
-            return 1e9
     # Las cuotas de jugadores son lo más lento: se piden cada ~3.5 min aunque la revisión sea cada minuto
     if up and _age(live.get("oddsUpdated")) >= 210:
         try:
