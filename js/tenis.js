@@ -1,4 +1,4 @@
-/* Pick&Roll · Tenis (ATP, WTA, Grand Slams y United Cup), independiente de las otras ligas.
+/* Pick&Roll · Tenis (ATP, WTA y Grand Slams), independiente de las otras ligas.
  * Lee data/tenis.json (scripts/tenis/update_ten.py) y, durante los partidos, lo que calcula la VPS cada 20 s (viaja en cbb_vivo.json).
  * Pestañas: En vivo | Análisis IA (Partido, Calendario) | Odds. Aquí no se calcula nada: la fórmula está en scripts/tenis/ten_model.py.
  */
@@ -32,7 +32,7 @@
   }
   // Marcador, % en vivo y análisis de cada set: los manda la VPS dentro del archivo de Colegial
   async function vivo() {
-    if (!on || !D || document.hidden || !D.games.some((g) => !g.done && mins(g) < 30 && mins(g) > -720)) return;
+    if (!on || !D || document.hidden || !D.games.some((g) => !g.done && mins(g) < 30 && mins(g) > -1800)) return;
     const x = await j("https://api.cubehero.us/cbb_vivo.json?_=" + Date.now()), V = x && x.ten; if (!V) return; let ch = false; VT = Date.parse(V.updated) || 0;
     for (const g of D.games) {
       const q = (V.games || {})[g.id], z = (V.sets || {})[g.id]; if (z && JSON.stringify(z) !== JSON.stringify(g.sets)) { g.sets = z; ch = true; }
@@ -67,6 +67,8 @@
   const cara = (p, cls = "") => `<span class="tnf ${cls}" aria-hidden="true"><b>${e(p.p || "")}</b>${p.p ? `<img src="https://a.espncdn.com/i/teamlogos/countries/500/${e(p.p.toLowerCase())}.png" alt="" loading="lazy" onerror="this.remove()">` : ""}</span>`;
   const bola = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">${BOLA}</svg>`;
   const when = (u) => { const d = new Date(u); return isNaN(d) ? "" : d.toLocaleString("es-MX", { weekday: "short", hour: "numeric", minute: "2-digit" }).replace(/^(\S+?)\.?,? /, "$1 "); };
+  // Sin hora todavía: ESPN manda la medianoche de Nueva York de ese día
+  const cuando = (g) => (g.hora === false ? `${new Date(g.utc).toLocaleDateString("es-MX", { weekday: "short", day: "numeric", timeZone: "America/New_York" }).replace(/[.,]/g, "")} · sin hora` : when(g.utc));
   const res = (r) => (r == null ? "" : `<span class="nf-res ${r}">${r === "ok" ? "✓ Acertó" : "✕ Falló"}</span>`), ok = (b) => (b ? "ok" : "ko");
   const pct = (p) => `<div class="nf-pct${p < 0.55 ? " mid" : ""}"><b>${pc(p)}%</b><i><s style="width:${pc(p)}%"></s></i></div>`;
   const row = (ic, k, v, sub, p, r) => `<div class="nf-row"><span class="tnic">${ic}</span><div class="grow"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="nfsub">${sub}</div>` : ""}</div>${r || ""}${pct(p)}</div>`;
@@ -118,7 +120,7 @@
 
   // ---------------------------------------------------------------- En vivo
   function liveView(g) {
-    if (g.state === "pre") { const n = delTor().filter((x) => x.state === "in").length; return empty(`${n ? `Hay ${n} partido${n > 1 ? "s" : ""} en vivo: elígelo arriba.<br>` : ""}<b>${e(nm(g.a))} vs ${e(nm(g.b))}</b><br>${mins(g) < 0 ? "Espera a que termine el partido anterior en su cancha." : `Empieza ${e(when(g.utc))}, más o menos: depende de los partidos de antes en su cancha.`}<br>El análisis en vivo aparece al empezar.`); }
+    if (g.state === "pre") { const n = delTor().filter((x) => x.state === "in").length; return empty(`${n ? `Hay ${n} partido${n > 1 ? "s" : ""} en vivo: elígelo arriba.<br>` : ""}<b>${e(nm(g.a))} vs ${e(nm(g.b))}</b><br>${g.hora === false ? "Todavía no tiene hora." : mins(g) < 0 ? "Espera a que termine el partido anterior en su cancha." : `Empieza ${e(when(g.utc))}, más o menos: depende de los partidos de antes en su cancha.`}<br>El análisis en vivo aparece al empezar.`); }
     const s = g.s || [], fin = g.state === "post", v = fin ? null : g.v, act = fin ? -1 : s.length - 1, viejo = !fin && Date.now() - Math.max(VT, Date.parse(D.updated)) > 12e4, R = setsDe(s.filter(FIN));
     const fila = (p, i) => `<div class="tnj"><b>${e(nm(p))}</b><span>${e(p.p)}${p.sd ? ` · ${p.sd}` : ""}</span></div>${s.map((x, q) => `<b class="${q === act ? "ac" : x[i] < x[1 - i] ? "pe" : ""}">${x[i]}</b>`).join("")}`;
     const board = `<section class="nf-live"><div class="nfst">${fin ? "" : "<em>EN VIVO</em>"}<span>${fin ? (limpio(g) ? "Final" : "No se terminó de jugar") : `${ORD[v ? v.n : Math.max(1, s.length)]} set · ${SUP[g.sup][1]}`}</span><span style="flex-grow:1"></span><span>${viejo ? "⟳ actualizando…" : e(ronda(g.ronda))}</span></div><div class="tnt" style="grid-template-columns:minmax(0,1fr) repeat(${Math.max(1, s.length)},34px)"><i></i>${(s.length ? s : [0]).map((x, i) => `<small>${i + 1}º</small>`).join("")}${fila(g.a, 0)}${fila(g.b, 1)}</div>${v ? barra(g, v.p) : ""}</section>`;
@@ -161,7 +163,7 @@
     const g = game(), L = delTor(), t = T.find((x) => x.k === st.tor), nV = D.games.filter((x) => x.state === "in").length, varios = (x) => T.filter((q) => q.nm === x.nm).length > 1, tn = (x) => e(x.nm) + (varios(x) ? ` · ${x.tour === "atp" ? "hombres" : "mujeres"}` : "");
     $("#updatedTen").textContent = `Tenis · ${D.games.length} partido${D.games.length === 1 ? "" : "s"}${nV ? ` · ${nV} en vivo` : ""}`;
     const nav = `<div class="nf-nav" role="group" aria-label="Secciones Tenis">${[["live", `${nV ? '<i class="nf-dot"></i>' : ""}En vivo`], ["ia", "Análisis IA"], ["odds", "Odds"]].map(([k, l]) => `<button data-nt="${k}" aria-pressed="${st.tab === k}">${l}</button>`).join("")}</div>`;
-    const tag = (x) => (x.state === "in" ? `Vivo ${setsDe((x.s || []).filter(FIN)).join("–")}` : x.state === "post" ? (limpio(x) ? setsDe(x.s).join("–") : "Retiro") : when(x.utc)), grp = (n, f) => { const a = L.filter(f); return a.length ? `<optgroup label="${n}">${a.map((x) => `<option value="${x.id}" data-t="${e(tag(x))}"${g && x.id === g.id ? " selected" : ""}>${e(ap(x.a))} vs ${e(ap(x.b))}${g && x.id === g.id ? "" : ` · ${e(tag(x))}`}</option>`).join("")}</optgroup>` : ""; };
+    const tag = (x) => (x.state === "in" ? `Vivo ${setsDe((x.s || []).filter(FIN)).join("–")}` : x.state === "post" ? (limpio(x) ? setsDe(x.s).join("–") : "Retiro") : cuando(x)), grp = (n, f) => { const a = L.filter(f); return a.length ? `<optgroup label="${n}">${a.map((x) => `<option value="${x.id}" data-t="${e(tag(x))}"${g && x.id === g.id ? " selected" : ""}>${e(ap(x.a))} vs ${e(ap(x.b))}${g && x.id === g.id ? "" : ` · ${e(tag(x))}`}</option>`).join("")}</optgroup>` : ""; };
     const fila = enCal() || !T.length ? "" : `<div class="ftsel"><button class="ftb" data-tl="1" aria-expanded="${st.lista}" aria-label="Torneo: ${t ? tn(t) : ""}">${cancha(t && t.sup)}</button><label class="sr" for="tnG">Partido</label><div class="nf-gsel"><select id="tnG">${grp("En vivo", (x) => x.state === "in")}${grp("Próximos", (x) => x.state === "pre")}${grp("Terminados", (x) => x.state === "post")}</select></div>
       ${st.lista ? `<div class="ftpop" role="menu">${T.map((x) => `<button role="menuitem" data-ti="${e(x.k)}" class="${x.k === st.tor ? "on" : ""}">${cancha(x.sup, 30)}<b>${tn(x)}</b><small class="${x.v ? "vv" : ""}">${x.v ? "en vivo" : x.n || ""}</small></button>`).join("")}</div>` : ""}</div>`;
     const src = (n, u) => { const m = u ? (Date.now() - Date.parse(u)) / 6e4 : null; return `<div class="src"><span><i class="${m == null ? "na" : m > 60 ? "lo" : m > 30 ? "md" : "ok"}"></i>${n}</span><b>${u ? new Date(u).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }) : "—"}</b></div>`; };

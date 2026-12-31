@@ -42,7 +42,7 @@ def atl(i, n, p, s, w, o):
 def par(i, h, est, a, b, s=(), bo=3, ronda="Round 1", slug="mens-singles"):
     fin = est == "post"; n = [sum(x > y for x, y in s), sum(y > x for x, y in s)]
     return {"id": str(i), "date": iso(h), "status": {"period": len(s), "type": {"name": {"pre": "STATUS_SCHEDULED", "in": "STATUS_IN_PROGRESS", "post": "STATUS_FINAL"}[est], "state": est, "completed": fin}}, "venue": {"fullName": "Melbourne, Australia"},
-            "format": {"regulation": {"periods": bo}}, "round": {"displayName": ronda}, "type": {"slug": slug}, "competitors": [atl(*a, [x[0] for x in s], fin and n[0] > n[1], 1), atl(*b, [x[1] for x in s], fin and n[1] > n[0], 2)]}
+            "format": {"regulation": {"periods": 5}}, "round": {"displayName": ronda}, "type": {"slug": slug}, "competitors": [atl(*a, [x[0] for x in s], fin and n[0] > n[1], 1), atl(*b, [x[1] for x in s], fin and n[1] > n[0], 2)]}
 
 
 SIN, ALC, ZVE, FRI = (1, "Jannik Sinner", "ita"), (2, "Carlos Alcaraz", "esp"), (3, "Alexander Zverev", "ger"), (4, "Taylor Fritz", "usa"); SAB, SWI = (5, "Aryna Sabalenka", "blr"), (6, "Iga Swiatek", "pol")
@@ -52,6 +52,14 @@ tab = lambda L, s: {"events": [{"id": "1-2027", "name": "Australian Open", "date
 RESP = {"atp": tab(ATP, "mens-singles"), "wta": tab(WTA, "womens-singles")}; C.U.get = lambda u, **k: copy.deepcopy(RESP["atp" if "/atp/" in u else "wta"]) if "tennis" in u else None
 G = C.tablero(["20270118"]); assert set(G) == {"10", "11", "12", "14", "20"}, set(G)
 assert G["11"]["s"] == [[6, 4], [2, 3]] and G["12"]["w"] == 0 and G["10"]["a"]["p"] == "ITA" and G["10"]["slam"] and G["10"]["bo"] == 5 and C.completo(G["12"]) and not C.completo(G["11"])
+
+
+c = par(1, 1, "pre", SIN, ALC); assert C.leer(c, {"name": "Brisbane International"}, "mens-singles")["bo"] == 3 and C.leer(par(1, 1, "pre", SAB, SWI), {"name": "Australian Open"}, "womens-singles")["bo"] == 3 and C.leer(par(1, 1, "pre", SIN, ALC, ronda="Qualifying Final"), {"name": "Wimbledon"}, "mens-singles")["bo"] == 3, "a 5 sets solo los hombres en Grand Slam"
+R = C.load(os.path.join(C.ROOT, "data", "ten_fuerza.json"), None)
+for t in ("atp", "wta"):
+    R[t]["j"] = {k: v for k, v in R[t]["j"].items() if k[0] != "e"}
+for t, a, b in (("wta", "Catherine McNally", "Caty Mcnally"), ("wta", "Mariia Kozyreva", "Maria Kozyreva"), ("wta", "Ma YeXin", "Ye Xin Ma"), ("wta", "Anastasiia Sobolieva", "Anastasiya Soboleva"), ("atp", "Aleksandr Shevchenko", "Alexander Shevchenko"), ("atp", "SoonWoo Kwon", "Soon Woo Kwon"), ("atp", "Andres Martin", None), ("wta", "Serena Williams", None)):
+    k = C.busca(R, C.indice(R, t), t, {"i": "x" + a, "n": a}); assert (R[t]["j"][k]["n"] if k else None) == b, (a, k and R[t]["j"][k]["n"])
 
 
 # ---- Kalshi de mentira

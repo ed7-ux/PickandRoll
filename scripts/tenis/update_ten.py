@@ -1,11 +1,11 @@
 """Pick&Roll · Tenis -> data/tenis.json
 
-  - partidos individuales (ATP, WTA, Grand Slams y United Cup) de ayer a pasado mañana, de ESPN; sin clasificación previa ni dobles
+  - partidos individuales (ATP, WTA y Grand Slams; ESPN no trae la United Cup) de ayer a pasado mañana, de ESPN; sin clasificación previa ni dobles
   - análisis de antes del partido (ten_model.py) con el precio de Kalshi si lo hay; se congela al empezar y se califica al terminar (data/registro/ten_dias)
   - nivel de cada jugador, que aprende solo con cada resultado (data/ten_fuerza.json)
 El punto a punto no viene en estos datos: en vivo se sabe el set y los juegos (scripts/tenis/vivo_ten.py).
 """
-import json, os, re, sys, time, unicodedata
+import difflib, json, os, re, sys, time, unicodedata
 from datetime import datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -64,9 +64,9 @@ def leer(c, ev, slug):
     S = sorted(c.get("competitors") or [], key=lambda x: x.get("order") or 0)
     if len(S) != 2 or any(x.get("type") != "athlete" or not x.get("id") or not (x.get("athlete") or {}).get("displayName") or limpio(x["athlete"]["displayName"]) in ("tbd", "bye", "qualifier", "to be determined") for x in S):
         return None
-    st = c.get("status") or {}; ty = st.get("type") or {}; per = ((c.get("format") or {}).get("regulation") or {}).get("periods") or 3; v = c.get("venue") or {}; torneo = ev.get("name") or ""; slam = any(x in torneo.lower() for x in SLAM) and "wheelchair" not in torneo.lower()
+    st = c.get("status") or {}; ty = st.get("type") or {}; v = c.get("venue") or {}; torneo = ev.get("name") or ""; slam = any(x in torneo.lower() for x in SLAM) and "wheelchair" not in torneo.lower()
     L = [[int(q.get("value") or 0) for q in x.get("linescores") or []] for x in S]; n = max(map(len, L)); s = [[(l + [0] * n)[i] for l in L] for i in range(n)]; gan = [bool(x.get("winner")) for x in S]
-    return {"id": str(c["id"]), "tour": "atp" if slug == "mens-singles" else "wta", "tid": str(ev.get("id")), "torneo": torneo, "slam": slam, "sup": superficie(torneo, v.get("fullName") or "", c.get("date") or ev.get("date") or ""), "bo": 5 if per == 5 else 3,
+    return {"id": str(c["id"]), "tour": "atp" if slug == "mens-singles" else "wta", "tid": str(ev.get("id")), "torneo": torneo, "slam": slam, "sup": superficie(torneo, v.get("fullName") or "", c.get("date") or ev.get("date") or ""), "bo": 5 if slam and slug == "mens-singles" and not re.search(r"qualif", (c.get("round") or {}).get("displayName") or "", re.I) else 3,      # ESPN pone 5 sets a todos los de la ATP: solo son a 5 los hombres en un Grand Slam
             "utc": c.get("date"), "ronda": (c.get("round") or {}).get("displayName") or "", "state": ty.get("state"), "done": bool(ty.get("completed")), "tname": ty.get("name") or "", "hora": c.get("timeValid") is not False,
             "a": jugador(S[0]), "b": jugador(S[1]), "s": s, "w": 0 if gan[0] else 1 if gan[1] else None}
 
@@ -112,12 +112,24 @@ def indice(R, tour):
     return I
 
 
+# ESPN y el historial los escriben distinto
+ALIAS = {"catherine mcnally": "caty mcnally", "mimi xu": "mingge xu", "andy andrade": "andres andrade", "yara bartashevich": "yaroslava bartashevich"}
+OTROS = {"andres martin", "claire liu"}                        # se parecen a otro jugador, pero no son
+
+
 def busca(R, I, tour, p, crea=False):
-    """El jugador de ESPN en nuestra lista: por su id de ESPN, por nombre completo o por las mismas palabras en otro orden"""
+    """El jugador de ESPN en nuestra lista: por su id de ESPN, por nombre completo, por las mismas palabras en otro orden, por las mismas letras (Wang Xinyu, Xin Yu Wang) o casi igual escrito (Mariia, Maria)"""
     k = I.get("#" + p["i"]) or I.get(limpio(p["n"]))
     if not k:
         q = set(limpio(p["n"]).split()); C = [v for n, v in I.items() if n[0:1] != "#" and len(q) > 1 and (q == set(n.split()) or (len(q & set(n.split())) >= 2 and (q <= set(n.split()) or set(n.split()) <= q)))]
         k = C[0] if len(set(C)) == 1 else None
+    if not k:
+        n = limpio(p["n"]); k = I.get(ALIAS.get(n, "")); L = sorted(n.replace(" ", ""))
+        if not k:
+            C = {v for m, v in I.items() if m[0:1] != "#" and sorted(m.replace(" ", "")) == L}
+            if not C and n not in OTROS:
+                C = {v for m, v in I.items() if m[0:1] == n[0:1] and abs(len(m) - len(n)) < 4 and difflib.SequenceMatcher(None, m, n).ratio() >= .9 and difflib.SequenceMatcher(None, m.split()[-1], n.split()[-1]).ratio() >= .85}
+            k = C.pop() if len(C) == 1 else None
     if not k and crea:
         k = "e" + p["i"]; R[tour]["j"][k] = M.nuevo(p["n"]); I[limpio(p["n"])] = k
     if k:
@@ -432,7 +444,7 @@ def main():
             log("   Tenis: error al aprender", type(e).__name__, e); R = json.loads(copia)
     if not G:
         log("Tenis: ESPN no respondió o no hay torneos; se queda lo anterior"); G = {k: v for k, v in old.items() if ts(v["utc"]) > now - 40 * 3600}
-    L = [g for g in G.values() if not re.search(r"qualif", g["ronda"], re.I) and now - 40 * 3600 < ts(g["utc"]) < now + 60 * 3600 and (g["bo"] == 3 or g["tour"] == "atp")]
+    L = [g for g in G.values() if not re.search(r"qualif", g["ronda"], re.I) and now - 40 * 3600 < ts(g["utc"]) < now + 60 * 3600 and ts(g["utc"])]
     I = {t: indice(R, t) for t in ("atp", "wta")}; K = {}; pre = [g for g in L if g["state"] == "pre"]
     try:
         K = precios(pre) if pre else {}

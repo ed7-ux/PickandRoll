@@ -1,4 +1,4 @@
-# Datos de Tenis (data/tenis.json): ATP, WTA, Grand Slams y United Cup. Partidos, Kalshi, análisis y nivel de los jugadores.
+# Datos de Tenis (data/tenis.json): ATP, WTA y Grand Slams. Partidos, Kalshi, análisis y nivel de los jugadores.
 # Igual que el de la NFL: se queda prendido ~5.5 h actualizando cada 20 min y se vuelve a lanzar solo.
 name: Datos Tenis
 

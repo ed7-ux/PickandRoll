@@ -26,7 +26,7 @@ def ya_corre():
 
 def cerca(D, now):
     """Partidos que pueden estar en juego: la hora de tenis es aproximada (esperan a que termine el anterior)"""
-    return [g for g in D.get("games") or [] if g.get("model") and not g.get("done") and -1800 <= now - C.ts(g["utc"]) <= 12 * 3600]
+    return [g for g in D.get("games") or [] if g.get("model") and not g.get("done") and -1800 <= now - C.ts(g["utc"]) <= 30 * 3600]
 
 
 def sigue(ant, x):
