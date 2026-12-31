@@ -36,9 +36,12 @@ function finalMT(T, M, mas, L) {
 const lineasEq = (Ks, ids) => ids.map((t) => (Ks || []).filter((r) => r[0] === t).map((r) => ({ x: r[1], p: r[2] })));
 const parejaEq = (L, ya, fin, q) => (L || []).filter((r) => r.x > ya && r.x % 1 && Math.abs(r.p - 0.5) < 0.35 && q(r.x) >= 0.5 === fin > r.x).reduce((m, r) => (!m || Math.abs(r.p - 0.5) < Math.abs(m.p - 0.5) ? r : m), null);
 // km: el % que sale del hándicap y total de Kalshi; con él se da una cuota aproximada cuando nadie abrió puntos por equipo
-function totEquipo({ a, h, ya, fin, b, K, Ks, mas, km, res }) {
+const MT_PAR = Date.UTC(2026, 11, 31, 12);      // los descansos de antes se quedan como salieron
+// par: si la línea cae en un número entero (79) se usa la más pareja de las dos vecinas (78.5 o 79.5); antes siempre subía a 79.5 y casi todo salía "Menos"
+function totEquipo({ a, h, ya, fin, b, K, Ks, mas, km, res, par }) {
   return [a, h].map((t, i) => {
     const q = (z) => Math.min(0.99, Math.max(0.01, mas(i === 1, z))), k = K && K[i] && K[i].x > ya[i] ? K[i] : Ks ? parejaEq(Ks[i], ya[i], fin[i], q) : null; let x = k ? k.x : Math.max(ya[i], Math.floor(b[i])) + 0.5;
+    if (par && !k && b[i] % 1 === 0 && x - 1 > ya[i]) { const va = (z) => q(z) >= 0.5 === fin[i] > z, d = (z) => Math.abs(q(z) - 0.5); if (va(x - 1) && (!va(x) || d(x - 1) < d(x))) x--; }
     for (let n = 0; !k && n < 12; n++) { const o = q(x) >= 0.5; if (o && fin[i] <= x) { if (x - 1 > ya[i] && q(x + 1) >= 0.5) x--; else x++; } else if (!o && fin[i] >= x) x++; else break; }
     const o = q(x) >= 0.5, p = o ? q(x) : 1 - q(x), R = res ? res[i] : null;
     return { tm: `${t.ic}${t.nm}`, v: `${o ? "Más" : "Menos"} de ${r1(x)}`, p, kp: k && k.p != null ? (o ? k.p : 1 - k.p) : null, ka: (k && k.p != null) || !km ? null : ((z) => Math.min(0.99, Math.max(0.01, o ? z : 1 - z)))(km(i === 1, x)), x, o, r: R == null ? null : R === x ? "push" : R > x === o ? "ok" : "ko" };

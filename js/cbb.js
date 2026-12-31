@@ -266,7 +266,7 @@
   function eqMT(g, h, res) {
     const [L, S] = g.model ? base(g.model) : [h.T, -h.M], v = Object.assign(calc(1200, h.h, h.a, L, S), { T: h.T, M: h.M }), x = h.sp[0] === g.home ? -h.sp[1] : h.sp[1], s = (t) => ({ ic: crest(t), nm: e(nm(t)) });
     const [, pS, pT] = h.kp || [], vk = pS > 0 && pT > 0 ? kalEq(v, h.tot[0], h.tot[1] === "o" ? pT : 1 - pT, x, h.sp[0] === g.home ? pS : 1 - pS) : null;
-    return totEquipo({ a: s(g.away), h: s(g.home), km: vk && ((l, z) => eqMas(vk, l, z)), ya: [h.a, h.h], fin: finMT(h), b: [(h.tot[0] - x) / 2, (h.tot[0] + x) / 2], Ks: lineasEq(h.eq, [g.away, g.home]), mas: (l, z) => eqMas(v, l, z), res });
+    return totEquipo({ a: s(g.away), h: s(g.home), km: vk && ((l, z) => eqMas(vk, l, z)), ya: [h.a, h.h], fin: finMT(h), b: [(h.tot[0] - x) / 2, (h.tot[0] + x) / 2], Ks: lineasEq(h.eq, [g.away, g.home]), mas: (l, z) => eqMas(v, l, z), res, par: Date.parse(h.t) > MT_PAR });
   }
   function descanso(g) {
     const h = g.half || (D.half || {})[g.id]; if (!h) return "";

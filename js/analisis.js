@@ -297,7 +297,7 @@ function halfCardHTML(c) {
     }
   }
   const eT = tLine != null ? tLine : Tf, eS = mLine != null ? mLine : Mf;
-  const eqs = (res) => totEquipo({ a: { ic: photoTeam(P.away), nm: esc(A) }, h: { ic: photoTeam(P.home), nm: esc(H) }, ya: [as, hs], fin: [FA, FH], b: [(eT - eS) / 2, (eT + eS) / 2], K: ke, Ks: lineasEq((kal || {}).team, [P.away, P.home]), mas: eM, km: kC && ((l, x) => NL.equipoMas(kC, l, x)), res });
+  const eqs = (res) => totEquipo({ a: { ic: photoTeam(P.away), nm: esc(A) }, h: { ic: photoTeam(P.home), nm: esc(H) }, ya: [as, hs], fin: [FA, FH], b: [(eT - eS) / 2, (eT + eS) / 2], K: ke, Ks: lineasEq((kal || {}).team, [P.away, P.home]), mas: eM, km: kC && ((l, x) => NL.equipoMas(kC, l, x)), res, par: Date.parse(hf.t) > MT_PAR });
   c.calc.ex = { a: FA, h: FH }; { const z = eqs(null); c.calc.eq = { [P.away]: z[0].x, [P.home]: z[1].x }; }
   // Valor con cuota de 1.7 a 2.2 en todas las líneas de Kalshi en vivo (las que pagan más casi siempre fallaron)
   let best = null;

@@ -22,3 +22,7 @@ const k = totEquipo({ a: T, h: T, ya: [50, 50], fin: [110, 108], b: [109, 109], 
   assert(z.every((x) => x.kp === null && x.ka > 0.5 && x.ka < 0.65)); assert(totEquipo({ ...o, K: [{ x: 57.5, p: 0.6 }, null] })[0].ka === null && totEquipo({ ...o, km: null })[0].ka === null);
 }
 assert(NL.equipoMas({ T: 230, M: 4, sdT: 13.75, sdM: 10.6, p0: 0 }, true, 116.9) > 0.5); console.log("✓ Total por equipo al descanso");
+{ // línea en número entero: con par escoge la más pareja de las dos vecinas y no se contradice con el final esperado; sin par queda como antes
+  const T = { ic: "", nm: "x" }, f = (m, fin, par) => totEquipo({ a: T, h: T, ya: [35, 35], fin: [fin, fin], b: [79, 79], mas: (l, x) => 1 - Phi((x - m) / 8), res: null, par })[0];
+  const u = f(78.7, 79, true), w = f(79.4, 79, true), v = f(78.7, 79, false); assert(u.x === 78.5 && u.o && w.x === 79.5 && !w.o && v.x === 79.5 && !v.o); const z = f(78.7, 78, true); assert(!z.o && z.x > 78);
+}
