@@ -2,7 +2,7 @@
 """Marcador NBA rápido (VPS). Corre aparte del ciclo de cuotas para que el reloj no se atrase.
 
 Cada ~5 s, con partido en juego, lee el marcador de ESPN y deja nba_marcador.json (menos de 2 KB):
-  {"updated": iso, "marcador": {gid: {"s", "n", "p", "c", "h", "a", "qh", "qa"}}, "ligas": {"t": iso, "nba", "nfl", "nhl", "cbb", "fut"}}
+  {"updated": iso, "marcador": {gid: {"s", "n", "p", "c", "h", "a", "qh", "qa"}}, "ligas": {"t": iso, "nba", "nfl", "nhl", "cbb", "fut", "ten"}}
 "ligas" = cuántos partidos hay en vivo en cada una (el punto rojo de los botones de la app); se escribe también sin NBA.
 Lo arranca scripts/nfl/vivo_nfl.py. Sin partidos solo revisa cada minuto. Si cambia el código, se apaga y lo relanzan nuevo.
 
@@ -81,7 +81,7 @@ def futbol(now):
 
 def ligas(M, now):
     c = lee("cbb_vivo.json")
-    return {"nba": sum(m.get("s") == "in" for m in M.values()), "nfl": en_vivo(lee("nfl_vivo.json"), now), "nhl": en_vivo(c.get("nhl") or {}, now), "cbb": en_vivo(c, now), "fut": futbol(now)}
+    return {"nba": sum(m.get("s") == "in" for m in M.values()), "nfl": en_vivo(lee("nfl_vivo.json"), now), "nhl": en_vivo(c.get("nhl") or {}, now), "cbb": en_vivo(c, now), "fut": futbol(now), "ten": en_vivo(c.get("ten") or {}, now)}
 
 
 def escribe(d):

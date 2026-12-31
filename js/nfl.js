@@ -27,18 +27,20 @@
   const getLg = () => { try { return localStorage.getItem(LG_KEY) || "nba"; } catch (x) { return "nba"; } };
   function setLg(lg) {
     try { localStorage.setItem(LG_KEY, lg); } catch (x) { /* sin almacenamiento */ }
-    const nfl = lg === "nfl", cbb = lg === "cbb" && !!window.CBB, nhl = lg === "nhl" && !!window.NHL, fut = lg === "fut" && !!window.FUT;
+    const nfl = lg === "nfl", cbb = lg === "cbb" && !!window.CBB, nhl = lg === "nhl" && !!window.NHL, fut = lg === "fut" && !!window.FUT, ten = lg === "ten" && !!window.TEN;
     document.querySelectorAll("#lgSw [data-lg]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lg === lg)));
-    ["srcs", "searchBox", "view", "footNba", "updated"].forEach((id) => { const el = document.getElementById(id); if (el) el.hidden = nfl || cbb || nhl || fut; });
+    ["srcs", "searchBox", "view", "footNba", "updated"].forEach((id) => { const el = document.getElementById(id); if (el) el.hidden = nfl || cbb || nhl || fut || ten; });
     if ($("#cbbView")) { $("#cbbView").hidden = !cbb; $("#updatedCbb").hidden = !cbb; }
     if ($("#nhlView")) { $("#nhlView").hidden = !nhl; $("#updatedNhl").hidden = !nhl; }
     if ($("#futView")) { $("#futView").hidden = !fut; $("#updatedFut").hidden = !fut; }
+    if ($("#tenView")) { $("#tenView").hidden = !ten; $("#updatedTen").hidden = !ten; }
     $("#nflView").hidden = !nfl; $("#updatedNfl").hidden = !nfl;
-    $("#logoBox").innerHTML = nfl ? NFL_LOGO : cbb ? window.CBB.logo : nhl ? window.NHL.logo : fut ? window.FUT.logo : NBA_LOGO;
-    document.title = nfl ? "Pick&Roll · NFL" : cbb ? "Pick&Roll · Colegial" : nhl ? "Pick&Roll · NHL" : fut ? "Pick&Roll · Fútbol" : "Pick&Roll · NBA, NFL, NHL, Colegial y Fútbol";
+    $("#logoBox").innerHTML = nfl ? NFL_LOGO : cbb ? window.CBB.logo : nhl ? window.NHL.logo : fut ? window.FUT.logo : ten ? window.TEN.logo : NBA_LOGO;
+    document.title = nfl ? "Pick&Roll · NFL" : cbb ? "Pick&Roll · Colegial" : nhl ? "Pick&Roll · NHL" : fut ? "Pick&Roll · Fútbol" : ten ? "Pick&Roll · Tenis" : "Pick&Roll · NBA, NFL, NHL, Colegial, Fútbol y Tenis";
     if (window.CBB) { if (cbb) window.CBB.start(); else window.CBB.stop(); }
     if (window.NHL) { if (nhl) window.NHL.start(); else window.NHL.stop(); }
     if (window.FUT) { if (fut) window.FUT.start(); else window.FUT.stop(); }
+    if (window.TEN) { if (ten) window.TEN.start(); else window.TEN.stop(); }
     if (nfl) start();
   }
 

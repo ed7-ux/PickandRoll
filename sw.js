@@ -1,6 +1,6 @@
 // Props NBA — funciona sin internet con la última copia guardada.
-const CACHE = "propsnba-v256";
-const SHELL = ["./", "index.html", "style.css", "core.js", "js/base.js", "js/lectura.js", "js/props.js", "js/analisis.js", "js/vivo.js", "js/odds.js", "js/aciertos.js", "js/main.js", "js/nfl.js", "js/cbb.js", "js/nhl.js", "js/futbol.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png"];
+const CACHE = "propsnba-v257";
+const SHELL = ["./", "index.html", "style.css", "core.js", "js/base.js", "js/lectura.js", "js/props.js", "js/analisis.js", "js/vivo.js", "js/odds.js", "js/aciertos.js", "js/main.js", "js/nfl.js", "js/cbb.js", "js/nhl.js", "js/futbol.js", "js/tenis.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
@@ -8,7 +8,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-const dataKey = (u) => (u.includes("data/nba.json") ? "data/nba.json" : u.includes("data/titulares.json") ? "data/titulares.json" : u.includes("data/historial.json") ? "data/historial.json" : u.includes("data/resultados.json") ? "data/resultados.json" : u.includes("data/odds_hist.json") ? "data/odds_hist.json" : u.includes("data/valor.json") ? "data/valor.json" : u.includes("data/aciertos.json") ? "data/aciertos.json" : u.includes("data/nfl.json") ? "data/nfl.json" : u.includes("data/cbb.json") ? "data/cbb.json" : u.includes("data/nhl.json") ? "data/nhl.json" : u.includes("data/futbol.json") ? "data/futbol.json" : u.includes("nfl_dias.json") ? "data/registro/nfl_dias.json" : null);
+const dataKey = (u) => (u.includes("data/nba.json") ? "data/nba.json" : u.includes("data/titulares.json") ? "data/titulares.json" : u.includes("data/historial.json") ? "data/historial.json" : u.includes("data/resultados.json") ? "data/resultados.json" : u.includes("data/odds_hist.json") ? "data/odds_hist.json" : u.includes("data/valor.json") ? "data/valor.json" : u.includes("data/aciertos.json") ? "data/aciertos.json" : u.includes("data/nfl.json") ? "data/nfl.json" : u.includes("data/cbb.json") ? "data/cbb.json" : u.includes("data/nhl.json") ? "data/nhl.json" : u.includes("data/futbol.json") ? "data/futbol.json" : u.includes("data/tenis.json") ? "data/tenis.json" : u.includes("nfl_dias.json") ? "data/registro/nfl_dias.json" : null);
 // Primero internet (para tener datos nuevos); si no hay, la copia guardada.
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || !e.request.url.startsWith(self.location.origin)) return;

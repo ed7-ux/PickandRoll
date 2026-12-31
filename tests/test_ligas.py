@@ -12,7 +12,7 @@ w("nfl_vivo.json", {"updated": iso(30), "games": G("in")})                      
 w("cbb_vivo.json", {"updated": iso(1), "games": G("in", "in", "post"), "nhl": {"updated": iso(0), "games": G("in", "pre")}})
 N.U.marcador = lambda s, g, n, p: {"a": {"s": "in"}, "b": {"s": "post"}}
 M = N.vuelta(None, [], {}, now); N.pon_ligas(M, now); d = N.lee("nba_marcador.json")
-assert d["ligas"] == {"nba": 1, "nfl": 0, "nhl": 1, "cbb": 2, "fut": 0, "t": iso(0)} and d["updated"] == iso(0) and d["marcador"] == M
+assert d["ligas"] == {"nba": 1, "nfl": 0, "nhl": 1, "cbb": 2, "fut": 0, "ten": 0, "t": iso(0)} and d["updated"] == iso(0) and d["marcador"] == M
 N.pon_ligas({}, now + timedelta(minutes=5)); assert N.lee("nba_marcador.json")["updated"] == iso(0)              # la hora del marcador NBA no cambia
 N.vuelta(None, [], M, now + timedelta(seconds=30)); assert N.lee("nba_marcador.json")["ligas"]                    # el marcador no borra el conteo
 w("futbol.json", {"games": [{"utc": iso(m), "state": s} for m, s in ((-10, "pre"), (30, "pre"), (100, "in"), (100, "post"), (200, "in"))]}); assert N.ligas({}, now)["fut"] == 2

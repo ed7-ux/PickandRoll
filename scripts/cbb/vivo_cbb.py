@@ -27,11 +27,11 @@ def save(path, data):
     os.replace(tmp, path)
 
 
-_otras = {"nhl": 0, "fut": 0}
+_otras = {"nhl": 0, "fut": 0, "ten": 0}
 
 
 def con_nhl(V):
-    """La NHL (scripts/nhl/vivo_nhl.py) y Kalshi de Fútbol (scripts/futbol/vivo_fut.py) viajan dentro de este archivo: así el servidor web no necesita otra ruta. True si algo cambió."""
+    """La NHL (scripts/nhl/vivo_nhl.py) Kalshi de Fútbol (scripts/futbol/vivo_fut.py) y Tenis (scripts/tenis/vivo_ten.py) viajan dentro de este archivo: así el servidor web no necesita otra ruta. True si algo cambió."""
     ch = False
     for k in _otras:
         p = os.path.join(OUT_DIR, f".{k}_vivo.json")

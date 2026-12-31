@@ -1,0 +1,63 @@
+# Datos de Tenis (data/tenis.json): ATP, WTA, Grand Slams y United Cup. Partidos, Kalshi, análisis y nivel de los jugadores.
+# Igual que el de la NFL: se queda prendido ~5.5 h actualizando cada 20 min y se vuelve a lanzar solo.
+name: Datos Tenis
+
+on:
+  schedule:
+    - cron: "9-59/20 * * * *"   # respaldo: si la cadena se cortó, la vuelve a arrancar
+  push:
+    paths: ["scripts/tenis/**", ".github/workflows/tenis.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: datos-tenis
+  cancel-in-progress: false
+
+jobs:
+  tenis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main        # si esperó en cola, arranca con lo último y no con la copia vieja de cuando se pidió
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Actualizar cada 20 min durante ~5.5 h
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          fin=$(( $(date +%s) + 330*60 ))
+          while [ "$(date +%s)" -lt "$fin" ]; do
+            inicio=$(date +%s)
+            git pull -q --rebase --autostash -X theirs origin main || git rebase --abort 2>/dev/null
+            if python scripts/tenis/update_ten.py; then
+              git add -A data/ten*
+              if [ -d data/registro ]; then git add data/registro; fi
+              if ! git diff --staged --quiet; then
+                git commit -q -m "Datos Tenis $(date -u +%F' '%H:%M)"
+                for i in 1 2 3 4 5 6 7 8; do
+                  git push -q && break
+                  git pull -q --rebase --autostash -X theirs origin main || { git rebase --abort 2>/dev/null; sleep 5; }
+                  sleep $(( i * 2 + RANDOM % 5 ))
+                done
+              fi
+            else
+              echo "::warning::La actualización falló; se reintenta en 20 min"
+              git checkout -q -- data/ 2>/dev/null || true
+            fi
+            espera=$(( 1200 - ($(date +%s) - inicio) ))
+            [ $(( $(date +%s) + espera )) -ge "$fin" ] && break
+            [ "$espera" -gt 0 ] && sleep "$espera"
+          done
+      - name: Volver a lanzarse (sigue la cadena)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run tenis.yml --ref main -R "${{ github.repository }}" || echo "No se pudo relanzar; el cron lo arrancará"

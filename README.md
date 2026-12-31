@@ -1,6 +1,6 @@
 # 🏀 Pick&Roll
 
-Análisis de partidos y props de **NBA**, **NFL**, **NHL**, **básquet colegial** y **fútbol**, antes del partido y en vivo.
+Análisis de partidos y props de **NBA**, **NFL**, **NHL**, **básquet colegial**, **fútbol** y **tenis**, antes del partido y en vivo.
 
 ### 👉 [Abrir la Web](https://ed7-ux.github.io/PickandRoll/)
 
@@ -27,6 +27,7 @@ Los datos se actualizan solos.
 - La app está **en prueba** y puede tener errores: revisa siempre la línea y el marcador en tu casa de apuestas.
 - Los porcentajes son **estimaciones, no garantías**.
 - Solo para mayores de 18 años. Juega con responsabilidad.
+- El nivel de los jugadores de tenis parte de los resultados de Jeff Sackmann / [Tennis Abstract](https://www.tennisabstract.com) (licencia CC BY-NC-SA 4.0, uso no comercial).
 - No tiene relación con la NBA, la NFL, la NHL, la NCAA, ESPN, DraftKings ni Kalshi.
 
 © 2026 Pick&Roll. Todos los derechos reservados.
