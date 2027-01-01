@@ -18,6 +18,11 @@ def prueba(M, ser, tail, a, h, games, llama, na="", nh=""):  # noqa: E302
 U = "2026-12-30T00:10Z"  # noqa: E305
 prueba(NF, "KXNFL", "26DEC29KCBUF", "KC", "BUF", lambda e: {"id": "1", "home": "BUF", "away": "KC", "state": e, "utc": U}, lambda g: NF.kalshi([g]))
 prueba(NH, "KXNHL", "26DEC29CBJMTL", "CBJ", "MTL", lambda e: {"id": "1", "home": "MTL", "away": "CBJ", "state": e, "utc": U}, lambda g: NH.kalshi([g]))
+# ganador de cada periodo de la NHL, con empate: solo en juego
+T_ = "26DEC29CBJMTL"; _X = {"KXNHLGAME": [mk("KXNHLGAME", T_, "MTL", None, .6)], "KXNHL2P": [mk("KXNHL2P", T_, c, None, p) for c, p in (("MTL", .4), ("CBJ", .3), ("TIE", .3))]}
+K._markets = lambda s: _X.get(s, [])
+_g = lambda e: [{"id": "1", "home": "MTL", "away": "CBJ", "state": e, "utc": U}]  # noqa: E731
+assert NH.kalshi(_g("in"))["1"]["per"] == {"2": {"MTL": .4, "CBJ": .3, "x": .3}} and "per" not in NH.kalshi(_g("pre"))["1"]
 TM = {"7": {"loc": "Duke", "short": "Duke", "ab": "DUKE"}, "8": {"loc": "Kansas", "short": "Kansas", "ab": "KU"}}
 prueba(CB, "KXNCAAMB", "26DEC29KUDUKE", "KU", "DUKE", lambda e: {"id": "1", "home": "7", "away": "8", "state": e, "utc": U}, lambda g: CB.kalshi([g], TM), "Kansas", "Duke")
 print("✓ Kalshi: total por equipo en Colegial, NFL y NHL")

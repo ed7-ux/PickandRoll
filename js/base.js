@@ -1,4 +1,4 @@
-const APP_VER = "propsnba-v269";
+const APP_VER = "propsnba-v270";
 // La cuota la puso la reserva (SX Bet) porque DraftKings no la traía
 const sxq = (L, k) => (((L && L.sx) || []).includes(k) ? "SX Bet" : "");
 // Última actualización de cada fuente: [[nombre, hora, minutos para ponerse naranja]]. false en vez de minutos: sin color (ya no hay nada que actualizar)

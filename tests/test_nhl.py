@@ -61,6 +61,13 @@ assert V.en_descanso(g(1, "0:00", "STATUS_END_PERIOD")) and not V.en_descanso(g(
 pl = lambda t, s: {"team": {"id": t}, "strength": {"abbreviation": s}}  # noqa: E731
 assert V.jugada_pp({"plays": [pl("10", "power-play")]}, "10") == "h" and V.jugada_pp({"plays": [pl("10", "short-handed")]}, "10") == "a" and V.jugada_pp({"plays": [pl("29", "power-play"), pl("10", "even-strength")]}, "10") is None
 
+# 4b) ¿quién gana cada periodo? La app da lo mismo que Python antes del partido, y en juego respeta lo que ya pasó
+js = "const N=require(process.argv[1]);console.log(JSON.stringify([[0,1,2].map(i=>N._gPer({lh:3.1,la:2.7},0,0,0,0,0,i)),N._gPer({lh:3,la:3},3,2,1,1,2390,1),N._gPer({lh:3,la:3},2,2,2,2,2395,1)]))"
+J = json.loads(subprocess.run(["node", "-e", js, os.path.join(ROOT, "js", "nhl.js")], capture_output=True, text=True, check=True).stdout)
+for x, y in zip(J[0], M.resumen(3.1, 2.7, {})["per"]):
+    assert abs(sum(x) - 1) < 1e-9 and all(abs(a - b) < .02 for a, b in zip(x, y["w"])), (x, y)
+assert J[1][0] > .97 and J[2][1] > .97, J
+
 # 5) Kalshi por la clave del partido (visitante + local), aunque escriba distinto a un equipo
 import kalshi as K0  # noqa: E402
 mk = lambda ev, t, s=None, b=.5: {"event_ticker": ev, "ticker": ev + "-" + t, "floor_strike": s, "yes_bid_dollars": str(b - .01), "yes_ask_dollars": str(b + .01), "volume_fp": "900"}  # noqa: E731

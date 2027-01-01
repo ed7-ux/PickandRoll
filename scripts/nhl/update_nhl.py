@@ -21,7 +21,7 @@ HIST = os.path.join(ROOT, "data", "nhl_odds_hist.json")
 RAT = os.path.join(ROOT, "data", "nhl_ratings.json")
 REG = os.path.join(ROOT, "data", "registro")
 SITE = "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl"
-K_SERIES = {"win": "KXNHLGAME", "spread": "KXNHLSPREAD", "total": "KXNHLTOTAL", "team": "KXNHLTEAMTOTAL"}      # team: puntos o goles por equipo, solo con partidos en juego
+K_SERIES = {"win": "KXNHLGAME", "spread": "KXNHLSPREAD", "total": "KXNHLTOTAL", "team": "KXNHLTEAMTOTAL", "p1": "KXNHL1P", "p2": "KXNHL2P", "p3": "KXNHL3P"}      # team: puntos o goles por equipo, solo con partidos en juego
 # Otras formas en que Kalshi podría escribir a un equipo en su clave
 OTROS = {"LA": ["LAK"], "NJ": ["NJD"], "SJ": ["SJS"], "TB": ["TBL"], "UTA": ["UTAH"], "UTAH": ["UTA"], "WSH": ["WAS"], "MTL": ["MON"], "VGK": ["VEG"], "CBJ": ["CLB"], "NSH": ["NAS"], "WPG": ["WIN"], "CGY": ["CAL"]}
 log = U.log
@@ -158,7 +158,7 @@ def kalshi(games):
             for h in [g["home"]] + OTROS.get(g["home"], []):
                 cod[d + a + h] = cod[d + h + a] = (g["id"], {a: g["away"], h: g["home"]})
     out, visto, bien = {}, set(), set()
-    for i, kind in enumerate(("win", "spread", "total") + (("team",) if any(g.get("state") == "in" for g in games) else ())):
+    for i, kind in enumerate(("win", "spread", "total") + (("team", "p1", "p2", "p3") if any(g.get("state") == "in" for g in games) else ())):
         if i:
             time.sleep(1.2)
         try:
@@ -173,7 +173,11 @@ def kalshi(games):
             if p is None:
                 continue
             o = out.setdefault(x[0], {})
-            if kind == "win" and c:
+            if kind[0] == "p":                                      # quién gana el periodo: {"1": {equipo: p, "x": empate}}
+                c = "x" if (m.get("ticker") or "").endswith("-TIE") else c
+                if c:
+                    o.setdefault("per", {}).setdefault(kind[1], {})[c] = p
+            elif kind == "win" and c:
                 o.setdefault("win", {})[c] = p
             elif kind in ("spread", "team") and c and s is not None:
                 o.setdefault(kind, []).append([c, float(s), p, K._vol(m)])
