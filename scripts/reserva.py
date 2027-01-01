@@ -9,7 +9,7 @@ import json, os, re, time, unicodedata, urllib.request
 from datetime import datetime, timezone
 
 API, MIN_DINERO = "https://api.sx.bet", 20                      # menos de 20 USD disponibles en algún lado: el precio no es de fiar
-LIGAS = {"nba": 1, "nfl": 243, "nhl": 3, "cbb": 2, "eng.1": 29, "eng.2": 1313, "por.1": 1236, "esp.1": 1114, "fra.1": 1112, "ita.1": 1113}
+LIGAS = {"nba": 1, "nfl": 243, "nhl": 3, "cbb": 2, "eng.1": 29, "eng.2": 1313, "por.1": 1236, "esp.1": 1114, "fra.1": 1112, "ita.1": 1113, "ksa.1": 1815}
 GANA, HAND, TOTAL = (226, 52), (342, 3), (28, 2)                 # primero el tipo que cuenta la prórroga
 CAMPOS = {"gana": ("mlHome", "mlAway"), "hand": ("spreadHome", "spreadHomeOdds", "spreadAwayOdds"), "total": ("total", "over", "under")}
 FUT = {"gana": ("h", "d", "a"), "total": ("total", "over", "under")}
@@ -59,8 +59,22 @@ def _pal(s):
     return {w for w in re.sub(r"[^a-z0-9]", " ", s).split() if w not in ("fc", "cf", "afc", "sc", "the", "de", "do", "da", "f", "c", "university")}
 
 
+# Liga saudita: todos son «Al algo» y cada casa los escribe distinto («Al-Ittifaq» o «Al Ettifaq», «Al Hilal Riyadh», «AL Suqoor» = Neom). Riyadh va al final: también es ciudad
+SAUDI = [("abha", "abha"), ("ahli", "ahli"), ("diriyah", "diri?[yj]+ah?"), ("ettifaq", "[ei]t+ifaq"), ("faisaly", "fai?sal[iy]"), ("fateh", "fate?h"), ("fayha", "f[ae][iy]+ha"), ("hazem", "ha[zs]e?m"), ("hilal", "hilal"), ("ittihad", "it+ihad"),
+         ("khaleej", "khalee?j"), ("kholood", "khol(oo|ou|u)d"), ("nassr", "nas+r"), ("qadsiah", "qad[ie]?s[iey]+a?h?"), ("shabab", "shabab"), ("taawoun", "ta+w+(ou|oo|o|u)n"), ("neom", "neom|suqo+u?r"), ("riyadh", "riyadh?")]
+
+
+def saudi(s):
+    """Qué equipo de la liga saudita es ("" si no es de ahí)"""
+    s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode().lower().replace("'", "")
+    return next((k for k, r in SAUDI if re.search(rf"\b({r})\b", s)), "") if re.search(r"\bal\b|abha|diri|neom", s) else ""
+
+
 def igual(a, T, apodo=False):
     """1: es ese equipo; menos: qué tanto se parece. T: los nombres con que lo conocemos. apodo: en las ligas profesionales basta el apodo («Senators»)"""
+    u, v = saudi(a), saudi(T[0] if T else "")
+    if u and v:
+        return int(u == v)
     x = _pal(a); m = 0
     if apodo and any(_pal(t) and _pal(t) <= x for t in T):
         return 1

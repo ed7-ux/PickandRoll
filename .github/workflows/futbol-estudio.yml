@@ -38,7 +38,7 @@ jobs:
         run: python scripts/futbol/bajar_historial.py "$LIGA" "$FECHAS" "/tmp/$LIGA.json.gz"
       - if: ${{ inputs.tiros == 'si' }}
         run: |
-          for l in eng.1 eng.2 por.1 uefa.champions esp.1 ita.1 ger.1 fra.1 ned.1; do python scripts/futbol/bajar_tiros.py "$l" 20250801-20260531,20260801-20261229 "/tmp/tiros-$l.json.gz"; done
+          for l in eng.1 eng.2 por.1 uefa.champions esp.1 ita.1 ger.1 fra.1 ned.1 ksa.1; do python scripts/futbol/bajar_tiros.py "$l" 20250801-20260531,20260801-20261229 "/tmp/tiros-$l.json.gz"; done
           python scripts/futbol/bajar_tiros.py mex.1 20250701-20260531,20260701-20261229 /tmp/tiros-mex.1.json.gz
           for l in bra.1 usa.1; do python scripts/futbol/bajar_tiros.py "$l" 20260101-20261229 "/tmp/tiros-$l.json.gz"; done
       - name: Guardar en la rama aparte

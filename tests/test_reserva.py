@@ -29,6 +29,15 @@ q = g("e", "1", "2", {**DK, "mlHome": None, "mlAway": None}); X.rellena([q], "cb
 X.mercados = lambda l: [m(226, "Ottawa Senators", "Pittsburgh Penguins", [1.53, 2.83])]; h = g("h", "O", "P"); X.rellena([h], "nhl", nom, log=log); assert h["lines"]["mlHome"] == 1.53
 X.mercados = lambda l: [m(1, "Leeds United", "Everton", [1.86, 2.14]), m(1, "Leeds United", "Everton", [3.7, 1.36], None, "Tie"), m(1, "Leeds United", "Everton", [5.09, 1.23], None, "Everton"), m(2, "Leeds United", "Everton", [2.15, 1.84], 2.5, "Over 2.5")]
 f = g("f", "L", "E", {"si": 1.8}); X.rellena([f], "eng.1", nom, log=log); assert [f["lines"].get(k) for k in ("h", "d", "a", "total", "over", "under", "si")] == [1.86, 3.7, 5.09, 2.5, 2.15, 1.84, 1.8], f
+# Liga saudita: cada casa escribe los nombres a su manera; ninguno se confunde con otro
+import sys as _s; _s.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "futbol")]
+import update_fut as _C
+_E = "Abha|Al Ahli|Al Diriyah|Al Ettifaq|Al Faisaly|Al Fateh|Al Fayha|Al Hazem|Al Hilal|Al Ittihad|Al Khaleej|Al Kholood|Al Nassr|Al Qadsiah|Al Riyadh|Al Shabab|Al Taawoun|Neom SC".split("|")
+_K = "Abha|Al Ahli Saudi|Diriyah Club|Al-Ittifaq|Al-Faisaly|Al-Fateh|Al-Fayha|Al-Hazm|Al Hilal|Al-Ittihad|Al-Khaleej|Al-Kholood|Al Nassr|Al Qadsiah|Al-Riyadh|Al-Shabab|Al-Taawoun|AL Suqoor".split("|")
+_S = {"Al-Nassr": "Al Nassr", "Al Hilal Riyadh": "Al Hilal", "Al Faisaly Harmah": "Al Faisaly", "Al-Riyadh SC": "Al Riyadh", "Al Diriyah": "Al Diriyah", "Al Shabab Riyadh": "Al Shabab", "Al Qadisiya Al Khubar": "Al Qadsiah", "Al-Khaleej Club Saihat": "Al Khaleej", "Al Kholood": "Al Kholood", "Al Ittihad Jeddah": "Al Ittihad", "Al Feiha": "Al Fayha", "Neom Sc": "Neom SC", "Al Fateh": "Al Fateh"}
+for k, e in [*zip(_K, _E), *_S.items()]:
+    assert [x for x in _E if _C.parecido(k, {"n": x, "short": x}) >= .72] == [e] == [x for x in _E if X.igual(k, [x, x]) == 1], (k, e)
+assert not any(X.saudi(t) for t in ("Alabama", "Alavés", "Al", "Crystal Palace", "Atalanta", "Real Salt Lake", "Nashville SC", "América", "Alaska Nanooks", "Albany Great Danes"))
 Z = X.mercados(1); X.mercados = lambda l: [m(1, "Leeds United", "Everton", [1.351, 3.704]), *Z]; f = g("f", "L", "E"); X.rellena([f], "eng.1", nom, log=log); assert f["lines"]["h"] == 1.86      # otro mercado del mismo equipo no se cuela
 # si SX Bet falla se queda lo último que puso; si DraftKings vuelve, manda él
 X.mercados = lambda l: (_ for _ in ()).throw(OSError("x")); v = g("a", "1", "2"); X.rellena([v], "cbb", nom, {"a": x}, log); assert v["lines"]["mlHome"] == 1.8 and v["lines"]["total"] == 150.5 and v["lines"]["sx"] == ["gana", "hand", "total"], v
