@@ -36,10 +36,10 @@ def muerte(pa, pb):
 
 
 @lru_cache(20000)
-def set_(pa, pb, ini=(0, 0)):
-    """({marcador: prob}, P(pasar por ini desde 0-0)). No se sabe quién saca: promedio de los dos casos, según qué tan probable era llegar así."""
+def set_(pa, pb, ini=(0, 0), prox=None):
+    """({marcador: prob}, P(pasar por ini desde 0-0)). prox: quién saca el siguiente juego (0 A, 1 B); si no se sabe, promedio de los dos casos, según qué tan probable era llegar así."""
     ha, hb = juego(pa), juego(pb); t = (muerte(pa, pb) + 1 - muerte(pb, pa)) / 2; R, llegar = {}, 0
-    for s0 in (0, 1):
+    for s0 in (0, 1) if prox is None else ((sum(ini) + prox) % 2,):
         def corre(P, hasta=None):
             out = {}
             while P:
@@ -87,15 +87,15 @@ def previo(p, S, bo, tour):
     return (lo + hi) / 2
 
 
-def estado(m, S, bo, tour, sets=(), van=(0, 0), meta=None, solo=False, peso=.7):
-    """Todo lo que sale de un partido en ese punto. sets: terminados [(a, b)]; van: juegos del set actual. meta: precio de Kalshi para ganar el partido (pesa 70%, o lo que diga peso).
+def estado(m, S, bo, tour, sets=(), van=(0, 0), meta=None, solo=False, peso=.7, prox=None):
+    """Todo lo que sale de un partido en ese punto. sets: terminados [(a, b)]; van: juegos del set actual. prox: quién saca el siguiente juego (al final de un set pesa mucho). meta: precio de Kalshi para ganar el partido (pesa 70%, o lo que diga peso).
     {p, ps: P(A gana este set), D: marcadores de este set, tot: {juegos finales: prob}, dif: {juegos de A menos los de B: prob}, fin: {(sets a, sets b): prob}, exp}"""
     sd, need = PAR[tour, bo][0], bo // 2 + 1; wa = sum(a > b for a, b in sets); wb = len(sets) - wa; ya = sum(map(sum, sets))
 
     def nodos(mm):
         N = []
         for z, w in zip(Z, ZW):
-            pa, pb = saque(S, mm + sd * z); D0 = set_(pa, pb)[0]; D, l = set_(pa, pb, tuple(van)); w *= l
+            pa, pb = saque(S, mm + sd * z); D0 = set_(pa, pb)[0]; D, l = set_(pa, pb, tuple(van), prox); w *= l
             for s in sets:
                 w *= D0.get(tuple(s), 1e-9)
             s0, s1 = gana_set(D0), gana_set(D); N.append((w, D0, D, s1, s1 * partido_p(s0, need, wa + 1, wb) + (1 - s1) * partido_p(s0, need, wa, wb + 1)))
@@ -157,13 +157,13 @@ def gana_muerte(r, x, y):
 def vivo(m, S, bo, tour, sets, van, pts=None, saca=None, meta=None, peso=.7):
     """estado() con el juego que se está jugando. pts: puntos (x, y) de A y B; saca: 0 A, 1 B. Es el promedio de lo que pasa si A gana este juego y si lo gana B"""
     if pts is None or saca is None and tuple(van) != (6, 6):
-        return estado(m, S, bo, tour, sets, van, meta, peso=peso)
+        return estado(m, S, bo, tour, sets, van, meta, peso=peso, prox=saca)
     need = bo // 2 + 1; sets, van = tuple(map(tuple, sets)), tuple(van)
 
     def rama(mm, ga, solo):
         v = (van[0] + ga, van[1] + (not ga))
         if v not in FIN:
-            return estado(mm, S, bo, tour, sets, v, solo=solo)
+            return estado(mm, S, bo, tour, sets, v, solo=solo, prox=None if saca is None else 1 - saca)
         J = sets + (v,); w = sum(a > b for a, b in J); fijo = {"ps": float(ga), "D": {v: 1.}}
         if max(w, len(J) - w) == need:
             return {"p": float(ga), "tot": {sum(map(sum, J)): 1.}, "dif": {sum(a - b for a, b in J): 1.}, "fin": {(w, len(J) - w): 1.}, **fijo}

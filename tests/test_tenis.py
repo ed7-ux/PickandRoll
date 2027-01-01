@@ -146,6 +146,17 @@ ind = C.load(os.path.join(C.DIAS, "indice.json"), {}); assert list(ind.values())
 ATP[0]["status"]["type"]["name"] = "STATUS_RETIRED"; assert not C.completo(C.leer(ATP[0], {"name": "Australian Open"}, "mens-singles")), "con retiro no se califica"
 # ---- cuota aproximada: solo donde la casa no abrió el mercado, y sale de su ganador
 k0 = {"win": .43}; g0 = dict(G["20"], kalshi=k0); I0 = {t: C.indice(R, t) for t in ("atp", "wta")}; m0 = C.analiza(R, I0, g0, k0); assert set(m0["ka"]) == {"set", "total", "sp"} and .43 < m0["ka"]["set"] < .5 and abs(m0["ka"]["total"] - .5) < .1, m0
+# quién saca los juegos que faltan: cuenta directa, juego por juego, contra la fórmula
+def _set(pa, pb, a, b, sv):
+    if (a, b) in M.FIN:
+        return float(a > b)
+    if (a, b) == (6, 6):
+        return (M.muerte(pa, pb) + 1 - M.muerte(pb, pa)) / 2
+    w = M.juego(pa) if sv == 0 else 1 - M.juego(pb); return w * _set(pa, pb, a + 1, b, 1 - sv) + (1 - w) * _set(pa, pb, a, b + 1, 1 - sv)
+for v_ in ((3, 5), (4, 5), (5, 4), (2, 3), (6, 5)):
+    for sv_ in (0, 1):
+        assert abs(M.gana_set(M.set_(.66, .62, v_, sv_)[0]) - _set(.66, .62, *v_, sv_)) < 1e-9, (v_, sv_)
+m_ = M.previo(.6, 1.28, 3, "atp"); assert M.vivo(m_, 1.28, 3, "atp", (), (3, 5), (0, 0), 0)["ps"] < .16 < .9 < M.vivo(m_, 1.28, 3, "atp", (), (5, 3), (0, 0), 0)["ps"]
 E0 = M.vivo(m0["m"], m0["S"], 3, "wta", (), (0, 0), None, None, .43, 1.); assert abs(E0["p"] - .43) < .005
 k1 = {"win": .43, "set": {"1": .45}, "total": [[21.5, .5, 0]], "sp": [[-1.5, .5, 0]]}; assert "ka" not in C.analiza(R, I0, g0, k1) and "ka" not in C.analiza(R, I0, g0, None) and set(C.analiza(R, I0, g0, {"win": .43, "total": [[21.5, .5, 0]]})["ka"]) == {"set", "sp"}
 for z in ([[6, 4]], [[6, 4], [2, 3]]):
