@@ -1,7 +1,9 @@
-const APP_VER = "propsnba-v267";
+const APP_VER = "propsnba-v268";
 // La cuota la puso la reserva (SX Bet) porque DraftKings no la traía
 const sxq = (L, k) => (((L && L.sx) || []).includes(k) ? "SX Bet" : "");
 // Última actualización de cada fuente: [[nombre, hora, minutos para ponerse naranja]]. false en vez de minutos: sin color (ya no hay nada que actualizar)
+// Sin precio real de ninguna casa: la cuota que hay que pedir según nuestro % (pct de 1 a 99, redondeada hacia arriba)
+const minCuota = (pct) => Math.max(1.01, Math.ceil(1e4 / pct - 1e-9) / 100).toFixed(2), pideCuota = (pct) => `<span class="pide">pide <b>${minCuota(pct)}</b> o más</span>`;
 const franja = (F) => `<div class="srow">${F.map(([n, t, lim = 30]) => {
   const x = typeof t === "string" ? Date.parse(t) : t, m = x ? (Date.now() - x) / 6e4 : null, d = new Date(x || 0);
   const h = m == null ? "—" : m > 1200 ? d.toLocaleDateString("es-MX", { day: "numeric", month: "short" }) : d.toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" }).replace(/\s*[ap]\.?\s*m\.?$/i, "");
