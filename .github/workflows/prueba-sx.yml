@@ -1,0 +1,15 @@
+name: Prueba SX vivo
+on:
+  push:
+    branches: [prueba-sx]
+permissions:
+  contents: read
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          SX_API_KEY: ${{ secrets.SX_API_KEY }}
+        run: python3 prueba/vivo.py
