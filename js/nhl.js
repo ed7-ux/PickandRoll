@@ -348,9 +348,10 @@
 
   // ---- ¿Quién gana cada periodo? Local, empate o visita. Probado en 1,500 partidos que la fórmula no había visto: dice 44%, 65% y 78% y acierta 44%, 64% y 78%
   function gPer(m, h, a, h0, a0, t, i) {      // periodo i (0 a 2) desde el segundo t, con h-a en el marcador y h0-a0 cuando empezó ese periodo → [local, empate, visita]
-    const S = 1200 * i, w = [0, 0, 0], A = []; if (t < S) marcador(m.lh, m.la, h, a, t, S).forEach((p, k) => { if (p > 2e-3) A.push([Math.floor(k / N), k % N, p]); }); else A.push([h, a, 1]);
-    for (const [x, y, p] of A) { const [b, c] = t < S ? [x, y] : [h0, a0]; marcador(m.lh, m.la, x, y, Math.max(t, S), S + 1200).forEach((q, k) => { if (!q) return; const d = (Math.floor(k / N) - b) - (k % N - c); w[d > 0 ? 0 : d ? 2 : 1] += p * q; }); }
-    const s = w[0] + w[1] + w[2] || 1; return w.map((x) => x / s);
+    const S = 1200 * i, w = [0, 0, 0], A = [], mk = {}; if (t < S) marcador(m.lh, m.la, h, a, t, S).forEach((p, k) => { if (p > 2e-3) A.push([Math.floor(k / N), k % N, p]); }); else A.push([h, a, 1]);
+    for (const [x, y, p] of A) { const [b, c] = t < S ? [x, y] : [h0, a0]; marcador(m.lh, m.la, x, y, Math.max(t, S), S + 1200).forEach((q, k) => { if (!q) return; const H = Math.floor(k / N) - b, V = k % N - c, d = H - V; w[d > 0 ? 0 : d ? 2 : 1] += p * q; mk[V + "–" + H] = (mk[V + "–" + H] || 0) + p * q; }); }
+    const s = w[0] + w[1] + w[2] || 1, r = w.map((x) => x / s);
+    r.marca = (k) => Object.keys(mk).map((t_) => [t_.split("–").map(Number), mk[t_]]).filter(([z]) => Math.sign(z[1] - z[0]) === 1 - k).sort((x, y) => y[1] - x[1])[0][0]; return r;      // el marcador [visita, local] más probable si se da ese resultado
   }
   const ORDP = ["1er", "2º", "3er"];
   function perVivo(g, ps) {      // los tres periodos: el que se juega (o el que sigue) en grande y los otros abajo
@@ -360,18 +361,18 @@
     const fK = g.kalshiLive && Date.now() - Date.parse(g.kalshiLive.t) < 18e4 ? g.kalshiLive.per || {} : {};
     const P = [0, 1, 2].map((i) => {
       if (i < n) return null; const w = gPer(m, sh, sa, sh - ya[1], sa - ya[0], t, i), z = fK[i + 1], k = z && [z[g.home], z.x, z[g.away]], s = k && k.every((x) => x > 0) ? k[0] + k[1] + k[2] : 0;
-      if (!(s > 0.85 && s < 1.15) || w.some((x, q) => Math.abs(x - k[q] / s) > 0.3)) return { w };      // un precio muy distinto es de antes del último gol
-      return { w: w.map((x, q) => mz(x, k[q] / s)), k };
+      if (!(s > 0.85 && s < 1.15) || w.some((x, q) => Math.abs(x - k[q] / s) > 0.3)) return { w, marca: w.marca };      // un precio muy distinto es de antes del último gol
+      return { w: w.map((x, q) => mz(x, k[q] / s)), k, marca: w.marca };
     });
     const mc = esperadoPre(g, false, kMain(g, g.kalshi)), A = reparte(mc.a, m.per.map((x) => x.g[1])), H = reparte(mc.h, m.per.map((x) => x.g[0])), ab = (k) => (k === 1 ? "Empate" : e(T(k ? g.away : g.home).ab || "")), mejor = (w) => w.indexOf(Math.max(...w)), col = colores(g).map((c) => (c === "#C9CED6" ? "#0E1116" : c));
-    const r = P[n], b = mejor(r.w), pago = (x, q) => (x.k ? `cuota <b>${Math.max(1.01, 1 / x.k[q]).toFixed(2)}</b>` : pideCuota(pc(x.w[q])));
+    const r = P[n], b = mejor(r.w), mp = r.marca(b), pago = (x, q) => (x.k ? `cuota <b>${Math.max(1.01, 1 / x.k[q]).toFixed(2)}</b>` : pideCuota(pc(x.w[q])));
     const ln = (q, t_, c) => `<div class="nhq3${q === b ? " on" : ""}"><div><span>${q === 1 ? "Empate" : e(nm(t_))}</span><small>${r.k || q === b ? pago(r, q) : ""}</small><b>${pc(r.w[q])}%</b></div><i><s style="width:${pc(r.w[q])}%;background:${c}"></s></i></div>`;
     const chip3 = (i) => {
       if (i < n) { const d = H[i] - A[i], k = d > 0 ? 0 : d < 0 ? 2 : 1, x = R[i], ok = Math.sign(x[1] - x[0]) === Math.sign(d); return `<div>${ORDP[i]} periodo<b>${ab(k)} ${pc(m.per[i].w[k])}%</b><span class="${ok ? "up" : "dn"}">${ok ? "✓" : "✕"} ${x[0]}–${x[1]}</span></div>`; }
       const x = P[i], k = mejor(x.w); return `<div class="${i === n ? "on" : ""}">${ORDP[i]} periodo<b>${ab(k)} ${pc(x.w[k])}%</b>${i === n && !ps ? "<em>en juego</em>" : i === n ? "<em>sigue</em>" : x.k ? `cuota ${Math.max(1.01, 1 / x.k[k]).toFixed(2)}` : `pide ${minCuota(pc(x.w[k]))}`}</div>`;
     };
     const va = ps ? "Empieza después del descanso" : `${ya[0] + ya[1] ? (ya[0] === ya[1] ? `Van empatados ${ya.join("–")}` : `Va ${e(nm(ya[0] > ya[1] ? g.away : g.home))} ${Math.max(...ya)}–${Math.min(...ya)}`) : "Sin goles todavía"} en este periodo`;
-    return `<section class="nf-card tnw"><div class="t"><b>¿Quién gana el ${ORDP[n]} periodo?</b><small>${va}</small></div><div class="q">${ln(2, g.away, col[0])}${ln(1, null, "#8A93A3")}${ln(0, g.home, col[1])}</div><div class="c" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[0, 1, 2].map(chip3).join("")}</div></section>`;
+    return `<section class="nf-card tnw"><div class="t"><b>¿Quién gana el ${ORDP[n]} periodo?</b><small>${va}</small></div><div class="q">${ln(2, g.away, col[0])}${ln(1, null, "#8A93A3")}${ln(0, g.home, col[1])}<small>Marcador probable <b>${mp.join("–")} = ${gol(mp[0] + mp[1])}</b></small></div><div class="c" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[0, 1, 2].map(chip3).join("")}</div></section>`;
   }
 
   // ---------------------------------------------------------------- Odds
