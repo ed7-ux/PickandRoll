@@ -1,4 +1,4 @@
-# Datos de Fútbol (data/futbol.json): Premier, Champions, La Liga, Serie A, Bundesliga, Ligue 1, Liga MX, Portugal, Championship, Eredivisie, Brasileirão, MLS y Saudi Pro League. Partidos, cuotas, análisis, jugadores y fuerza de los equipos.
+# Datos de Fútbol (data/futbol.json): Premier, Champions, La Liga, Serie A, Bundesliga, Ligue 1, Liga MX, Portugal, Championship, Eredivisie, Brasileirão, MLS, Saudi Pro League y A-League de Australia (hombres y mujeres). Partidos, cuotas, análisis, jugadores y fuerza de los equipos.
 # Igual que el de la NFL: se queda prendido ~5.5 h actualizando cada 20 min y se vuelve a lanzar solo.
 name: Datos Fútbol
 

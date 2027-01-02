@@ -18,14 +18,14 @@ import fut_model as M  # noqa: E402
 import reserva  # noqa: E402
 
 LIGAS = {"eng.1": "Premier League", "uefa.champions": "Champions League", "esp.1": "La Liga", "ita.1": "Serie A", "ger.1": "Bundesliga", "fra.1": "Ligue 1", "mex.1": "Liga MX", "por.1": "Liga Portugal",
-         "eng.2": "Championship", "ned.1": "Eredivisie", "bra.1": "Brasileirão", "usa.1": "MLS", "ksa.1": "Saudi Pro League"}
+         "eng.2": "Championship", "ned.1": "Eredivisie", "bra.1": "Brasileirão", "usa.1": "MLS", "ksa.1": "Saudi Pro League", "aus.1": "A-League Men", "aus.w.1": "A-League Women"}
 OUT, RAT = os.path.join(ROOT, "data", "futbol.json"), os.path.join(ROOT, "data", "fut_fuerza")
 DIAS = os.path.join(ROOT, "data", "registro", "fut_dias")
 SITE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 CORE = "https://sports.core.api.espn.com/v2/sports/soccer/leagues"
 log = U.log
 K_SERIES = {"eng.1": "KXEPL", "uefa.champions": "KXUCL", "esp.1": "KXLALIGA", "ita.1": "KXSERIEA", "ger.1": "KXBUNDESLIGA", "fra.1": "KXLIGUE1", "mex.1": "KXLIGAMX", "por.1": "KXLIGAPORTUGAL",
-            "eng.2": "KXEFLCHAMPIONSHIP", "ned.1": "KXEREDIVISIE", "bra.1": "KXBRASILEIRO", "usa.1": "KXMLS", "ksa.1": "KXSAUDIPL"}      # Kalshi: + GAME, TOTAL, BTTS
+            "eng.2": "KXEFLCHAMPIONSHIP", "ned.1": "KXEREDIVISIE", "bra.1": "KXBRASILEIRO", "usa.1": "KXMLS", "ksa.1": "KXSAUDIPL", "aus.1": "KXALEAGUE", "aus.w.1": "KXALEAGUEW"}      # Kalshi: + GAME, TOTAL, BTTS
 PROPS = {"266": "s", "267": "t", "230": "g"}                   # tiros, tiros a puerta, anota
 
 
@@ -237,7 +237,7 @@ def limpio(s):
 
 def parecido(a, t):
     """0 a 1: qué tanto se parece el nombre de Kalshi al del equipo de ESPN"""
-    x, y = reserva.saudi(a), reserva.saudi(t.get("n"))
+    x, y = reserva.quien(a), reserva.quien(t.get("n"))
     if x and y:
         return float(x == y)
     a = limpio(a); m = 0

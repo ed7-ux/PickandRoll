@@ -38,6 +38,15 @@ _S = {"Al-Nassr": "Al Nassr", "Al Hilal Riyadh": "Al Hilal", "Al Faisaly Harmah"
 for k, e in [*zip(_K, _E), *_S.items()]:
     assert [x for x in _E if _C.parecido(k, {"n": x, "short": x}) >= .72] == [e] == [x for x in _E if X.igual(k, [x, x]) == 1], (k, e)
 assert not any(X.saudi(t) for t in ("Alabama", "Alavés", "Al", "Crystal Palace", "Atalanta", "Real Salt Lake", "Nashville SC", "América", "Alaska Nanooks", "Albany Great Danes"))
+# Australia: dos de Sydney y dos de Melbourne en la misma liga
+_E = "Adelaide United FC|Auckland FC|Brisbane Roar FC|Canberra United|Central Coast Mariners FC|Macarthur FC|Melbourne City FC|Melbourne Victory|Newcastle Jets|Perth Glory FC|Sydney FC|Wellington Phoenix|Western Sydney Wanderers FC".split("|")
+_K = {"Adelaide": 0, "Auckland": 1, "Brisbane": 2, "Brisbane Roar": 2, "Canberra United": 3, "Central Coast": 4, "Macarthur": 5, "Melbourne City": 6, "Melbourne Victory": 7, "Newcastle": 8, "Perth": 9, "Sydney FC": 10, "Sydney": 10, "Wellington": 11, "Western Sydney Wanderers": 12, "Western Sydney": 12}
+_S = {"Adelaide United": 0, "Auckland FC": 1, "Brisbane Roar FC": 2, "Central Coast Mariners": 4, "Macarthur FC": 5, "Melbourne City FC": 6, "Melbourne Victory FC": 7, "Newcastle Jets FC": 8, "Perth Glory FC": 9, "Sydney FC": 10, "Wellington Phoenix FC": 11, "Western Sydney Wanderers FC": 12}
+for k, i in _K.items():
+    assert [x for x in _E if _C.parecido(k, {"n": x, "short": x}) >= .72] == [_E[i]], k
+for k, i in _S.items():
+    assert [x for x in _E if X.igual(k, [x, x]) == 1] == [_E[i]], k
+assert not any(X.quien(t) for t in ("Manchester City", "Wolverhampton Wanderers", "Newcastle United", "Aston Villa", "Bolton Wanderers"))
 Z = X.mercados(1); X.mercados = lambda l: [m(1, "Leeds United", "Everton", [1.351, 3.704]), *Z]; f = g("f", "L", "E"); X.rellena([f], "eng.1", nom, log=log); assert f["lines"]["h"] == 1.86      # otro mercado del mismo equipo no se cuela
 # si SX Bet falla se queda lo último que puso; si DraftKings vuelve, manda él
 X.mercados = lambda l: (_ for _ in ()).throw(OSError("x")); v = g("a", "1", "2"); X.rellena([v], "cbb", nom, {"a": x}, log); assert v["lines"]["mlHome"] == 1.8 and v["lines"]["total"] == 150.5 and v["lines"]["sx"] == ["gana", "hand", "total"], v

@@ -9,7 +9,7 @@ import json, os, re, time, unicodedata, urllib.request
 from datetime import datetime, timezone
 
 API, MIN_DINERO = "https://api.sx.bet", 20                      # menos de 20 USD disponibles en algún lado: el precio no es de fiar
-LIGAS = {"nba": 1, "nfl": 243, "nhl": 3, "cbb": 2, "eng.1": 29, "eng.2": 1313, "por.1": 1236, "esp.1": 1114, "fra.1": 1112, "ita.1": 1113, "ksa.1": 1815}
+LIGAS = {"nba": 1, "nfl": 243, "nhl": 3, "cbb": 2, "eng.1": 29, "eng.2": 1313, "por.1": 1236, "esp.1": 1114, "fra.1": 1112, "ita.1": 1113, "ksa.1": 1815, "aus.1": 1833}
 GANA, HAND, TOTAL = (226, 52), (342, 3), (28, 2)                 # primero el tipo que cuenta la prórroga
 CAMPOS = {"gana": ("mlHome", "mlAway"), "hand": ("spreadHome", "spreadHomeOdds", "spreadAwayOdds"), "total": ("total", "over", "under")}
 FUT = {"gana": ("h", "d", "a"), "total": ("total", "over", "under")}
@@ -70,9 +70,18 @@ def saudi(s):
     return next((k for k, r in SAUDI if re.search(rf"\b({r})\b", s)), "") if re.search(r"\bal\b|abha|diri|neom", s) else ""
 
 
+# Australia: en la misma liga hay dos de Sydney y dos de Melbourne
+AUS = [("wsw", r"(western|west|w\.?) sydney"), ("sydney", "sydney"), ("mcity", r"melb\w*\.? city"), ("mvic", r"melb\w*\.? v(ic|ictory)\b")]
+
+
+def quien(s):
+    """Saudita o australiano que se confunde con otro: quién es ("" si no es de esos)"""
+    return saudi(s) or next((k for k, r in AUS if re.search(rf"\b{r}", str(s or "").lower())), "")
+
+
 def igual(a, T, apodo=False):
     """1: es ese equipo; menos: qué tanto se parece. T: los nombres con que lo conocemos. apodo: en las ligas profesionales basta el apodo («Senators»)"""
-    u, v = saudi(a), saudi(T[0] if T else "")
+    u, v = quien(a), quien(T[0] if T else "")
     if u and v:
         return int(u == v)
     x = _pal(a); m = 0
